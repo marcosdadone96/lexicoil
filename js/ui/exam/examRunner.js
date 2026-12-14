@@ -257,6 +257,41 @@ async function translatePassage(blockId) {
     if (btn) btn.disabled = false;
   }
 }
+// QA #57: the timer used one figure per level (90 min for Goethe B1) while the module heads
+// add up to 180 (Lesen 65, Hören 40, Schreiben 60, Sprechen 15). Sum the modules present.
+// QA #58: instruction, recording label and play button disagreed on how often a text is heard.
+// Goethe B1 plays Teil 2 and 3 once and Teil 1 and 4 twice; elsewhere trust the instruction.
+function normalizeHorenPlays(p,d){
+  if(!p||p._playsNormalized)return;
+  p._playsNormalized=true;
+  const lang=String(d?.lang||S.subject||'').toLowerCase();
+  const level=String(d?.level||S.level||'').toUpperCase();
+  const teil=Number(p.teil);
+  let plays=null;
+  if(lang==='de'&&level==='B1'&&!d?.cambridgeFormat)plays=(teil===2||teil===3)?1:2;
+  else if(/\beinmal\b|\bonce\b/i.test(p.instruction||''))plays=1;
+  else if(/\bzweimal\b|\btwice\b/i.test(p.instruction||''))plays=2;
+  if(plays==null)return;
+  p.plays=plays;
+  if(lang==='de'&&p.instruction){
+    p.instruction=plays===1?p.instruction.replace(/\bzweimal\b/g,'einmal'):p.instruction.replace(/\beinmal\b/g,'zweimal');
+  }
+  if(Array.isArray(p.segments))p.segments.forEach(s=>{
+    if(s&&typeof s.context==='string'&&lang==='de')s.context=plays===1?s.context.replace(/\bzweimal\b/g,'einmal'):s.context.replace(/\beinmal\b/g,'zweimal');
+  });
+}
+function officialExamMinutes(d){
+  const parts={lesen:d.lesenParts,horen:d.horenParts,schreiben:d.schreibenParts,sprechen:d.sprechenParts};
+  let total=0;
+  for(const [k,arr] of Object.entries(parts)){
+    if(!Array.isArray(arr)||!arr.length)continue;
+    const n=parseInt(String(d.modules?.[k]?.time||'').match(/\d+/)?.[0]||'',10);
+    if(Number.isFinite(n)&&n>0)total+=n;else{total=0;break;}
+  }
+  if(total>0)return Math.min(total,300);
+  const ld=LEVELS[S.subject||'de'].find(l=>l.code===S.level);
+  return ld?.time||90;
+}
 function renderOfficialHeader(d,isDE){
   if(!d.demo||!d.official)return '';
   const o=d.official;
@@ -706,6 +741,7 @@ function renderGoetheExam(d,isPrac,isQ){
   if(d.modules?.horen&&horenParts.length){
     secs+=renderGoetheModIntro(d.modules.horen,ui.listening,ui);
     horenParts.forEach((p,i)=>{
+      normalizeHorenPlays(p,d);
       S['listenPlays_'+i]=p.plays||2;
       if(p.segments)p.segments.forEach((s,si)=>{S['listenPlays_'+i+'_'+si]=p.plays||2;});
       secs+=renderGoetheHorenPart(p,i,isPrac,ui);
@@ -1020,7 +1056,7 @@ function renderExam(){
   if(isOffMode&&!isQ){
     const resumeEnds=S._resumeTimerEndsAt;
     S._resumeTimerEndsAt=null;
-    const ld=LEVELS[S.subject||'de'].find(l=>l.code===S.level)||{time:90};
+    const ld={time:officialExamMinutes(d)};
     if(resumeEnds)resumeTimerFromEndsAt(resumeEnds);
     else startTimer(ld.time);
     void registerOfficialExamTimer(ld.time);

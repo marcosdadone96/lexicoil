@@ -2062,9 +2062,9 @@ function normalizeGoetheExam(d){
     if(!d.modules){
       const lv=d.level||'B1';
       d.modules={
-        lesen:{title:'Lesen',time:lv==='A1'?'25 Minuten':'65 Minuten'},
-        horen:{title:'Hörverstehen',time:lv==='A1'?'ca. 20 Minuten':'40 Minuten'},
-        schreiben:{title:'Schreiben',time:lv==='A1'?'20 Minuten':'60 Minuten'},
+        lesen:{title:'Lesen',time:lv==='A1'?'25 Minuten':lv==='A2'?'30 Minuten':'65 Minuten'},
+        horen:{title:'Hörverstehen',time:lv==='A1'?'ca. 20 Minuten':lv==='A2'?'30 Minuten':'40 Minuten'},
+        schreiben:{title:'Schreiben',time:lv==='A1'?'20 Minuten':lv==='A2'?'30 Minuten':'60 Minuten'},
         sprechen:{title:'Sprechen',time:lv==='A1'?'ca. 15 Minuten':'15 Minuten (zwei Teilnehmende)'}
       };
     }

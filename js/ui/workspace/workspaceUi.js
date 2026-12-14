@@ -106,7 +106,7 @@ function renderWsRecentActivityHtml(goal){
       const scoreH=a.score!=null?'<span class="ws-recent-score '+sc+'">'+a.score+'%</span>':'<span class="ws-recent-score">'+esc(typeof ActivityTrack!=='undefined'?ActivityTrack.activityIcon(a.type):'📖')+'</span>';
       const when=a.ts?new Date(a.ts).toLocaleDateString():'';
       const dur=a.sec?formatStudyDuration(a.sec):'';
-      return'<div class="ws-recent-item" style="cursor:default">'+scoreH+'<span class="ws-recent-info"><b>'+esc(a.label||'Study session')+'</b><span>'+esc(when)+(dur?' · '+esc(dur):'')+'</span></span></div>';
+      return'<div class="ws-recent-item" style="cursor:default">'+scoreH+'<span class="ws-recent-info"><b>'+esc(typeof ActivityTrack!=='undefined'&&ActivityTrack.prettyLabel?ActivityTrack.prettyLabel(a.label||'Study session'):(a.label||'Study session'))+'</b><span>'+esc(when)+(dur?' · '+esc(dur):'')+'</span></span></div>';
     });
   }else{
     const hist=examHistoryForGoal(goal).slice(0,3);
@@ -156,7 +156,8 @@ function wsGoalSubline(goal){
     parts.push(formatGoalExamDate(goal));
     const days=daysUntilExam(goal.examDate);
     const d=days!==null?Math.max(0,days):0;
-    parts.push(d+' day'+(d===1?'':'s')+' left');
+    if(days!==null&&days<0)parts.push('date passed · <button type="button" class="goal-cta" style="margin:0;padding:0;border:none;background:none;cursor:pointer" onclick="editGoal(\''+esc(goal.id)+'\')">Set a new date →</button>');
+    else parts.push(d===0?'exam today':d+' day'+(d===1?'':'s')+' left');
   }else{
     parts.push('No exam date set · <button type="button" class="goal-cta" style="margin:0;padding:0;border:none;background:none;cursor:pointer" onclick="editGoal(\''+esc(goal.id)+'\')">Set date →</button>');
   }
@@ -183,7 +184,7 @@ function renderWsExamsHtml(goal){
   const resumeMode=resume?normalizeMode(resume.mode):'';
   const resumeModeLbl=resumeMode==='official'?'official (timed)':'practice';
   const resumeTimerNote=resumeMode==='official'?' The timer continues from where you left off.':'';
-  const resumeHtml=resume?`<div class="ws-resume"><div class="ws-resume-ic">⏸️</div><h3>Resume exam · ${esc(resume.examData?.level||level)}</h3><p>You have a ${esc(resumeModeLbl)} exam in progress.${resumeTimerNote} Pick up where you left off, or discard it and start a new one.</p><div class="ws-resume-actions"><button type="button" class="btn-sm accent" onclick="resumeExamSession()">Resume exam</button><button type="button" class="btn-sm" onclick="discardActiveSession()">Start new</button></div></div>`:'';
+  const resumeHtml=resume?`<div class="ws-resume"><div class="ws-resume-ic">⏸️</div><h3>Resume exam · ${esc(resume.examData?.level||level)}</h3><p>You have ${/^[aeiou]/i.test(String(resumeModeLbl||""))?"an":"a"} ${esc(resumeModeLbl)} exam in progress.${resumeTimerNote} Pick up where you left off, or discard it and start a new one.</p><div class="ws-resume-actions"><button type="button" class="btn-sm accent" onclick="resumeExamSession()">Resume exam</button><button type="button" class="btn-sm" onclick="discardActiveSession()">Start new</button></div></div>`:'';
   const persDesc=due>0?'Built around '+due+' due word'+(due===1?'':'s')+'.':deck>0?deck+' words in your deck.':'Save words during practice to unlock.';
   const persAllowed=typeof isPersonalizedAllowed!=='function'||isPersonalizedAllowed(goal.subject,level);
   const persCard=persAllowed
