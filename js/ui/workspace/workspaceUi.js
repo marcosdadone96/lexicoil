@@ -63,9 +63,8 @@ function getKpiDelta(metric,goal){
   }
   if(metric==='practice'){
     const n=examHistoryForGoal(goal).filter(h=>{
-      if(h.mode!=='practice')return false;
-      const d=new Date(h.date);
-      return !isNaN(d.getTime())&&d.getTime()>=weekAgo;
+      const t=typeof ModuleGrading!=='undefined'&&ModuleGrading.historyEntryTime?ModuleGrading.historyEntryTime(h):Date.parse(h.date);
+      return Number.isFinite(t)&&t>=weekAgo;
     }).length;
     return n>0?'+'+n+' this week':'';
   }
@@ -104,7 +103,7 @@ function renderWsRecentActivityHtml(goal){
     items=acts.map(a=>{
       const sc=a.score!=null?(a.score>=70?'pass':a.score>=50?'mid':'fail'):'';
       const scoreH=a.score!=null?'<span class="ws-recent-score '+sc+'">'+a.score+'%</span>':'<span class="ws-recent-score">'+esc(typeof ActivityTrack!=='undefined'?ActivityTrack.activityIcon(a.type):'📖')+'</span>';
-      const when=a.ts?new Date(a.ts).toLocaleDateString():'';
+      const when=a.ts?(typeof formatAppDate==='function'?formatAppDate(a.ts):new Date(a.ts).toLocaleDateString()):'';
       const dur=a.sec?formatStudyDuration(a.sec):'';
       return'<div class="ws-recent-item" style="cursor:default">'+scoreH+'<span class="ws-recent-info"><b>'+esc(typeof ActivityTrack!=='undefined'&&ActivityTrack.prettyLabel?ActivityTrack.prettyLabel(a.label||'Study session'):(a.label||'Study session'))+'</b><span>'+esc(when)+(dur?' · '+esc(dur):'')+'</span></span></div>';
     });
@@ -238,7 +237,7 @@ function renderScoreTrendHtml(series){
   const bars=series.map(h=>{
     const height=Math.max(12,Math.min(100,h.score));
     const label=(h.topic||'Exam').slice(0,18);
-    const date=h.date||'';
+    const date=typeof ModuleGrading!=='undefined'&&ModuleGrading.formatHistoryDate?ModuleGrading.formatHistoryDate(h):(h.date||'');
     return'<div class="chart-bar-col" style="flex:1;display:flex;flex-direction:column;align-items:center;min-width:0"><div class="chart-bar-val" style="font-size:10px;font-weight:700;margin-bottom:4px;color:var(--text-secondary)">'+h.score+'%</div><div class="chart-bar" style="height:'+height+'%;min-height:12px;width:100%;max-width:36px;background:'+scoreTrendBarColor(h.score)+';border-radius:4px 4px 0 0" title="'+esc(h.score+'% — '+label)+'"></div><div class="chart-bar-meta" style="font-size:9px;color:var(--text-muted);margin-top:4px;text-align:center;line-height:1.2;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(date)+'</div></div>';
   }).join('');
   return'<div class="chart-wrap" style="display:block;margin-bottom:16px"><h3>Score trend <span style="font-size:11px;color:var(--text-muted);font-weight:400">Last '+series.length+' exams</span></h3><div class="chart-bars" style="display:flex;align-items:flex-end;gap:6px;height:120px;border-bottom:1px solid var(--border);padding-bottom:4px">'+bars+'</div></div>';

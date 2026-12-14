@@ -121,14 +121,15 @@ function renderDashboardCoachHtml(goal){
 }
 function renderDashboardKpiTile(id,goal){
   const words=deckForGoal(goal).length;
-  const practice=historyForGoal(goal).filter(h=>h.mode==='practice').length;
+  // QA #9/#60: this counted practice mode only (0) while Exams and Progress counted every result.
+  const practice=(typeof examHistoryForGoal==='function'?examHistoryForGoal(goal):historyForGoal(goal)).length;
   const wordDelta=getKpiDelta('words',goal);
   const practiceDelta=getKpiDelta('practice',goal);
   const streak=getStudyStreak();
   const monthTime=formatStudyDuration(getStudyMonthTime());
   const streakNote=streak===1?'day in a row':streak>1?'days in a row':'Start today';
   if(id==='words')return'<div class="dash-kpi"><div class="dash-kpi-top"><span class="dash-kpi-label">Words saved</span><span>📖</span></div><div class="dash-kpi-val">'+words+'</div>'+(wordDelta?'<div class="dash-kpi-delta">'+esc(wordDelta)+'</div>':'')+'</div>';
-  if(id==='practice')return'<div class="dash-kpi"><div class="dash-kpi-top"><span class="dash-kpi-label">Practice exams</span><span>📝</span></div><div class="dash-kpi-val">'+practice+'</div>'+(practiceDelta?'<div class="dash-kpi-delta">'+esc(practiceDelta)+'</div>':'')+'</div>';
+  if(id==='practice')return'<div class="dash-kpi"><div class="dash-kpi-top"><span class="dash-kpi-label">Exams completed</span><span>📝</span></div><div class="dash-kpi-val">'+practice+'</div>'+(practiceDelta?'<div class="dash-kpi-delta">'+esc(practiceDelta)+'</div>':'')+'</div>';
   if(id==='streak')return'<div class="dash-kpi"><div class="dash-kpi-top"><span class="dash-kpi-label">Study streak</span><span>🔥</span></div><div class="dash-kpi-val">'+streak+'</div><div class="dash-kpi-note">'+esc(streakNote)+'</div></div>';
   if(id==='time')return'<div class="dash-kpi"><div class="dash-kpi-top"><span class="dash-kpi-label">Time studied</span><span>⏱</span></div><div class="dash-kpi-val">'+esc(monthTime)+'</div><div class="dash-kpi-note">This month</div></div>';
   return'';
@@ -166,7 +167,7 @@ function renderDashboardActivityHtml(goal){
   const body=acts.length?acts.map(a=>{
     const ic=typeof ActivityTrack!=='undefined'?ActivityTrack.activityIcon(a.type):'📝';
     const sub=a.score!=null?'Score: '+a.score+'%':a.sec?formatStudyDuration(a.sec):'';
-    const when=a.ts?formatScoreAge(new Date(a.ts).toLocaleDateString()):'';
+    const when=a.ts?formatScoreAge(new Date(a.ts).toISOString()):'';
     return'<div class="dash-act"><div class="dash-act-ico">'+ic+'</div><div class="dash-act-body"><div class="dash-act-title">'+esc(typeof ActivityTrack!=='undefined'&&ActivityTrack.prettyLabel?ActivityTrack.prettyLabel(a.label||'Study session'):(a.label||'Study session'))+'</div>'+(sub?'<div class="dash-act-sub">'+esc(sub)+'</div>':'')+'</div><div class="dash-act-time">'+esc(when)+'</div></div>';
   }).join(''):'<p style="font-size:12px;font-weight:600;color:var(--text-muted);margin:0">No activity yet — your first practice will show up here.</p>';
   return'<div class="dash-panel"><h3>Recent activity ('+esc(goalLabel(goal))+')</h3>'+body+

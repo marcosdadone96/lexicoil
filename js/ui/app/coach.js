@@ -40,7 +40,7 @@ function getRecommendedActionForGoal(goal){
     return{title:'Target your weakest grammar',desc:'Focus on '+tag.replace(/^g-[^-]+-[^-]+-/,'')+'.',cta:'Weakness exam →',run:()=>{prepGoalContext(goal);generateWeaknessExam(goal.id);}};
   }
   if(last.score<70)return{title:'Practice your weak areas',desc:'Last score: '+last.score+'% on '+last.topic+'.',cta:'Practice again →',run:()=>{prepGoalContext(goal);launchGoalExam('practice',{goalId:goal.id});}};
-  return{title:'Take a mock exam',desc:'Keep your momentum — you are improving steadily.',cta:'Start exam →',run:()=>{prepGoalContext(goal);launchGoalExam('official',{goalId:goal.id});}};
+  return{title:'Take a mock exam',desc:(hist[1]&&Number(last.score)>Number(hist[1].score))?'Keep your momentum — your last score went up.':'Keep practising with another full mock exam.',cta:'Start exam →',run:()=>{prepGoalContext(goal);launchGoalExam('official',{goalId:goal.id});}};
 }
 function getRecommendedAction(){
   return getRecommendedActionForGoal(getActiveGoal()||S.goals[0]);

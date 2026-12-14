@@ -684,7 +684,7 @@ function flushOpenStudySession(extra){
 function bootstrapActivityFromHistory(){
   if(S.activityLog.length||!S.history?.length)return;
   S.activityLog=S.history.slice(0,40).map(h=>{
-    const ts=Date.parse(h.date)||Number(h.id)||Date.now();
+    const ts=(typeof ModuleGrading!=='undefined'&&ModuleGrading.historyEntryTime?ModuleGrading.historyEntryTime(h):Date.parse(h.date))||Number(h.id)||Date.now();
     const day=typeof ActivityTrack!=='undefined'&&ActivityTrack.localDayKey
       ?ActivityTrack.localDayKey(ts)
       :new Date(ts).toISOString().slice(0,10);

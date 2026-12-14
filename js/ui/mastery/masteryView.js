@@ -196,7 +196,14 @@ const MasteryView = (() => {
     return {
       kind: 'mock',
       title: 'Take a mock exam',
-      desc: 'Keep your momentum — you are improving steadily.',
+      // QA #11: "improving steadily" was said with a single exam or a falling score.
+      desc: (() => {
+        const prev = hist[1];
+        const prevSc = prev ? (typeof ModuleGrading !== 'undefined' ? ModuleGrading.resolveHistoryScore(prev) : Number(prev.score)) : NaN;
+        return Number.isFinite(prevSc) && Number.isFinite(lastSc) && lastSc > prevSc
+          ? 'Keep your momentum — your last score went up from ' + prevSc + '% to ' + lastSc + '%.'
+          : 'Keep practising with another full mock exam.';
+      })(),
       cta: 'Start exam →',
       badges: [],
       oneClick: true,
@@ -285,9 +292,9 @@ const MasteryView = (() => {
     const examsNote = summary?.examsTaken
       ? '<p class="mastery-meta">Based on ' +
         summary.examsTaken +
-        ' tracked exam' +
+        ' exam' +
         (summary.examsTaken === 1 ? '' : 's') +
-        '.</p>'
+        ' with skill data.</p>'
       : '';
     const practiceBtn = canRunWeaknessExam(goal)
       ? '<button type="button" class="dash-panel-link" onclick="startRecommendedExam(\'' +
@@ -448,7 +455,7 @@ const MasteryView = (() => {
       summary.examsTaken +
       ' exam' +
       (summary.examsTaken === 1 ? '' : 's') +
-      ' tracked</p></div>' +
+      ' with skill data</p></div>' +
       '<button type="button" class="btn-sm accent" onclick="startRecommendedExam(\'' +
       gid +
       '\')">' +

@@ -278,8 +278,9 @@
     const month = getMonthKey();
     return (S.history || []).filter((h) => {
       if (!h.poolId) return false;
-      const d = h.date ? new Date(h.date) : null;
-      if (!d || Number.isNaN(d.getTime())) return true;
+      const t = typeof ModuleGrading !== 'undefined' && ModuleGrading.historyEntryTime ? ModuleGrading.historyEntryTime(h) : Date.parse(h.date);
+      const d = Number.isFinite(t) ? new Date(t) : null;
+      if (!d) return true;
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` === month;
     }).length;
   };

@@ -117,7 +117,7 @@ function formatScoreAge(dateStr){
   if(days<14)return'last week';
   const weeks=Math.floor(days/7);
   if(weeks<5)return weeks+' wks ago';
-  return d.toLocaleDateString();
+  return typeof formatAppDate==='function'?formatAppDate(d):d.toLocaleDateString();
 }
 const _vocabHub={goalId:null,filter:'all',selectedIds:new Set(),collapsed:new Set(),expanded:new Set(),flashcardMode:false,activity:null,veFromVocab:false,manualAddOpen:false,pickActivity:null,textosTopic:null,textosTeil:null,textosExcludeIds:[],textosPayload:null,textosLoading:false,textosError:null};
 const VV_PICK={

@@ -9,7 +9,7 @@ const DASH_WIDGET_DEFS = [
 ];
 const DASH_KPI_DEFS = [
   { id: 'words', label: 'Words saved' },
-  { id: 'practice', label: 'Practice exams' },
+  { id: 'practice', label: 'Exams completed' },
   { id: 'streak', label: 'Study streak' },
   { id: 'time', label: 'Time studied' },
 ];

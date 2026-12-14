@@ -660,19 +660,28 @@ function isExamResultHistoryEntry(entry) {
   return false;
 }
 
+// QA #21: dates were stored with toLocaleDateString(), so the same app showed 8/22/2026,
+// 22/8/2026 and 12 Dec 2026, and "22/8/2026" does not even parse. One display format;
+// entry.id is the save timestamp and rescues strings that cannot be parsed.
+function historyEntryTime(entry) {
+  const raw = entry?.date;
+  if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+  const asNum = Number(raw);
+  if (raw != null && raw !== '' && Number.isFinite(asNum) && String(raw).trim().length >= 10) return asNum;
+  const parsed = Date.parse(String(raw ?? ''));
+  const id = Number(entry?.id);
+  const idTs = Number.isFinite(id) && id > 1e12 ? id : NaN;
+  // Locale strings like 8/12/2026 parse as month/day: trust the save timestamp when present.
+  if (Number.isFinite(idTs)) return idTs;
+  return Number.isNaN(parsed) ? NaN : parsed;
+}
+
 function formatHistoryDate(entry) {
   const raw = entry?.date;
   if (raw == null || raw === '') return '';
-  if (typeof raw === 'number' && Number.isFinite(raw)) {
-    return new Date(raw).toLocaleDateString();
-  }
-  const asNum = Number(raw);
-  if (Number.isFinite(asNum) && String(raw).trim().length >= 10) {
-    return new Date(asNum).toLocaleDateString();
-  }
-  const parsed = Date.parse(String(raw));
-  if (!Number.isNaN(parsed)) return String(raw);
-  return String(raw);
+  const t = historyEntryTime(entry);
+  if (!Number.isFinite(t)) return String(raw);
+  return new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 /** Resolve display score for history — backfills modular rows saved with score undefined. */
@@ -740,7 +749,7 @@ function migrateHistoryEntry(entry) {
     entry.moduleScores = legacyFlatScores(entry.moduleResults);
   }
   if (typeof entry.date === 'number' && Number.isFinite(entry.date)) {
-    entry.date = formatHistoryDate(entry);
+    entry.date = new Date(entry.date).toISOString();
   }
   if (rescoreBlankItems(entry, passPercent)) {
     // Stored score was computed on answered items only (QA #36): recompute from modules.
@@ -1039,6 +1048,7 @@ const moduleGradingExports = {
   isPartTrackingHistoryEntry,
   isExamResultHistoryEntry,
   formatHistoryDate,
+  historyEntryTime,
   resolveHistoryScore,
   rescoreBlankItems,
   migrateHistoryEntry,
