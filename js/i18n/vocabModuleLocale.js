@@ -500,8 +500,8 @@ function resolveActiveVocabUiLang() {
 
 /** Single read path for word translations, flashcard backs, exam hover — active Interface chip wins. */
 function translationLang() {
-  if (typeof resolveActiveVocabUiLang === 'function') return resolveActiveVocabUiLang();
-  return resolveVocabUiLang();
+  const raw = typeof resolveActiveVocabUiLang === 'function' ? resolveActiveVocabUiLang() : resolveVocabUiLang();
+  return typeof vocabTargetLang === 'function' ? vocabTargetLang(raw) : raw;
 }
 
 function syncUiLangMirrors(lang) {

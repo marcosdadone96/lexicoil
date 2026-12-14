@@ -484,6 +484,13 @@ function renderHorenPictureMatchQuestion(q,num,mod,part,ui,isPrac,pictureKeys){
   h+=`</div>${adminQuestionReviewHtml(q,part)}</div>`;
   return h;
 }
+// QA #13/#46: Cambridge Reading Part 1 carries its first notice again in part.text, which
+// rendered as an extra notice at the end of the part.
+function lesenTextRepeatsItem(part){
+  const norm=t=>String(t||'').replace(/\s+/g,' ').trim();
+  const t=norm(part.text);
+  return !!t&&Array.isArray(part.items)&&part.items.some(it=>norm(it.signText||it.text)===t);
+}
 function renderGoetheLesenPart(part,pi,isPrac,ui){
   if(part._hybridPending)return renderHybridPendingLesenSection(part,ui);
   const hasContent=part.items?.length||part.text||part.ads?.length||part.questions?.length||part.opinions?.length||part.textWithGaps?.length||part.persons?.length;
@@ -604,7 +611,7 @@ function renderGoetheLesenPart(part,pi,isPrac,ui){
       stashPassageMeta(blockId,txt,pp.translations);
       h+=`<div class="text-display"><h3>${esc(pp.textTitle||pp.title||('Text '+pid))}</h3><div class="readable-text">${wrapW(txt,blockId,isPrac)}</div>${passageToolbarHtml(blockId,isPrac,ui)}${adminPassageReviewHtml(part,pp)}</div>`;
     });
-  }else if(part.text){
+  }else if(part.text&&!lesenTextRepeatsItem(part)){
     const blockId='lesen_'+pi;
     stashPassageMeta(blockId,part.text,part.translations);
     h+=`<div class="text-display"><h3>${esc(part.textTitle||'')}</h3><div class="readable-text">${wrapW(part.text,'lesen_'+pi,isPrac)}</div>${passageToolbarHtml(blockId,isPrac,ui)}${adminPassageReviewHtml(part,part)}</div>`;
@@ -961,7 +968,7 @@ function renderExam(){
   const officialH=isOffMode?`<div class="exam-official-banner exam-mode-banner"><b>${isDE?'Prüfungsmodus':'Official mode'}:</b> ${isDE?'Tippen Sie auf ein Wort, um es zu markieren (nochmal tippen = entfernen). Keine Übersetzungen während der Prüfung — markierte Wörter sehen Sie danach in den Ergebnissen.':'Tap a word to mark it (tap again to unmark). No translations during the exam — review marked words on the results screen.'}</div>`:'';
   const demoH=d.guidedDemo?`<div class="demo-banner"><b>5-minute product demo</b> — Experience every module at reduced volume. Click words you miss to see vocabulary detection.</div>`:'';
   const uiLang=typeof resolveVocabUiLang==='function'?resolveVocabUiLang():'en';
-  const langH=isPrac&&!isQ?`<div class="exam-lang-toolbar"><span class="exam-lang-label">${isDE?'Übersetzen:':'Translate to:'}</span>${vocabUiLangs().map(l=>`<button type="button" class="vt-lb ex-lb${uiLang===l.code?' active':''}" data-lang="${l.code}" onclick="setVocabUiLang('${l.code}',this)">${l.l}</button>`).join('')}</div>`:'';
+  const langH=isPrac&&!isQ?`<div class="exam-lang-toolbar"><span class="exam-lang-label">${isDE?'Übersetzen:':'Translate to:'}</span>${vocabUiLangs(d.lang||S.subject).map(l=>`<button type="button" class="vt-lb ex-lb${uiLang===l.code?' active':''}" data-lang="${l.code}" onclick="setVocabUiLang('${l.code}',this)">${l.l}</button>`).join('')}</div>`:'';
   let secs='';
   // Quick modules run through here too: the branches below only understand the legacy
   // singular shapes (d.lesen/d.horen/…), which library-built exams do not have — they carry

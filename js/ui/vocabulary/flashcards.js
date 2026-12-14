@@ -29,9 +29,8 @@ function normalizeFlashcard(fc){
   return fc;
 }
 function fcUiTranslationLang(){
-  if(typeof resolveActiveVocabUiLang==='function')return resolveActiveVocabUiLang();
-  if(typeof translationLang==='function')return translationLang();
-  return S.fcLang||'en';
+  const raw=typeof resolveActiveVocabUiLang==='function'?resolveActiveVocabUiLang():typeof translationLang==='function'?translationLang():(S.fcLang||'en');
+  return typeof vocabTargetLang==='function'?vocabTargetLang(raw):raw;
 }
 function fcCardTranslation(fc,langCode){
   if(!fc)return'—';

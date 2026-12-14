@@ -25,8 +25,21 @@ const LANGS=[{code:'en',l:'EN',n:'English'},{code:'es',l:'ES',n:'Spanish'},{code
 // Product scope (temporary): translation UI shows only these targets.
 // Backend/LANGS still support more (e.g. pt); this is a product restriction, not a technical limit.
 const VOCAB_UI_LANG_CODES=Object.freeze(['en','es','fr','it']);
-function vocabUiLangs(){
-  return VOCAB_UI_LANG_CODES.map(code=>LANGS.find(l=>l.code===code)).filter(Boolean);
+// QA #16: an English deck offered "Translate to EN" and showed "EN→EN". The study language
+// is never a translation target.
+function vocabStudySubject(){
+  const g=typeof getActiveGoal==='function'?getActiveGoal():null;
+  return String(g?.subject||S?.deckGoalFilter||S?.subject||'').toLowerCase();
+}
+function vocabUiLangs(subject){
+  const sub=String(subject||vocabStudySubject()).toLowerCase();
+  return VOCAB_UI_LANG_CODES.filter(code=>code!==sub).map(code=>LANGS.find(l=>l.code===code)).filter(Boolean);
+}
+function vocabTargetLang(code,subject){
+  const sub=String(subject||vocabStudySubject()).toLowerCase();
+  const c=String(code||'en').toLowerCase();
+  if(c!==sub)return c;
+  return VOCAB_UI_LANG_CODES.find(x=>x!==sub)||'es';
 }
 function clampVocabUiLang(code,fallback='en'){
   const c=String(code||'').toLowerCase();
