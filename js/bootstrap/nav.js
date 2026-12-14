@@ -53,6 +53,12 @@ function navBack(){
   if(screen==='flashcardScreen'){
     _navCleanupDeckHub();
   }
+  // The exam-profile screen is opened without a route of its own: going "back" in the
+  // router stack left the user on the same screen (QA 14 dic, #6).
+  if(screen==='profileSetupScreen'){
+    goHome();
+    return;
+  }
   if(typeof LcRouter!=='undefined'&&LcRouter.back){
     LcRouter.back();
     return;

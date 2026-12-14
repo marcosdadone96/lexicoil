@@ -348,11 +348,18 @@
       routerNavigate('#/', { replace: true, label: 'Dashboard' });
       return;
     }
-    try {
-      history.back();
-    } catch (_) {
-      routerNavigate('#/', { replace: true });
+    // Only use the browser history when the previous entry is one of ours: a page
+    // opened from a direct link has nothing to go back to and ended on about:blank (QA #62).
+    const ownHistory = Number(history.state?.lcNav) >= 2;
+    if (ownHistory) {
+      try {
+        history.back();
+        return;
+      } catch (_) {}
     }
+    _stack.pop();
+    const prev = _stack[_stack.length - 1];
+    routerNavigate(prev?.path || '#/', { replace: true, label: prev?.label || 'Dashboard' });
   }
 
   function replaceRoute(path, label) {
