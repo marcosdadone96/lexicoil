@@ -139,12 +139,13 @@ function writingLengthHint(schreiben, writeAns, isDE) {
   }
   const words = writeAns.split(/\s+/).filter((x) => x).length;
   const min = schreiben.minWords || 40;
-  const lengthOk = words >= min;
+  // QA #74: tasks ask for "circa 80 Wörter" / "about 100 words"; 77 words is not short.
+  const lengthOk = words >= Math.round(min * 0.9);
   let note;
   if (lengthOk) {
     note = de
-      ? `Orientativ: ${words} Wörter (Minimum ${min} — Länge OK)`
-      : `Orientative: ${words} words (minimum ${min} — length OK)`;
+      ? `Orientativ: ${words} Wörter (ca. ${min} — Länge OK)`
+      : `Orientative: ${words} words (about ${min} — length OK)`;
   } else if (words >= min * 0.6) {
     note = de
       ? `Orientativ: ${words}/${min} Wörter — etwas zu kurz`

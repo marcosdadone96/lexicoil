@@ -297,9 +297,13 @@ function renderOfficialHeader(d,isDE){
   const o=d.official;
   return `<div class="off-header"><div class="off-board">${o.board}</div><div class="off-cert">${o.certificate}</div><div class="off-note">${o.note}</div></div>`;
 }
-function renderGoetheModIntro(mod,key,ui){
+// QA #49/#74: writing and speaking said "only one correct answer", and the heading read
+// "Modul Schreiben: Schreiben" when the module title repeats its name.
+function renderGoetheModIntro(mod,key,ui,open){
   if(!mod)return '';
-  return `<div class="off-mod-head"><h2>${ui.modWord} ${key}: ${mod.title}</h2><div class="off-mod-time">${mod.time}</div><p style="font-size:12px;color:var(--text-secondary);margin-top:8px;line-height:1.6">${ui.modHint}</p></div>`;
+  const same=String(mod.title||'').trim().toLowerCase()===String(key||'').trim().toLowerCase();
+  const hint=open&&ui.modHintOpen?ui.modHintOpen:ui.modHint;
+  return `<div class="off-mod-head"><h2>${ui.modWord} ${key}${same||!mod.title?'':': '+mod.title}</h2><div class="off-mod-time">${mod.time}</div><p style="font-size:12px;color:var(--text-secondary);margin-top:8px;line-height:1.6">${hint}</p></div>`;
 }
 function segToQ(seg){
   const filterFn=typeof horenQuestionHasSubstance==='function'?horenQuestionHasSubstance:(typeof window!=='undefined'&&window.horenQuestionHasSubstance)||null;
@@ -436,8 +440,14 @@ function isLesenAdsMatchingRender(part){
   }))return true;
   return false;
 }
+// QA #27: Cambridge Reading Part 4 (gapped text) was labelled "Situations" / "Advertisements".
+function lesenPartIsGappedText(part){
+  const slot=String(part?.blueprintSlot||part?.slotType||'').toLowerCase();
+  return /gapped/.test(slot)||!!(part?.text&&/\(\d+\)|_{3,}/.test(part.text));
+}
 function renderLesenAdsBlock(part,pi,isPrac,ui){
-  const label=ui.lang==='de'?'Anzeigen':'Advertisements';
+  const gapped=lesenPartIsGappedText(part);
+  const label=gapped?(ui.lang==='de'?'Sätze':'Sentences'):(ui.lang==='de'?'Anzeigen':'Advertisements');
   return `<div class="pt-ads-block"><div class="pt-ads-header">${esc(label)}</div>${part.ads.map((a,i)=>{
     const k=String(a.key||String.fromCharCode(65+i)).toUpperCase();
     const body=a.title&&a.text?`${esc(a.title)} — ${wrapW(a.text,'lesen_'+pi+'_ad_'+k,isPrac)}`:wrapW(a.title||a.text||'','lesen_'+pi+'_ad_'+k,isPrac);
@@ -509,7 +519,7 @@ function renderGoetheLesenPart(part,pi,isPrac,ui){
   const mod='lesen_'+pi;
   const adsMatching=isLesenAdsMatchingRender(part);
   if(adsMatching){
-    const sitHdr=ui.lang==='de'?'Situationen':'Situations';
+    const sitHdr=lesenPartIsGappedText(part)?(ui.lang==='de'?'Lücken':'Gaps'):(ui.lang==='de'?'Situationen':'Situations');
     h+=`<div class="pt-t3-layout"><div class="pt-t3-main">`;
     // Gapped-text matching (Cambridge Reading P4) carries the passage the gaps belong to in
     // part.text. This branch returns before the generic part.text block below, so without
@@ -708,7 +718,7 @@ function renderGoetheSchreibenPart(part,ui){
     body+=part.formFields.map((f,i)=>`<div class="form-row"><label for="${part.fieldId}_${i}">${f}</label><input class="form-input" id="${part.fieldId}_${i}" data-field="${esc(f)}" placeholder="..." oninput="updWGoethe()"></div>`).join('');
     body+=`<div class="word-meter" id="meter_${part.fieldId}">0 / ${part.formFields.length} ${ui.fields}</div>`;
   }else{
-    body+=`<textarea class="write-field" id="${part.fieldId}" placeholder="${ui.writePh}" oninput="updWGoethe()"></textarea><div class="word-meter" id="meter_${part.fieldId}">0 ${ui.words}${part.minWords?' — min '+part.minWords:''}</div>`;
+    body+=`<textarea class="write-field" id="${part.fieldId}" placeholder="${ui.writePh}" oninput="updWGoethe()"></textarea><div class="word-meter" id="meter_${part.fieldId}">0 ${ui.words}${part.minWords?(ui.lang==='de'?' — ca. ':' — about ')+part.minWords:''}</div>`;
   }
   const modLabel=ui.writing;
   const aufLabel=ui.teil;
@@ -755,11 +765,11 @@ function renderGoetheExam(d,isPrac,isQ){
     });
   }
   if(d.modules?.schreiben&&schreibenParts.length){
-    secs+=renderGoetheModIntro(d.modules.schreiben,ui.writing,ui);
+    secs+=renderGoetheModIntro(d.modules.schreiben,ui.writing,ui,true);
     schreibenParts.forEach(p=>{secs+=renderGoetheSchreibenPart(p,ui);});
   }
   if(d.modules?.sprechen&&sprechenParts.length){
-    secs+=renderGoetheModIntro(d.modules.sprechen,ui.speaking,ui);
+    secs+=renderGoetheModIntro(d.modules.sprechen,ui.speaking,ui,true);
     sprechenParts.forEach(p=>{secs+=renderGoetheSprechenPart(p,ui);});
   }
   return secs;
@@ -872,7 +882,7 @@ async function playHorenPart(id){
   const ui=typeof examUiStrings==='function'?examUiStrings(resolveExamLang(d,S.subject)):examUiStrings('en');
   await playListeningPassage(id,ui);
 }
-function updWGoethe(){updProg();const d=S.examData;if(!d?.schreibenParts)return;d.schreibenParts.forEach(p=>{const el=document.getElementById('meter_'+p.fieldId);if(!el)return;if(p.formFields){const filled=p.formFields.filter((_,i)=>document.getElementById(p.fieldId+'_'+i)?.value.trim()).length;el.textContent=filled+' / '+p.formFields.length+' Felder';el.className='word-meter'+(filled>=p.formFields.length?' ok':'');return;}const ta=document.getElementById(p.fieldId);if(!ta)return;const w=ta.value.trim().split(/\s+/).filter(x=>x).length,min=p.minWords||0;el.textContent=w+' Wörter'+(min?' — min '+min:'');el.className='word-meter'+(min&&w>=min?' ok':'');});}
+function updWGoethe(){updProg();const d=S.examData;if(!d?.schreibenParts)return;d.schreibenParts.forEach(p=>{const el=document.getElementById('meter_'+p.fieldId);if(!el)return;if(p.formFields){const filled=p.formFields.filter((_,i)=>document.getElementById(p.fieldId+'_'+i)?.value.trim()).length;el.textContent=filled+' / '+p.formFields.length+' Felder';el.className='word-meter'+(filled>=p.formFields.length?' ok':'');return;}const ta=document.getElementById(p.fieldId);if(!ta)return;const w=ta.value.trim().split(/\s+/).filter(x=>x).length,min=p.minWords||0;const de=d.lang==='de';el.textContent=w+(de?' Wörter':' words')+(min?(de?' — ca. ':' — about ')+min:'');el.className='word-meter'+(min&&w>=Math.round(min*0.9)?' ok':'');});}
 function forEachGoetheLesenItems(p,pi,fn){
   normalizeLesenT3Part(p);
   const mod='lesen_'+pi;
@@ -1146,10 +1156,11 @@ function optKey(opt) {
   if (m && (opt.includes(')') || opt.includes('=') || /^[A-Da-d]\)/.test(opt))) return m[1].toUpperCase();
   return opt;
 }
+// QA #53: some Cambridge options are written "a) …" while the correction shows A, B, C.
 function optLabel(opt){
-  if(typeof opt==='string')return opt;
+  if(typeof opt==='string')return opt.replace(/^\s*([a-h])\)\s+/,(m,l)=>l.toUpperCase()+') ');
   if(opt&&typeof opt==='object'){
-    const k=opt.key!=null?String(opt.key).trim().replace(/^\s*([a-zA-Z0-9]+)\)\s*/,'$1'):'';
+    const k=opt.key!=null?String(opt.key).trim().replace(/^\s*([a-zA-Z0-9]+)\)\s*/,'$1').replace(/^[a-h]$/,(l)=>l.toUpperCase()):'';
     const t=String(opt.text??opt.label??opt.option??'').trim();
     if(k&&t)return `${k}) ${t}`;
     return t||k||'';
@@ -1244,7 +1255,11 @@ function togglePersonMatch(key,val,el){
 }
 function renderGapFillQ(q,num,mod,part,isDE){
   const opts=part.options||[];
-  const head=isDE?`Lücke ${q.gap||num}`:`Gap ${q.gap||num}`;
+  // QA #52: the text marks gaps (1)-(6) while the fields said "Gap 27-32". Follow the text.
+  const gapTxt=[part.text||'',...(part.textWithGaps||[])].join(' ');
+  const local=(part.questions||[]).indexOf(q)+1;
+  const gapNo=gapTxt.includes('('+(q.gap||num)+')')?(q.gap||num):(local>0&&gapTxt.includes('(1)')?local:(q.gap||num));
+  const head=isDE?`Lücke ${gapNo}`:`Gap ${gapNo}`;
   const ak=mod+'_'+q.id;
   // Open cloze (Cambridge Reading P6): the candidate writes one word, there is no option
   // pool. Rendering the usual <select> here produced a dropdown whose only entry was the
@@ -1261,13 +1276,13 @@ function renderQ(q,num,mod,rfT,rfF,trK,isOff,part){
   const sub='';
   const review=adminQuestionReviewHtml(q,part);
   if(q.type==='yn'||q.type==='ja_nein'){
-    return `<div class="question-block"><div class="q-number">${head}</div>${sub}<div class="rf-row"><button type="button" class="rf-btn" onclick='setRF(${jsLit(ak)},${jsLit('J')},this,${jsLit('sel-r')})'>Ja</button><button type="button" class="rf-btn" onclick='setRF(${jsLit(ak)},${jsLit('N')},this,${jsLit('sel-f')})'>Nein</button></div>${review}</div>`;
+    return `<div class="question-block"><div class="q-number">${head}</div>${sub}<div class="rf-row"><button type="button" class="rf-btn" aria-pressed="false" onclick='setRF(${jsLit(ak)},${jsLit('J')},this,${jsLit('sel-r')})'>Ja</button><button type="button" class="rf-btn" aria-pressed="false" onclick='setRF(${jsLit(ak)},${jsLit('N')},this,${jsLit('sel-f')})'>Nein</button></div>${review}</div>`;
   }
   if(q.type==='rfn'||q.type==='r_f_n'){
-    return `<div class="question-block"><div class="q-number">${head}</div>${sub}<div class="rf-row" style="flex-wrap:wrap"><button type="button" class="rf-btn" onclick='setRFN(${jsLit(ak)},${jsLit('R')},this)'>R</button><button type="button" class="rf-btn" onclick='setRFN(${jsLit(ak)},${jsLit('F')},this)'>F</button><button type="button" class="rf-btn" onclick='setRFN(${jsLit(ak)},${jsLit('N')},this)'>N</button></div>${review}</div>`;
+    return `<div class="question-block"><div class="q-number">${head}</div>${sub}<div class="rf-row" style="flex-wrap:wrap"><button type="button" class="rf-btn" aria-pressed="false" onclick='setRFN(${jsLit(ak)},${jsLit('R')},this)'>R</button><button type="button" class="rf-btn" aria-pressed="false" onclick='setRFN(${jsLit(ak)},${jsLit('F')},this)'>F</button><button type="button" class="rf-btn" aria-pressed="false" onclick='setRFN(${jsLit(ak)},${jsLit('N')},this)'>N</button></div>${review}</div>`;
   }
   if(q.type==='rf'||q.type==='tf'||q.type==='richtig_falsch'||q.type==='true_false'){
-    return `<div class="question-block"><div class="q-number">${head}</div>${sub}<div class="rf-row"><button type="button" class="rf-btn" onclick='setRF(${jsLit(ak)},${jsLit(trK)},this,${jsLit('sel-r')})'>${esc(rfT)}</button><button type="button" class="rf-btn" onclick='setRF(${jsLit(ak)},${jsLit('F')},this,${jsLit('sel-f')})'>${esc(rfF)}</button></div>${review}</div>`;
+    return `<div class="question-block"><div class="q-number">${head}</div>${sub}<div class="rf-row"><button type="button" class="rf-btn" aria-pressed="false" onclick='setRF(${jsLit(ak)},${jsLit(trK)},this,${jsLit('sel-r')})'>${esc(rfT)}</button><button type="button" class="rf-btn" aria-pressed="false" onclick='setRF(${jsLit(ak)},${jsLit('F')},this,${jsLit('sel-f')})'>${esc(rfF)}</button></div>${review}</div>`;
   }
   if(q.type==='person_multi'){
     let sel=[];
@@ -1310,8 +1325,10 @@ function renderQ(q,num,mod,rfT,rfF,trK,isOff,part){
   return `<div class="question-block"><div class="q-number">${head}</div>${sub}<div class="options">${opts.map(opt=>{const val=optKey(opt);const label=optLabel(opt);return `<label class="opt"><input type="radio" name="${esc(ak)}" value="${esc(val)}" onchange='S.answers[${jsLit(ak)}]=this.value;this.closest(".options").querySelectorAll(".opt").forEach(o=>o.classList.remove("selected"));this.closest(".opt").classList.add("selected");updProg()'><span>${esc(label)}</span></label>`;}).join('')}</div>${review}</div>`;
 }
 function ptSetMatch(k,v,btn){S.answers[k]=v;btn.closest('.pt-match-pills').querySelectorAll('.pt-letter-pill').forEach(b=>b.classList.remove('selected'));btn.classList.add('selected');updProg();}
-function setRF(k,v,btn,cls){S.answers[k]=v;btn.parentElement.querySelectorAll('.rf-btn').forEach(b=>b.classList.remove('sel-r','sel-f','sel-n'));btn.classList.add(cls);updProg();}
-function setRFN(k,v,btn){S.answers[k]=v;btn.parentElement.querySelectorAll('.rf-btn').forEach(b=>b.classList.remove('sel-r','sel-f','sel-n'));if(v==='R')btn.classList.add('sel-r');else if(v==='F')btn.classList.add('sel-f');else btn.classList.add('sel-n');updProg();}
+// QA #65: the chosen Richtig/Falsch/Ja/Nein button was only shown by colour.
+function markRfPressed(btn){btn.parentElement.querySelectorAll('.rf-btn').forEach(b=>b.setAttribute('aria-pressed',b===btn?'true':'false'));}
+function setRF(k,v,btn,cls){S.answers[k]=v;btn.parentElement.querySelectorAll('.rf-btn').forEach(b=>b.classList.remove('sel-r','sel-f','sel-n'));btn.classList.add(cls);markRfPressed(btn);updProg();}
+function setRFN(k,v,btn){S.answers[k]=v;btn.parentElement.querySelectorAll('.rf-btn').forEach(b=>b.classList.remove('sel-r','sel-f','sel-n'));if(v==='R')btn.classList.add('sel-r');else if(v==='F')btn.classList.add('sel-f');else btn.classList.add('sel-n');markRfPressed(btn);updProg();}
 function updProg(){
   if(!S.examData)return;const d=S.examData;let total=0,done=0;
   if(d.goetheFormat){

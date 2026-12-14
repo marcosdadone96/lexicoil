@@ -168,7 +168,8 @@ function wsQuickModuleLabels(goal){
   const sub=goal?.subject||'de';
   const ui=typeof examUiStrings==='function'?examUiStrings(sub==='de'?'de':sub==='es'?'es':'en'):null;
   if(sub==='de'&&ui){
-    return{reading:ui.reading,listening:ui.listening,writing:ui.writing,speaking:'Sprechvorbereitung'};
+    // QA #51: "Lesen" here and "Leseverstehen" there; use the Goethe module names.
+    return{reading:'Lesen',listening:'Hören',writing:'Schreiben',speaking:'Sprechvorbereitung'};
   }
   return{reading:'Reading',listening:'Listening',writing:'Writing',speaking:'Speaking prep'};
 }
@@ -195,7 +196,7 @@ function renderWsExamsHtml(goal){
   const quickAllowed=typeof isQuickModuleAllowed!=='function'||isQuickModuleAllowed(goal.subject,level);
   const qLbl=wsQuickModuleLabels(goal);
   const quickHtml=quickAllowed
-    ?`<p class="ws-seclbl">${goal.subject==='de'?'Schnellmodule':'Quick modules'}</p>
+    ?`<p class="ws-seclbl">Quick modules</p>
     <div class="quick-btns" style="margin-bottom:18px">
       <button class="quick-btn" onclick="startQuickForGoal('${gid}','reading')">${esc(qLbl.reading)}</button>
       <button class="quick-btn" onclick="startQuickForGoal('${gid}','listening')">${esc(qLbl.listening)}</button>

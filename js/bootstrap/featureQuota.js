@@ -746,7 +746,7 @@
     const plRem = Math.max(0, plMax - plUsed);
     const plAuto = S.bgGenLesenCount || 0;
     rows.push({
-      label: 'Personal Lesen',
+      label: 'Personal reading',
       value: `${plRem} of ${plMax} left`,
       hint: plUsed > 0 ? `${plUsed} used · incl. ${plAuto} auto` : '',
     });
@@ -759,7 +759,7 @@
         ? 'Auto-generation limit reached (2/month)'
         : '';
     rows.push({
-      label: 'Personal Hören',
+      label: 'Personal listening',
       value: `${phRem} of ${phMax} left`,
       hint: freeBgCap || (phUsed > 0 ? `${phUsed} used · incl. ${phAuto} auto` : ''),
     });

@@ -579,7 +579,7 @@ function renderDeckHub(){
       <div class="deck-way${due>0?' accent':''}" onclick="setFcTab('study')">
         <h3>Flashcards ${dueBadge}</h3>
         <p>Spaced-repetition review. Rate each word and we schedule the next.</p>
-        <span class="deck-way-cta">Review due →</span>
+        <span class="deck-way-cta">${due>0?'Review due →':deck.length?'Study your words →':'Save words to start'}</span>
       </div>
       <div class="deck-way">
         <h3>Quiz <span class="badge-pill badge-purple">Pro · 2 credits</span></h3>
