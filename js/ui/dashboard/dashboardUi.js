@@ -167,7 +167,7 @@ function renderDashboardActivityHtml(goal){
     const ic=typeof ActivityTrack!=='undefined'?ActivityTrack.activityIcon(a.type):'📝';
     const sub=a.score!=null?'Score: '+a.score+'%':a.sec?formatStudyDuration(a.sec):'';
     const when=a.ts?formatScoreAge(new Date(a.ts).toLocaleDateString()):'';
-    return'<div class="dash-act"><div class="dash-act-ico">'+ic+'</div><div class="dash-act-body"><div class="dash-act-title">'+esc(a.label||'Study session')+'</div>'+(sub?'<div class="dash-act-sub">'+esc(sub)+'</div>':'')+'</div><div class="dash-act-time">'+esc(when)+'</div></div>';
+    return'<div class="dash-act"><div class="dash-act-ico">'+ic+'</div><div class="dash-act-body"><div class="dash-act-title">'+esc(typeof ActivityTrack!=='undefined'&&ActivityTrack.prettyLabel?ActivityTrack.prettyLabel(a.label||'Study session'):(a.label||'Study session'))+'</div>'+(sub?'<div class="dash-act-sub">'+esc(sub)+'</div>':'')+'</div><div class="dash-act-time">'+esc(when)+'</div></div>';
   }).join(''):'<p style="font-size:12px;font-weight:600;color:var(--text-muted);margin:0">No activity yet — your first practice will show up here.</p>';
   return'<div class="dash-panel"><h3>Recent activity ('+esc(goalLabel(goal))+')</h3>'+body+
     '<button type="button" class="dash-panel-link" onclick="openGoalWorkspace(\''+esc(goal.id)+'\',\'progress\')">View all activity →</button></div>';
@@ -345,8 +345,11 @@ function renderGoalCardHtml(goal){
   const days=goal.examDate?daysUntilExam(goal.examDate):null;
   const cap=readinessRingCaption(pct,hasData,histLen);
   const readinessVal=cap==='—'?'Getting started':cap;
-  const daysBlock=goal.examDate
-    ?`<div class="goal-days"><div class="goal-days-n">${Math.max(0,days)}</div><div class="goal-days-l">days left</div></div>`
+  // QA #10: a past exam date showed "0 days left"; say it passed and offer to change it.
+  const daysBlock=goal.examDate&&days<0
+    ?`<button type="button" class="goal-date-btn goal-days--past" onclick="event.stopPropagation();editGoal('${gid}')" title="Exam date passed — set a new date" aria-label="Exam date passed — set a new date"><div class="goal-days-n">—</div><div class="goal-days-l">date passed</div></button>`
+    :goal.examDate
+    ?`<div class="goal-days"><div class="goal-days-n">${Math.max(0,days)}</div><div class="goal-days-l">${days===0?'exam today':days===1?'day left':'days left'}</div></div>`
     :`<button type="button" class="goal-date-btn" onclick="event.stopPropagation();editGoal('${gid}')" title="Set your exam date" aria-label="Set your exam date"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg><span>Pick a date</span></button>`;
   const active=S.activeGoalId===goal.id;
   const drag=S.goals.length>1?`<span class="goal-drag-handle" draggable="true" ondragstart="onGoalDragStart(event,'${gid}')" ondragend="onGoalDragEnd(event)" title="Drag to reorder" aria-label="Drag to reorder" onclick="event.stopPropagation()">⋮⋮</span>`:'';

@@ -107,6 +107,8 @@
       day,
       type: String(entry.type || 'study').slice(0, 24),
       goalId: entry.goalId ? String(entry.goalId) : null,
+      lang: entry.lang ? String(entry.lang).slice(0, 4).toLowerCase() : null,
+      level: entry.level ? String(entry.level).slice(0, 4).toUpperCase() : null,
       label: String(entry.label || 'Study session').slice(0, 140),
       score: entry.score != null && !Number.isNaN(Number(entry.score)) ? Number(entry.score) : null,
       sec: Math.max(0, Math.round(Number(entry.sec) || 0)),
@@ -158,6 +160,8 @@
       ts: Date.now(),
       type: meta.type,
       goalId: meta.goalId,
+      lang: meta.lang,
+      level: meta.level,
       label: meta.label,
       score: meta.score,
       sec,
@@ -192,10 +196,36 @@
     return normalizeStudyTime(state?.studyTime).totalSec;
   }
 
+  // QA #9: exam topics are stored as slugs ("gym", "school_life") and leaked into the UI.
+  const TOPIC_LABELS = { gym: 'Gym & fitness', 'travel-hotels': 'Travel & hotels', school_life: 'School life' };
+  function topicLabel(topic) {
+    const t = String(topic || '').trim();
+    if (!/^[a-z][a-z0-9_-]*$/.test(t)) return t;
+    if (TOPIC_LABELS[t]) return TOPIC_LABELS[t];
+    const words = t.replace(/[_-]+/g, ' ');
+    return words.charAt(0).toUpperCase() + words.slice(1);
+  }
+  function prettyLabel(label) {
+    const parts = String(label || '').split(' · ');
+    if (parts.length > 1) parts[parts.length - 1] = topicLabel(parts[parts.length - 1]);
+    return parts.join(' · ');
+  }
+
   function activityForGoal(activityLog, goal) {
     const log = Array.isArray(activityLog) ? activityLog : [];
     if (!goal) return log;
-    return log.filter((a) => !a.goalId || a.goalId === goal.id);
+    // QA #39/#61: entries without a goal showed under every goal (a Cambridge exam in the
+    // Goethe workspace), and an exam taken while another goal was active went to that goal.
+    // The exam's own language and level decide; legacy entries without them only show when
+    // there is a single goal to attach them to.
+    const goals = typeof S !== 'undefined' && Array.isArray(S.goals) ? S.goals : [];
+    return log.filter((a) => {
+      if (a.lang && a.level) {
+        return a.lang === String(goal.subject || '').toLowerCase() && a.level === String(goal.level || '').toUpperCase();
+      }
+      if (a.goalId) return a.goalId === goal.id;
+      return goals.length <= 1;
+    });
   }
 
   function studySecForGoal(activityLog, goal) {
@@ -264,6 +294,8 @@
     getMonthSec,
     getTotalSec,
     activityForGoal,
+    topicLabel,
+    prettyLabel,
     studySecForGoal,
     activityIcon,
     mergeActivity,

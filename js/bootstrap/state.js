@@ -648,8 +648,16 @@ function saveActivity(){
   localStorage.setItem('lc_time',JSON.stringify(S.studyTime||{}));
   if(typeof Auth!=='undefined')Auth.pushSync();
 }
+function examSessionHasAnswers(){
+  const filled=v=>v!=null&&String(v).trim()!=='';
+  if(Object.values(S.answers||{}).some(filled)||Object.values(S.gapAnswers||{}).some(filled))return true;
+  return Array.from(document.querySelectorAll('#examScreen textarea, #examScreen input.form-input')).some(el=>filled(el.value));
+}
 function recordStudySession(meta){
   if(!meta||typeof ActivityTrack==='undefined')return;
+  // QA #19: opening a module and leaving without answering counted as study time and streak.
+  if((meta.type==='exam'||meta.type==='quick')&&meta.score==null&&!examSessionHasAnswers())return;
+  if(!meta.lang&&S.examData&&(meta.type==='exam'||meta.type==='quick')){meta={...meta,lang:S.examData.lang||S.subject,level:S.examData.level||S.level};}
   const next=ActivityTrack.recordSession({activityLog:S.activityLog,studyTime:S.studyTime},meta);
   S.activityLog=next.activityLog;
   S.studyTime=next.studyTime;
@@ -668,7 +676,7 @@ function bootstrapActivityFromHistory(){
       ?ActivityTrack.localDayKey(ts)
       :new Date(ts).toISOString().slice(0,10);
     const mode=normalizeMode(h.mode)==='practice'?'Practice':'Official';
-    return{id:'hist_'+h.id,ts,day,type:'exam',goalId:null,label:mode+' exam · '+(h.topic||h.level||''),score:h.score!=null?h.score:null,sec:900};
+    return{id:'hist_'+h.id,ts,day,type:'exam',goalId:null,lang:h.lang||null,level:h.level||null,label:mode+' exam · '+(h.topic||h.level||''),score:h.score!=null?h.score:null,sec:900};
   });
   saveActivity();
 }

@@ -723,7 +723,7 @@ async function submitExam(){
   const goal=getActiveGoal();
   const modeLbl=normalizeMode(S.mode)==='practice'?'Practice':'Official';
   const qm=S.quickMod;
-  flushOpenStudySession({type:qm?'quick':'exam',goalId:goal?.id||S.activeGoalId,label:(qm?'Quick '+qm+' · ':modeLbl+' exam · ')+(d.topic||d.level||''),score:displayScore});
+  flushOpenStudySession({type:qm?'quick':'exam',lang:d.lang||S.subject,level:d.level||S.level,goalId:goal?.id||S.activeGoalId,label:(qm?'Quick '+qm+' · ':modeLbl+' exam · ')+(d.topic||d.level||''),score:displayScore});
   const savedId=d._savedId||d._flightId;
   if(savedId){
     const si=S.savedExams.findIndex(e=>e.id===savedId);
