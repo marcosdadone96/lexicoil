@@ -124,19 +124,43 @@
     return log.slice(0, 100);
   }
 
-  function beginSession(type, goalId, label) {
-    if (_session && _session.startedAt) flushSession();
+  function beginSession(type, goalId, label, key) {
+    // QA #73: returning to a paused exam resumes it instead of logging a second
+    // "Official exam · 1m" entry without a score.
+    if (_session && _session.paused && _session.type === (type || 'study') && _session.goalId === (goalId || null) && key != null && _session.key === key) {
+      _session.paused = false;
+      _session.startedAt = Date.now();
+      return null;
+    }
+    const prev = _session ? flushSession() : null;
     _session = {
       type: type || 'study',
       goalId: goalId || null,
       label: label || 'Study session',
       startedAt: Date.now(),
+      accSec: 0,
+      key: key != null ? key : null,
     };
+    return prev;
+  }
+
+  /** Stop the clock without closing the session (leaving the exam screen, or the
+   *  loading screen while the exam is graded); results then flush it with the score. */
+  function pauseSession() {
+    if (!_session || _session.paused) return;
+    _session.accSec = (_session.accSec || 0) + Math.max(0, (Date.now() - _session.startedAt) / 1000);
+    _session.paused = true;
+    _session.startedAt = null;
+  }
+
+  function openSessionType() {
+    return _session ? _session.type : null;
   }
 
   function flushSession(extra) {
-    if (!_session || !_session.startedAt) return null;
-    const sec = Math.round((Date.now() - _session.startedAt) / 1000);
+    if (!_session) return null;
+    const live = _session.paused || !_session.startedAt ? 0 : (Date.now() - _session.startedAt) / 1000;
+    const sec = Math.round((_session.accSec || 0) + live);
     const meta = {
       type: _session.type,
       goalId: _session.goalId,
@@ -149,7 +173,7 @@
   }
 
   function hasOpenSession() {
-    return !!(_session && _session.startedAt);
+    return !!_session;
   }
 
   function recordSession(state, meta) {
@@ -286,6 +310,8 @@
     normalizeStudyTime,
     computeStudyTime,
     beginSession,
+    pauseSession,
+    openSessionType,
     flushSession,
     hasOpenSession,
     recordSession,

@@ -578,7 +578,7 @@ function abortOfficialInProgress(){
     lang:src.examData.lang||S.subject,
     mode:'official',status:'aborted',
     goalId:src.goalId||S.activeGoalId,
-    source:S.examSource||'ai',
+    source:(src.examData.publishedExam||src.examData.libraryBuilt)?'library':(S.examSource||'ai'),
     data:src.examData,
     answers:{...(src.answers||{})},
     gapAnswers:{...(src.gapAnswers||{})},

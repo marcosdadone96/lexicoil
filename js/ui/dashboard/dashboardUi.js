@@ -308,7 +308,8 @@ function renderGoalWizardHtml(isFirst){
     <p class="goal-step">Step 2 · Which level?</p>
     <div class="goal-levels">${wizLevelsFor(w.subject).map(l=>{const st=wizLevelStatus(w.subject,l);const soon=st==='soon';return`<span class="goal-lvl${w.level===l&&!soon?' sel':''}${soon?' goal-lvl--soon':''}" onclick="${soon?`openLevelSoonNotify('${w.subject}','${l}')`:`selectWizLevel('${l}')`}">${l}${soon?'<small class="goal-lvl-soon">Coming soon</small>':''}</span>`;}).join('')}</div>
     <p class="goal-step">Step 3 · Exam date <span class="goal-opt-note">(optional — powers your countdown)</span></p>
-    <input type="date" class="goal-date" id="wizExamDate" value="${esc(w.examDate||'')}" onchange="_goalWizard.examDate=this.value">
+    <input type="date" class="goal-date" id="wizExamDate" value="${esc(w.examDate||'')}" aria-describedby="wizExamDateEcho" oninput="_goalWizard.examDate=this.value;var e=document.getElementById('wizExamDateEcho');if(e)e.textContent=this.value?new Date(this.value+'T12:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'long',year:'numeric'}):''" onchange="_goalWizard.examDate=this.value">
+    <p class="note" id="wizExamDateEcho" aria-live="polite">${w.examDate?esc(new Date(w.examDate+'T12:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'long',year:'numeric'})):''}</p>
     <div class="goal-wiz-actions">
       <button type="button" class="btn-start" style="width:100%;max-width:none;margin:0" onclick="submitGoalWizard()">${_editingGoalId?'Save changes →':'Create exam goal →'}</button>
       ${cancelBtn}

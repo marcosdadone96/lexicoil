@@ -788,10 +788,21 @@
     }
     accountCreditsDetailRows().forEach((r) => rows.push(r));
     if (S.user?.memberSince) {
+      // QA #23: "Member since 22 Sep" next to activity from 22 Aug — the account record was
+      // re-created later than the user's own history. Display only; billing keeps createdAt.
+      let sinceTs = Date.parse(S.user.memberSince);
+      const histTs = (S.history || []).map((h) =>
+        typeof ModuleGrading !== 'undefined' && ModuleGrading.historyEntryTime ? ModuleGrading.historyEntryTime(h) : Date.parse(h.date),
+      );
+      const actTs = (S.activityLog || []).map((a) => Number(a.ts));
+      [...histTs, ...actTs].forEach((t) => {
+        if (Number.isFinite(t) && t > 1e12 && (!Number.isFinite(sinceTs) || t < sinceTs)) sinceTs = t;
+      });
+      const sinceIso = Number.isFinite(sinceTs) ? new Date(sinceTs).toISOString() : S.user.memberSince;
       const since =
         typeof formatAppDate === 'function'
-          ? formatAppDate(S.user.memberSince)
-          : new Date(S.user.memberSince).toLocaleDateString('en-GB', {
+          ? formatAppDate(sinceIso)
+          : new Date(sinceIso).toLocaleDateString('en-GB', {
               day: 'numeric',
               month: 'short',
               year: 'numeric',

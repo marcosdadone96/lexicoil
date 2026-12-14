@@ -320,7 +320,7 @@ function renderWsSavedExams(goal){
   const cardHtml=(e)=>{
     const i=S.savedExams.indexOf(e);
     const sel=typeof isSavedExamSelected==='function'&&isSavedExamSelected(e.id);
-    const src=e.source||(e.data?.demo?'demo':e.data?.poolSource?'pool':'ai');
+    const src=(e.data?.publishedExam||e.data?.libraryBuilt)?'library':(e.source||(e.data?.demo?'demo':e.data?.poolSource?'pool':'ai'));
     const srcLbl=src==='demo'?'Demo':(src==='pool'||src==='library')?'From library':'AI Generated';
     const st=e.status||'in_progress';
     const stLbl=st==='completed'?'Completed':st==='aborted'?'Aborted':st==='auto'?'Auto':'In progress';

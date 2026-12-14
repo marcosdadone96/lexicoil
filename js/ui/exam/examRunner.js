@@ -957,7 +957,8 @@ function renderExam(){
   if(typeof ActivityTrack!=='undefined'){
     const qm=S.quickMod;
     const lbl=qm?'Quick '+qm:(isPracticeMode()?'Practice exam':'Official exam');
-    ActivityTrack.beginSession(qm?'quick':'exam',goal?.id||S.activeGoalId,lbl);
+    const d0=S.examData||{};
+    ActivityTrack.beginSession(qm?'quick':'exam',goal?.id||S.activeGoalId,lbl,String(d0.id||d0.examId||d0._flightId||d0._savedId||'')+'|'+(qm||''));
   }
   S.examSavedWords=[];
   S._passageMeta={};

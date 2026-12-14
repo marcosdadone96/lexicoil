@@ -181,7 +181,10 @@ function saveCurrentExam(statusOverride, opts) {
     const prev = S.savedExams[existing].status;
     if (isProtectedSavedStatus(prev)) return;
   }
+  // QA #73: "Official B1 Exam 10" was labelled "AI Generated": S.examSource could still hold a
+  // previous AI run. A published/library-built exam says so in its own data.
   const source =
+    (S.examData?.publishedExam || S.examData?.libraryBuilt ? 'library' : null) ||
     S.examSource ||
     (S.isDemo || S.examData?.demo
       ? 'demo'
