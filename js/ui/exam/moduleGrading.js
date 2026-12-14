@@ -438,10 +438,13 @@ function isAnswerProvided(user) {
 }
 
 /**
- * Objective module score — denominator is answered items only, not all presented.
+ * Objective module score. A module the user never touched is not evaluated; once it is
+ * started, every item shown counts and a blank is a wrong answer, as in the real exam.
+ * (Until 14 dic 2026 the denominator was the answered items only: one right answer gave
+ * "100% · Pass" — QA #36.)
  * @param {number} correct
  * @param {number} answered — items the user actually answered
- * @param {number} [presented] — total items shown (informational)
+ * @param {number} [presented] — total items shown
  */
 function buildObjectiveModuleResult(correct, answered, presented, passPercent) {
   if (!answered || answered <= 0) {
@@ -455,11 +458,13 @@ function buildObjectiveModuleResult(correct, answered, presented, passPercent) {
       totalPresented: presented ?? 0,
     };
   }
-  const base = scorableModuleResult(correct, answered, passPercent);
+  const total = Math.max(Number(presented) || 0, answered);
+  const base = scorableModuleResult(correct, total, passPercent);
   return {
     ...base,
     answered,
-    totalPresented: presented ?? answered,
+    unanswered: total - answered,
+    totalPresented: total,
   };
 }
 
@@ -487,15 +492,30 @@ function getDisplayScoreInfo(moduleResults, summary, passPercent, isDE) {
     ([, m]) => m?.evaluated && m?.scorePct != null,
   );
 
+  if (!evaluated.length && Object.keys(moduleResults || {}).length) {
+    // Nothing could be scored (e.g. AI writing correction unavailable): not "0% · Fail" (QA #72).
+    return {
+      score: null,
+      heroScore: '—',
+      heroSub: isDE ? 'Nicht bewertet' : 'Not scored',
+      partial: true,
+      unscored: true,
+    };
+  }
+
   if (evaluated.length === 1) {
     const [key, m] = evaluated[0];
     const lbl = labels[key] || key;
+    const blanks = Number(m.unanswered) || 0;
+    const blankNote = blanks
+      ? isDE
+        ? ` · ${blanks} unbeantwortete Frage${blanks === 1 ? '' : 'n'} als falsch gewertet`
+        : ` · ${blanks} unanswered question${blanks === 1 ? '' : 's'} counted as wrong`
+      : '';
     return {
       score,
       heroScore: `${lbl}: ${m.scorePct}%`,
-      heroSub: isDE
-        ? 'Teilprüfung — nur beantwortete Fragen zählen'
-        : 'Partial — score from answered questions only',
+      heroSub: (isDE ? 'Nur ein Modul bewertet' : 'One module scored') + blankNote,
       partial: true,
     };
   }
@@ -515,8 +535,8 @@ function getDisplayScoreInfo(moduleResults, summary, passPercent, isDE) {
     const sub =
       summary.modulesEvaluated < (summary.totalModules || 4)
         ? isDE
-          ? `Bewertet: ${summary.modulesEvaluated}/${summary.totalModules} Module · nur beantwortete Fragen`
-          : `Scored: ${summary.modulesEvaluated}/${summary.totalModules} modules · answered questions only`
+          ? `Bewertet: ${summary.modulesEvaluated}/${summary.totalModules} Module · nicht bewertete Module zählen nicht`
+          : `Scored: ${summary.modulesEvaluated}/${summary.totalModules} modules · modules not scored are left out`
         : typeof wholeExamHeroSub === 'function'
           ? wholeExamHeroSub(summary, isDE)
           : '';
@@ -640,19 +660,28 @@ function isExamResultHistoryEntry(entry) {
   return false;
 }
 
+// QA #21: dates were stored with toLocaleDateString(), so the same app showed 8/22/2026,
+// 22/8/2026 and 12 Dec 2026, and "22/8/2026" does not even parse. One display format;
+// entry.id is the save timestamp and rescues strings that cannot be parsed.
+function historyEntryTime(entry) {
+  const raw = entry?.date;
+  if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+  const asNum = Number(raw);
+  if (raw != null && raw !== '' && Number.isFinite(asNum) && String(raw).trim().length >= 10) return asNum;
+  const parsed = Date.parse(String(raw ?? ''));
+  const id = Number(entry?.id);
+  const idTs = Number.isFinite(id) && id > 1e12 ? id : NaN;
+  // Locale strings like 8/12/2026 parse as month/day: trust the save timestamp when present.
+  if (Number.isFinite(idTs)) return idTs;
+  return Number.isNaN(parsed) ? NaN : parsed;
+}
+
 function formatHistoryDate(entry) {
   const raw = entry?.date;
   if (raw == null || raw === '') return '';
-  if (typeof raw === 'number' && Number.isFinite(raw)) {
-    return new Date(raw).toLocaleDateString();
-  }
-  const asNum = Number(raw);
-  if (Number.isFinite(asNum) && String(raw).trim().length >= 10) {
-    return new Date(asNum).toLocaleDateString();
-  }
-  const parsed = Date.parse(String(raw));
-  if (!Number.isNaN(parsed)) return String(raw);
-  return String(raw);
+  const t = historyEntryTime(entry);
+  if (!Number.isFinite(t)) return String(raw);
+  return new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 /** Resolve display score for history — backfills modular rows saved with score undefined. */
@@ -677,6 +706,36 @@ function resolveHistoryScore(entry) {
   return Number.isFinite(score) ? Math.round(Math.max(0, Math.min(100, score))) : null;
 }
 
+/**
+ * Results saved before 14 dic 2026 scored a module on answered items only. They kept
+ * `answered` and `totalPresented`, so blanks can be counted as wrong after the fact.
+ * Returns true when any module changed.
+ */
+function rescoreBlankItems(entry, passPercent) {
+  if (!entry?.moduleResults || entry.blanksCountedAsWrong) return false;
+  let changed = false;
+  for (const m of Object.values(entry.moduleResults)) {
+    if (!m || !m.evaluated || m.answered == null) continue;
+    const presented = Number(m.totalPresented) || 0;
+    const total = Number(m.total) || 0;
+    if (presented > total && total === Number(m.answered)) {
+      const correct = Number(m.correct) || 0;
+      m.total = presented;
+      m.unanswered = presented - Number(m.answered);
+      m.scorePct = scorePctFromCounts(correct, presented);
+      m.passed = modulePassed(m.scorePct, passPercent);
+      changed = true;
+    }
+  }
+  entry.blanksCountedAsWrong = true;
+  if (changed) {
+    const mods = Object.values(entry.moduleResults).filter((m) => m && m.evaluated);
+    entry.modulesPassed = mods.filter((m) => m.passed).length;
+    if (entry.globalPassed) entry.globalPassed = mods.every((m) => m.passed);
+  }
+  return changed;
+}
+
 function migrateHistoryEntry(entry) {
   if (!entry || typeof entry !== 'object') return entry;
   const passPercent = getPassPercent(null, entry);
@@ -690,7 +749,12 @@ function migrateHistoryEntry(entry) {
     entry.moduleScores = legacyFlatScores(entry.moduleResults);
   }
   if (typeof entry.date === 'number' && Number.isFinite(entry.date)) {
-    entry.date = formatHistoryDate(entry);
+    entry.date = new Date(entry.date).toISOString();
+  }
+  if (rescoreBlankItems(entry, passPercent)) {
+    // Stored score was computed on answered items only (QA #36): recompute from modules.
+    delete entry.score;
+    entry.moduleScores = legacyFlatScores(entry.moduleResults);
   }
   if (!Number.isFinite(Number(entry.score)) && isExamResultHistoryEntry(entry)) {
     const resolved = resolveHistoryScore(entry);
@@ -782,6 +846,7 @@ function scoreColor(scorePct, passPercent) {
 }
 
 function globalResultClass(summary) {
+  if ((summary.totalModules ?? 0) > 0 && (summary.modulesEvaluated ?? 0) === 0) return 'mid';
   if (summary.gradingScope === 'dele-c2-three-tests') {
     if (summary.globalPassed) return 'pass';
     if (summary.pruebas?.some((p) => p.passed)) return 'mid';
@@ -813,6 +878,9 @@ function globalResultClass(summary) {
 }
 
 function globalResultLabel(summary, isDE) {
+  if ((summary.totalModules ?? 0) > 0 && (summary.modulesEvaluated ?? 0) === 0) {
+    return isDE ? 'Nicht bewertet' : 'Not scored';
+  }
   if (summary.gradingScope === 'dele-c2-three-tests') {
     if (summary.globalPassed) return isDE ? 'Apto ✓' : 'Pass ✓';
     const minPts = summary.minPointsPerTest ?? 20;
@@ -980,7 +1048,9 @@ const moduleGradingExports = {
   isPartTrackingHistoryEntry,
   isExamResultHistoryEntry,
   formatHistoryDate,
+  historyEntryTime,
   resolveHistoryScore,
+  rescoreBlankItems,
   migrateHistoryEntry,
   summarizeExam,
   weakModules,

@@ -305,6 +305,17 @@
     const entry = parseHash(path);
     if (opts.label) entry.label = opts.label;
 
+    // QA #31: Flashcards opened from the dashboard offered "← Exam": the stack still held an
+    // exam left earlier. Home starts a fresh stack, and revisiting a page drops what was above it.
+    if (!_fromHistory) {
+      if (entry.screen === 'home' || path === '#/') {
+        _stack = opts.replace ? _stack.slice(0, 1) : [];
+      } else {
+        const at = _stack.findIndex((e) => e.path === path);
+        if (at >= 0) _stack = _stack.slice(0, opts.replace ? at + 1 : at);
+      }
+    }
+
     if (opts.replace) {
       if (_stack.length) _stack[_stack.length - 1] = entry;
       else _stack.push(entry);
@@ -348,11 +359,18 @@
       routerNavigate('#/', { replace: true, label: 'Dashboard' });
       return;
     }
-    try {
-      history.back();
-    } catch (_) {
-      routerNavigate('#/', { replace: true });
+    // Only use the browser history when the previous entry is one of ours: a page
+    // opened from a direct link has nothing to go back to and ended on about:blank (QA #62).
+    const ownHistory = Number(history.state?.lcNav) >= 2;
+    if (ownHistory) {
+      try {
+        history.back();
+        return;
+      } catch (_) {}
     }
+    _stack.pop();
+    const prev = _stack[_stack.length - 1];
+    routerNavigate(prev?.path || '#/', { replace: true, label: prev?.label || 'Dashboard' });
   }
 
   function replaceRoute(path, label) {

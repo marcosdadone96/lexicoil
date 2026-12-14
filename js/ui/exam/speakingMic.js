@@ -6,24 +6,36 @@ function speechLangForSubject(subject){
   return ui.speechLang||'en-GB';
 }
 
+// QA #50: the German exam showed this recorder in English and offered two record buttons.
+const SPEAK_MIC_TXT={
+  de:{warn:'Mikrofon nicht verfügbar — schreiben Sie Ihre Antwort unten.',tap:'Tippen Sie auf „Aufnehmen“',rec:'Aufnehmen',stop:'Stopp',recording:'Aufnahme läuft…',done:'Aufnahme beendet',transcript:'Mitschrift',ph:'Ihre gesprochene Antwort…'},
+  es:{warn:'Micrófono no disponible: escribe tu respuesta abajo.',tap:'Pulsa «Grabar»',rec:'Grabar',stop:'Parar',recording:'Grabando…',done:'Grabación terminada',transcript:'Transcripción',ph:'Tu respuesta oral…'},
+  en:{warn:'Microphone unavailable — type your answer below.',tap:'Press Record to start',rec:'Record',stop:'Stop',recording:'Recording…',done:'Recording finished',transcript:'Transcript',ph:'Your spoken answer…'},
+};
+function speakMicTxt(subject){
+  const s=String(subject||(typeof S!=='undefined'?(S.examData?.lang||S.subject):'')||'en').toLowerCase();
+  return SPEAK_MIC_TXT[s]||SPEAK_MIC_TXT.en;
+}
+
 function hasSpeechAPI(){
   return 'webkitSpeechRecognition' in window||'SpeechRecognition' in window;
 }
 
 function renderSpeakingMicHtml(fieldId,subject){
   const fid=esc(fieldId);
+  const t=speakMicTxt(subject);
   return`<div class="speak-mic-zone" id="speakMicZone_${fid}">
-    <div class="speak-mic-warn" id="speakMicWarn_${fid}" style="display:none">Microphone unavailable — type your answer below.</div>
-    <div class="speak-mic-ring" id="speakMicRing_${fid}" onclick="toggleSpeakingMic('${fid}')" role="button" tabindex="0" aria-label="Record"><span>🎙</span></div>
-    <div class="speak-mic-status" id="speakMicStatus_${fid}">Tap the microphone to record</div>
+    <div class="speak-mic-warn" id="speakMicWarn_${fid}" style="display:none">${t.warn}</div>
+    <div class="speak-mic-ring" id="speakMicRing_${fid}" aria-hidden="true"><span>🎙</span></div>
+    <div class="speak-mic-status" id="speakMicStatus_${fid}">${t.tap}</div>
     <div class="speak-mic-timer" id="speakMicTimer_${fid}"></div>
     <div class="speak-mic-wave">${[0,1,2,3,4,5,6].map(i=>`<div class="speak-mic-bar" id="speakMicBar_${fid}_${i}"></div>`).join('')}</div>
     <div class="speak-mic-btns">
-      <button type="button" class="btn-sm accent" id="speakMicStart_${fid}" onclick="toggleSpeakingMic('${fid}')">Record</button>
-      <button type="button" class="btn-sm" id="speakMicStop_${fid}" style="display:none" onclick="stopSpeakingMic('${fid}')">Stop</button>
+      <button type="button" class="btn-sm accent" id="speakMicStart_${fid}" onclick="toggleSpeakingMic('${fid}')">${t.rec}</button>
+      <button type="button" class="btn-sm" id="speakMicStop_${fid}" style="display:none" onclick="stopSpeakingMic('${fid}')">${t.stop}</button>
     </div>
-    <div class="speak-mic-lbl">Transcript</div>
-    <textarea class="write-field" id="${fid}" style="min-height:140px" placeholder="Your spoken answer…" oninput="typeof updProg==='function'&&updProg()"></textarea>
+    <div class="speak-mic-lbl">${t.transcript}</div>
+    <textarea class="write-field" id="${fid}" style="min-height:140px" placeholder="${t.ph}" oninput="typeof updProg==='function'&&updProg()"></textarea>
   </div>`;
 }
 
@@ -87,7 +99,7 @@ function startSpeakingMic(fieldId){
   st.seconds=0;
   document.getElementById('speakMicRing_'+fieldId)?.classList.add('recording');
   const status=document.getElementById('speakMicStatus_'+fieldId);
-  if(status){status.textContent='Recording…';status.className='speak-mic-status recording';}
+  if(status){status.textContent=speakMicTxt().recording;status.className='speak-mic-status recording';}
   document.getElementById('speakMicStart_'+fieldId)?.style.setProperty('display','none');
   document.getElementById('speakMicStop_'+fieldId)?.style.setProperty('display','inline-flex');
   for(let i=0;i<7;i++)document.getElementById('speakMicBar_'+fieldId+'_'+i)?.classList.add('active');
@@ -108,7 +120,7 @@ function stopSpeakingMic(fieldId){
   clearInterval(st.timer);
   document.getElementById('speakMicRing_'+fieldId)?.classList.remove('recording');
   const status=document.getElementById('speakMicStatus_'+fieldId);
-  if(status){status.textContent='Recording finished';status.className='speak-mic-status';}
+  if(status){status.textContent=speakMicTxt().done;status.className='speak-mic-status';}
   document.getElementById('speakMicStart_'+fieldId)?.style.setProperty('display','inline-flex');
   document.getElementById('speakMicStop_'+fieldId)?.style.setProperty('display','none');
   for(let i=0;i<7;i++)document.getElementById('speakMicBar_'+fieldId+'_'+i)?.classList.remove('active');

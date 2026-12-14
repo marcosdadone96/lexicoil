@@ -139,12 +139,13 @@ function writingLengthHint(schreiben, writeAns, isDE) {
   }
   const words = writeAns.split(/\s+/).filter((x) => x).length;
   const min = schreiben.minWords || 40;
-  const lengthOk = words >= min;
+  // QA #74: tasks ask for "circa 80 Wörter" / "about 100 words"; 77 words is not short.
+  const lengthOk = words >= Math.round(min * 0.9);
   let note;
   if (lengthOk) {
     note = de
-      ? `Orientativ: ${words} Wörter (Minimum ${min} — Länge OK)`
-      : `Orientative: ${words} words (minimum ${min} — length OK)`;
+      ? `Orientativ: ${words} Wörter (ca. ${min} — Länge OK)`
+      : `Orientative: ${words} words (about ${min} — length OK)`;
   } else if (words >= min * 0.6) {
     note = de
       ? `Orientativ: ${words}/${min} Wörter — etwas zu kurz`
@@ -175,7 +176,7 @@ function gradeSpeaking(sprechen, speakAns, isDE) {
   const min = sprechen.minExchanges || 3;
   let score = 30;
   let note = isDE
-    ? `Du hast ${exchanges} Antwort(en) mit „Ich:“ geschrieben (mindestens ${min}).`
+    ? `Sie haben ${exchanges} Antwort(en) mit „Ich:“ geschrieben (mindestens ${min}).`
     : `You wrote ${exchanges} reply line(s) starting with “Me:” (minimum ${min}).`;
   if (exchanges >= min && speakAns.length > 30) {
     score = 80;
@@ -444,16 +445,19 @@ async function loadWritingAiCorrections(correction, d, isDE, entryId) {
     if (userText.trim()) jobs.push({ aufgabe: 1, task: d.schreiben.task || '', userText, minWords: d.schreiben.minWords });
   }
   if (!jobs.length) return;
-  if (host) host.innerHTML = `<div class="writing-ai-loading" style="font-size:12px;color:var(--text-muted);padding:10px 0">${isDE ? 'Corrigiendo con IA…' : 'AI correction in progress…'}</div>`;
+  if (host) host.innerHTML = `<div class="writing-ai-loading" style="font-size:12px;color:var(--text-muted);padding:10px 0">${isDE ? 'KI-Korrektur läuft…' : 'AI correction in progress…'}</div>`;
   correction.writingAi = [];
   for (const job of jobs) {
     const result = await correctWritingWithAI(lang, level, job.task, job.userText, { minWords: job.minWords });
     if (result) correction.writingAi.push({ ...job, correction: result });
   }
   if (host) {
+    // A failed correction used to clear the box silently (QA #69): say so, and that nothing was charged.
     host.innerHTML = correction.writingAi.length
       ? correction.writingAi.map((wa) => renderWritingAiBlock(wa, isDE)).join('')
-      : '';
+      : `<div class="writing-ai-error" style="font-size:12px;color:var(--orange);padding:10px 0">${isDE
+        ? 'Die KI-Korrektur ist gerade nicht verfügbar. Es wurden keine Credits abgebucht — bitte später erneut versuchen.'
+        : 'AI correction is unavailable right now. No credits were charged — please try again later.'}</div>`;
   }
   if (entryId) {
     const h = S.history.find((e) => e.id === entryId);
@@ -472,7 +476,7 @@ function renderCorrectionHtml(corr, d, isDE, passPercent = 60) {
   corr.parts.forEach((sec) => {
     html += `<div class="corr-mod"><h3>${sec.title}</h3>`;
     sec.items.forEach((it) => {
-      html += `<div class="corr-row ${it.ok ? 'ok' : 'bad'}"><div class="corr-q">${it.ok ? '✓' : '✗'} ${it.q}</div><div class="corr-ans">${isDE ? 'Deine Antwort' : 'Your answer'}: <b>${esc(it.yours)}</b></div>${it.ok ? '' : `<div class="corr-fix">${isDE ? 'Richtig' : 'Correct'}: ${esc(it.correct)}</div>`}</div>`;
+      html += `<div class="corr-row ${it.ok ? 'ok' : 'bad'}"><div class="corr-q">${it.ok ? '✓' : '✗'} ${it.q}</div><div class="corr-ans">${isDE ? 'Ihre Antwort' : 'Your answer'}: <b>${esc(it.yours)}</b></div>${it.ok ? '' : `<div class="corr-fix">${isDE ? 'Richtig' : 'Correct'}: ${esc(it.correct)}</div>`}</div>`;
     });
     html += '</div>';
   });
@@ -602,8 +606,9 @@ async function submitExam(){
     });
     if(la&&MG)moduleResults.lesen=MG.buildObjectiveModuleResult(lc,la,lp,passPercent);
     if(ha&&MG)moduleResults.horen=MG.buildObjectiveModuleResult(hc,ha,hp,passPercent);
-    if(la){legacyCorrect+=lc;legacyTotal+=la;}
-    if(ha){legacyCorrect+=hc;legacyTotal+=ha;}
+    // Blanks in a started module count as wrong (QA #36).
+    if(la){legacyCorrect+=lc;legacyTotal+=Math.max(lp,la);}
+    if(ha){legacyCorrect+=hc;legacyTotal+=Math.max(hp,ha);}
     if(d.schreibenParts?.length||d.sprechenParts?.length){
       let writingEvals=null;
       const hasProdEval=(modular||wholeExam)&&!isDemo&&typeof evalProductionModulesWithAI==='function';
@@ -636,6 +641,8 @@ async function submitExam(){
         }
         d._writingEvals=writingEvals;
         d._productionEvalFromCache=!!prodEval.fromCache;
+        // QA #69: the AI examiner failing was invisible ("Nicht evaluiert" only). Flag it for a banner.
+        d._productionEvalFailed=!prodEval.ok&&!prodEval.quotaBlocked&&prodEval.error!=='empty_submission';
       }else if(d.schreibenParts?.length){
         if(modular&&MG)moduleResults.schreiben=MG.unevaluatedOrientativeResult(writingLengthHint(d.schreibenParts[0],getSchreibenAns(d.schreibenParts[0]),isDE).hint,isDE);
         else{
@@ -661,9 +668,9 @@ async function submitExam(){
       }
     }
   }else{
-  if(d.lesen){let c=0,a=0;d.lesen.questions.forEach(q=>{const ans=S.answers['lesen_'+q.id];if(MG&&MG.isAnswerProvided&&!MG.isAnswerProvided(ans))return;a++;if(ans===q.correct)c++;});legacyCorrect+=c;legacyTotal+=a;if(a&&MG)moduleResults.lesen=MG.buildObjectiveModuleResult(c,a,d.lesen.questions.length,passPercent);}
-  if(d.horen){let c=0,a=0;d.horen.questions.forEach(q=>{const ans=S.answers['horen_'+q.id];if(MG&&MG.isAnswerProvided&&!MG.isAnswerProvided(ans))return;a++;if(ans===q.correct)c++;});legacyCorrect+=c;legacyTotal+=a;if(a&&MG)moduleResults.horen=MG.buildObjectiveModuleResult(c,a,d.horen.questions.length,passPercent);}
-  if(d.gapfill){let c=0,a=0;d.gapfill.sentences.forEach(s=>{const ans=(S.gapAnswers[s.id]||'').trim();if(MG&&MG.isAnswerProvided&&!MG.isAnswerProvided(ans))return;a++;if(ans.toLowerCase()===s.answer.toLowerCase())c++;});legacyCorrect+=c;legacyTotal+=a;if(a&&MG)moduleResults.gapfill=MG.buildObjectiveModuleResult(c,a,d.gapfill.sentences.length,passPercent);}
+  if(d.lesen){let c=0,a=0;d.lesen.questions.forEach(q=>{const ans=S.answers['lesen_'+q.id];if(MG&&MG.isAnswerProvided&&!MG.isAnswerProvided(ans))return;a++;if(ans===q.correct)c++;});legacyCorrect+=c;if(a)legacyTotal+=d.lesen.questions.length;if(a&&MG)moduleResults.lesen=MG.buildObjectiveModuleResult(c,a,d.lesen.questions.length,passPercent);}
+  if(d.horen){let c=0,a=0;d.horen.questions.forEach(q=>{const ans=S.answers['horen_'+q.id];if(MG&&MG.isAnswerProvided&&!MG.isAnswerProvided(ans))return;a++;if(ans===q.correct)c++;});legacyCorrect+=c;if(a)legacyTotal+=d.horen.questions.length;if(a&&MG)moduleResults.horen=MG.buildObjectiveModuleResult(c,a,d.horen.questions.length,passPercent);}
+  if(d.gapfill){let c=0,a=0;d.gapfill.sentences.forEach(s=>{const ans=(S.gapAnswers[s.id]||'').trim();if(MG&&MG.isAnswerProvided&&!MG.isAnswerProvided(ans))return;a++;if(ans.toLowerCase()===s.answer.toLowerCase())c++;});legacyCorrect+=c;if(a)legacyTotal+=d.gapfill.sentences.length;if(a&&MG)moduleResults.gapfill=MG.buildObjectiveModuleResult(c,a,d.gapfill.sentences.length,passPercent);}
   if(d.schreiben){
     const w=writingLengthHint(d.schreiben,writeAns,isDE);
     if(MG)moduleResults.schreiben=MG.unevaluatedOrientativeResult(w.hint,isDE);
@@ -693,7 +700,7 @@ async function submitExam(){
   const correction=buildCorrection(d,isDE,writeAns,speakAns,passPercent);
   let savedWords=[...(S.examSavedWords||[])];
   S.lastMarkedWords=S.activeSession?.markedWords?[...S.activeSession.markedWords]:[];
-  const entry={id:Date.now(),date:new Date().toLocaleDateString(),topic:d.topic,level:d.level,lang:d.lang,score:displayScore,moduleScores,moduleResults,passPercentPerModule:passPercent,modulesPassed:summary.modulesPassed,modulesEvaluated:summary.modulesEvaluated,totalModules:summary.totalModules,globalPassed:summary.globalPassed,modularGrading:modular,gradingScope:summary.gradingScope||gradingScope,wholeExamGrading:wholeExam?{writtenPoints:summary.writtenPoints,writtenMax:summary.writtenMax,writtenMin:summary.writtenMin,speakingPoints:summary.speakingPoints,speakingMax:summary.speakingMax,speakingMin:summary.speakingMin}:null,mode:normalizeMode(S.mode),demo:!!d.demo,guidedDemo:!!d.guidedDemo,correction,savedWords,markedWords:S.lastMarkedWords.map(m=>m.word),examSource:S.examSource||null,poolId:S.examData?.poolId||null,invalidItems:d._invalidItems||[],writingEvals:d._writingEvals||null,speakingEvals:speakingEvals||null,productionEvalFromCache:!!d._productionEvalFromCache,serverTimeExceeded:!!serverTimerResult?.serverTimeExceeded,serverTimerValidated:!!serverTimerResult?.validated,serverElapsedSec:serverTimerResult?.serverElapsedSec??null,serverLimitSec:serverTimerResult?.serverLimitSec??null};
+  const entry={id:Date.now(),date:new Date().toISOString(),topic:d.topic,level:d.level,lang:d.lang,score:displayScore,moduleScores,moduleResults,passPercentPerModule:passPercent,modulesPassed:summary.modulesPassed,modulesEvaluated:summary.modulesEvaluated,totalModules:summary.totalModules,globalPassed:summary.globalPassed,modularGrading:modular,gradingScope:summary.gradingScope||gradingScope,wholeExamGrading:wholeExam?{writtenPoints:summary.writtenPoints,writtenMax:summary.writtenMax,writtenMin:summary.writtenMin,speakingPoints:summary.speakingPoints,speakingMax:summary.speakingMax,speakingMin:summary.speakingMin}:null,mode:normalizeMode(S.mode),demo:!!d.demo,guidedDemo:!!d.guidedDemo,correction,savedWords,markedWords:S.lastMarkedWords.map(m=>m.word),examSource:S.examSource||null,poolId:S.examData?.poolId||null,invalidItems:d._invalidItems||[],writingEvals:d._writingEvals||null,speakingEvals:speakingEvals||null,productionEvalFromCache:!!d._productionEvalFromCache,serverTimeExceeded:!!serverTimerResult?.serverTimeExceeded,serverTimerValidated:!!serverTimerResult?.validated,serverElapsedSec:serverTimerResult?.serverElapsedSec??null,serverLimitSec:serverTimerResult?.serverLimitSec??null};
   if(typeof AnalyticsStore!=='undefined'){
     const goal=getActiveGoal()||S.goals.find(g=>g.id===d.goalId);
     entry.tagStats=AnalyticsStore.recordExamResult(goal,entry,d,S.answers);
@@ -717,7 +724,7 @@ async function submitExam(){
   const goal=getActiveGoal();
   const modeLbl=normalizeMode(S.mode)==='practice'?'Practice':'Official';
   const qm=S.quickMod;
-  flushOpenStudySession({type:qm?'quick':'exam',goalId:goal?.id||S.activeGoalId,label:(qm?'Quick '+qm+' · ':modeLbl+' exam · ')+(d.topic||d.level||''),score:displayScore});
+  flushOpenStudySession({type:qm?'quick':'exam',lang:d.lang||S.subject,level:d.level||S.level,goalId:goal?.id||S.activeGoalId,label:(qm?'Quick '+qm+' · ':modeLbl+' exam · ')+(d.topic||d.level||''),score:displayScore});
   const savedId=d._savedId||d._flightId;
   if(savedId){
     const si=S.savedExams.findIndex(e=>e.id===savedId);
@@ -738,14 +745,19 @@ function getResultsWeakModules(moduleResults,passPercent,isDE){
 }
 function getResultsRecommendedAction(score,summary,mods,deckN,practiceMode,passPercent){
   const goal=getActiveGoal()||S.goals[0];
-  const weak=getResultsWeakModules(mods,passPercent,false);
-  if(practiceMode&&deckN>=4)return{title:'Generate a personalized exam',desc:`You saved ${deckN} words from this session. Build a mock test from your weak vocabulary.`,cta:'Personalized exam →',run:workspaceAction('exams',()=>goal&&openExamConfigurator(goal.id))};
-  if(practiceMode&&deckN>0)return{title:'Review saved vocabulary',desc:`${deckN} word${deckN!==1?'s':''} detected from mistakes. Strengthen them before your next exam.`,cta:'Review flashcards →',run:workspaceAction('vocabulary',()=>goal&&openDeckHub(goal.id))};
-  if(weak.length)return{title:'Practice your weak modules',desc:`Focus on ${weak.map(w=>w.label).join(', ')} in practice mode and save words you miss.`,cta:'Practice again →',run:()=>startMockExam('practice')};
-  if(summary?.gradingScope==='whole-exam'&&!summary.globalPassed)return{title:'Retake in practice mode',desc:'Practice written and speaking — both thresholds must be met.',cta:'Practice exam →',run:()=>startMockExam('practice')};
-  if(summary&&!summary.globalPassed&&summary.modulesPassed<summary.totalModules)return{title:'Retake in practice mode',desc:'Focus on the modules you did not pass yet — save difficult words as you go.',cta:'Practice exam →',run:()=>startMockExam('practice')};
-  if(score<passPercent)return{title:'Retake in practice mode',desc:'Save difficult words as you go — they become your personalized study plan.',cta:'Practice exam →',run:()=>startMockExam('practice')};
-  return{title:'Take another mock exam',desc:'Keep building exam readiness with another official-format test.',cta:'Next exam →',run:()=>startMockExam('official')};
+  // German results in German (QA #64); no "modules you did not pass" when nothing failed (QA #72).
+  const de=(S.examData?.lang||goal?.subject||S.subject)==='de';
+  const t=(en,deTxt)=>de?deTxt:en;
+  const weak=getResultsWeakModules(mods,passPercent,de);
+  const evaluated=summary?.modulesEvaluated??0;
+  const total=summary?.totalModules??0;
+  if(practiceMode&&deckN>=4)return{title:t('Generate a personalized exam','Persönliche Prüfung erstellen'),desc:t(`You saved ${deckN} words from this session. Build a mock test from your weak vocabulary.`,`Sie haben ${deckN} Wörter gespeichert. Erstellen Sie daraus eine Übungsprüfung.`),cta:t('Personalized exam →','Persönliche Prüfung →'),run:workspaceAction('exams',()=>goal&&openExamConfigurator(goal.id))};
+  if(practiceMode&&deckN>0)return{title:t('Review saved vocabulary','Gespeicherte Wörter wiederholen'),desc:t(`${deckN} word${deckN!==1?'s':''} detected from mistakes. Strengthen them before your next exam.`,`${deckN} Wort/Wörter aus Ihren Fehlern. Wiederholen Sie sie vor der nächsten Prüfung.`),cta:t('Review flashcards →','Karteikarten →'),run:workspaceAction('vocabulary',()=>goal&&openDeckHub(goal.id))};
+  if(weak.length)return{title:t('Practice your weak modules','Schwache Module üben'),desc:t(`Focus on ${weak.map(w=>w.label).join(', ')} in practice mode and save words you miss.`,`Üben Sie ${weak.map(w=>w.label).join(', ')} im Übungsmodus und speichern Sie unbekannte Wörter.`),cta:t('Practice again →','Erneut üben →'),run:()=>startMockExam('practice')};
+  if(summary?.gradingScope==='whole-exam'&&!summary.globalPassed&&evaluated>=total)return{title:t('Retake in practice mode','Im Übungsmodus wiederholen'),desc:t('Practice written and speaking — both thresholds must be met.','Üben Sie den schriftlichen und den mündlichen Teil — beide Schwellen müssen erreicht werden.'),cta:t('Practice exam →','Übungsprüfung →'),run:()=>startMockExam('practice')};
+  if(total>0&&evaluated<total)return{title:t('Complete the unscored modules','Nicht bewertete Module abschließen'),desc:t('Some modules were not scored. Answer every module to get a full result.','Einige Module wurden nicht bewertet. Bearbeiten Sie alle Module für ein vollständiges Ergebnis.'),cta:t('Practice exam →','Übungsprüfung →'),run:()=>startMockExam('practice')};
+  if(score<passPercent)return{title:t('Retake in practice mode','Im Übungsmodus wiederholen'),desc:t('Save difficult words as you go — they become your personalized study plan.','Speichern Sie schwierige Wörter — daraus entsteht Ihr persönlicher Lernplan.'),cta:t('Practice exam →','Übungsprüfung →'),run:()=>startMockExam('practice')};
+  return{title:t('Take another mock exam','Weitere Probeprüfung'),desc:t('Keep building exam readiness with another official-format test.','Bereiten Sie sich mit einer weiteren Prüfung im offiziellen Format vor.'),cta:t('Next exam →','Nächste Prüfung →'),run:()=>startMockExam('official')};
 }
 function renderVocabGameSection(entry,isDE){
   const intersection=entry?.vocabInExam||[];
@@ -831,13 +843,13 @@ function renderResults(score,moduleResults,d,isDE,writeAns,speakAns,entryId,corr
     answerHtml=(d.schreibenParts||[]).map(p=>{const v=document.getElementById(p.fieldId)?.value.trim();return v?`<div class="text-display"><h3>${isDE?'Schreiben':'Writing'} — Aufgabe ${p.aufgabe}</h3><div class="readable-text" style="white-space:pre-wrap">${esc(v)}</div></div>`:'';}).join('');
     answerHtml+=(d.sprechenParts||[]).map(p=>{const v=document.getElementById(p.fieldId)?.value.trim();return v?`<div class="text-display"><h3>${isDE?'Sprechen':'Speaking'} — ${isDE?'Teil':'Part'} ${p.teil}</h3><div class="readable-text" style="white-space:pre-wrap">${esc(v)}</div></div>`:'';}).join('');
   }else{
-    if(writeAns)answerHtml+=`<div class="text-display"><h3>${isDE?'Deine Antwort — Schreiben':'Your Writing Response'}</h3><div class="readable-text" style="white-space:pre-wrap">${esc(writeAns)}</div></div>`;
-    if(speakAns)answerHtml+=`<div class="text-display"><h3>${isDE?'Deine Antwort — Sprechen':'Your Speaking Notes'}</h3><div class="readable-text" style="white-space:pre-wrap">${esc(speakAns)}</div></div>`;
+    if(writeAns)answerHtml+=`<div class="text-display"><h3>${isDE?'Ihre Antwort — Schreiben':'Your Writing Response'}</h3><div class="readable-text" style="white-space:pre-wrap">${esc(writeAns)}</div></div>`;
+    if(speakAns)answerHtml+=`<div class="text-display"><h3>${isDE?'Ihre Antwort — Sprechen':'Your Speaking Notes'}</h3><div class="readable-text" style="white-space:pre-wrap">${esc(speakAns)}</div></div>`;
   }
   const deckN=getProfileFlashcards().length;
   const savedWords=savedWordsOverride||S.examSavedWords||[];
   const weakMods=wholeExam?[]:getResultsWeakModules(mods,passPercent,isDE);
-  const weakHtml=wholeExam?wholeExamSummaryHtml:weakMods.length?`<div class="results-detail"><h4>${isDE?'Schwache Bereiche':'Weak areas'}</h4><ul class="results-weak-list">${weakMods.map(w=>`<li>${esc(w.label)} — ${w.score}%</li>`).join('')}</ul></div>`:`<div class="results-detail"><h4>${isDE?'Schwache Bereiche':'Weak areas'}</h4><p class="u-text-xs u-text-secondary">${isDE?'Gute Leistung in den bewerteten Modulen.':'Strong performance across scored modules.'}</p></div>`;
+  const weakHtml=wholeExam?wholeExamSummaryHtml:weakMods.length?`<div class="results-detail"><h4>${isDE?'Schwache Bereiche':'Weak areas'}</h4><ul class="results-weak-list">${weakMods.map(w=>`<li>${esc(w.label)} — ${w.score}%</li>`).join('')}</ul></div>`:`<div class="results-detail"><h4>${isDE?'Schwache Bereiche':'Weak areas'}</h4><p class="u-text-xs u-text-secondary">${(summary?.modulesEvaluated??0)===0?(isDE?'Noch kein Modul bewertet.':'No module scored yet.'):isDE?'Gute Leistung in den bewerteten Modulen.':'Strong performance across scored modules.'}</p></div>`;
   const markedList=markedWordsOverride||S.lastMarkedWords||[];
   const markedPosCls=typeof markedWordPosClass==='function'?markedWordPosClass:(w=>'');
   const markedHtml=markedList.length?`<div class="results-detail results-marked"><h4>${isDE?'Markierte Wörter nachsehen':'Review the words you marked'}</h4><p style="font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:10px">${isDE?'Im Official-Modus wurden markierte Wörter hier übersetzt — speichere sie optional in deinem Deck. Farben zeigen Wortart (Nomen, Verb …).':'In official mode, marked words are translated here — save any you want to your deck. Colors show word type (noun, verb …).'}</p>${markedList.map((m,i)=>{const w=typeof m==='string'?m:m.word;const posCls=markedPosCls(w);return`<div class="marked-word-row" id="markedRow_${i}"><span class="marked-word${posCls}">${esc(w)}</span><div class="marked-trans" id="markedTrans_${i}"><button type="button" class="btn-sm" onclick="expandMarkedWord('${encodeURIComponent(w)}',${i})">${isDE?'Übersetzung zeigen':'Show translation'}</button></div></div>`;}).join('')}</div>`:'';
@@ -855,15 +867,29 @@ function renderResults(score,moduleResults,d,isDE,writeAns,speakAns,entryId,corr
   const isDemoSession=!!d.guidedDemo;
   const guest=(typeof Auth!=='undefined'&&Auth.isGuest&&Auth.isGuest())||isDemoSession;
   const guestHtml=guest?`<div class="results-guest"><p><b>${isDemoSession?'Demo complete — save your preparation profile.':'Save your progress.'}</b> ${isDemoSession?'Create an account to keep vocabulary, personalized practice, exam history, and readiness tracking for '+esc(getPreparingFor())+'.':'Guest mode keeps results on this device only. Create a free account to sync exams, vocabulary, and scores across devices.'}</p><ul class="u-list-compact">${isDemoSession?'<li>Save detected vocabulary</li><li>Keep personalized practice</li><li>Track exam readiness</li><li>Review past mistakes</li>':''}</ul><button class="btn-sm accent" onclick="userMenuSignIn()">Create account to continue</button>${isDemoSession?` <button class="btn-sm" onclick="goFlashcards()">See demo flashcards</button>`:''}</div>`:'';
+  // Quick modules are practice, not an official exam (QA #63/#72); German results in German (#64).
+  const isQuickRun=!!S.quickMod||!!d._quickModule;
+  const doneLbl=isPracticeMode()
+    ?(isDE?'Übungsprüfung abgeschlossen.':'Practice exam complete.')
+    :isQuickRun
+      ?(isDE?'Modul abgeschlossen.':'Module complete.')
+      :(isDE?'Offizielle Prüfung abgeschlossen.':'Official exam complete.');
   const loopMsg=isPracticeMode()
-    ?`Practice exam complete. Words you saved become evidence for your personalized study plan.`
-    :markedList.length?`Official exam complete. Review the ${markedList.length} word${markedList.length===1?'':'s'} you marked below — save them to your deck for personalized practice.`
-    :`Official exam complete. Next time, tap words you struggle with during the exam to review them here.`;
+    ?`${doneLbl} ${isDE?'Die gespeicherten Wörter fließen in Ihren persönlichen Lernplan ein.':'Words you saved become evidence for your personalized study plan.'}`
+    :markedList.length
+      ?(isDE
+        ?`${doneLbl} Sehen Sie sich unten die ${markedList.length} markierten Wörter an und speichern Sie sie für Ihr persönliches Training.`
+        :`${doneLbl} Review the ${markedList.length} word${markedList.length===1?'':'s'} you marked below — save them to your deck for personalized practice.`)
+      :(isDE
+        ?`${doneLbl} Tippen Sie beim nächsten Mal während der Prüfung auf schwierige Wörter, um sie hier zu wiederholen.`
+        :`${doneLbl} Next time, tap words you struggle with during the exam to review them here.`);
+  const prodEvalBanner=d._productionEvalFailed?`<div class="card" style="margin-bottom:14px;border:.5px solid rgba(255,180,60,.4);background:rgba(255,180,60,.1);padding:12px 16px"><b>${isDE?'KI-Bewertung nicht verfügbar':'AI scoring unavailable'}</b><p style="font-size:12px;color:var(--text-secondary);margin:8px 0 0;line-height:1.55">${isDE?'Schreiben und Sprechen konnten gerade nicht bewertet werden. Es wurden keine Credits abgebucht. Ihre Texte sind gespeichert.':'Writing and speaking could not be scored right now. No credits were charged. Your answers are saved.'}</p></div>`:'';
   const invalidItems=histEntry?.invalidItems||d._invalidItems||[];
   const invalidBanner=invalidItems.length?`<div class="card" style="margin-bottom:14px;border:.5px solid rgba(255,120,80,.35);background:rgba(255,120,80,.08);padding:12px 16px"><b>${isDE?`${invalidItems.length} Frage(n) wegen Datenfehler ausgeschlossen`:`${invalidItems.length} question(s) excluded due to data error`}</b><p style="font-size:12px;color:var(--text-secondary);margin:8px 0 0;line-height:1.55">${isDE?'Diese Aufgaben wurden nicht gewertet, weil der Antwortschlüssel nicht zu den angezeigten Optionen passt.':'These items were not scored because the answer key does not match the options shown.'}</p></div>`:'';
   const serverTimeBanner=histEntry?.serverTimeExceeded?`<div class="card" style="margin-bottom:14px;border:.5px solid rgba(255,180,60,.4);background:rgba(255,180,60,.1);padding:12px 16px"><b>⏱ ${isDE?'Offizielle Zeit überschritten':'Official time limit exceeded'}</b><p style="font-size:12px;color:var(--text-secondary);margin:8px 0 0;line-height:1.55">${isDE?'Die Server-Uhr hat die Prüfungszeit (inkl. Toleranz) überschritten. Ergebnis wird angezeigt, ist aber als außerhalb der Zeit markiert.':'Server clock exceeded the exam time limit (including grace). Your result is shown but marked as over time.'}${histEntry.serverElapsedSec!=null&&histEntry.serverLimitSec!=null?` <span style="color:var(--text-muted)">(${histEntry.serverElapsedSec}s / ${histEntry.serverLimitSec}s + grace)</span>`:''}</p></div>`:'';
   scr.innerHTML=`
     ${renderNavBackBtn('Exams')}
+    ${prodEvalBanner}
     ${invalidBanner}
     ${serverTimeBanner}
     <div class="card results-hero">
@@ -872,7 +898,7 @@ function renderResults(score,moduleResults,d,isDE,writeAns,speakAns,entryId,corr
       ${heroSub?`<div class="res-sub" style="font-size:12px;color:var(--text-secondary);margin-top:6px">${heroSub}</div>`:''}
     </div>
     <div class="results-loop">
-      <h4>Every mistake becomes your next lesson</h4>
+      <h4>${isDE?'Jeder Fehler wird zu Ihrer nächsten Lektion':'Every mistake becomes your next lesson'}</h4>
       <p>${loopMsg}</p>
     </div>
     <div class="module-scores-grid">${modCards}</div>
@@ -882,10 +908,10 @@ function renderResults(score,moduleResults,d,isDE,writeAns,speakAns,entryId,corr
     ${markedHtml}
     ${vocabHtml}
     <div class="results-action">
-      <h4>Recommended next step</h4>
+      <h4>${isDE?'Empfohlener nächster Schritt':'Recommended next step'}</h4>
       <p>${esc(act.desc)}</p>
       <button class="btn-sm accent" onclick="runRecommendedAction()">${esc(act.cta)}</button>
-      ${deckN>=4?`<button class="btn-sm" style="margin-left:8px" onclick="goFlashcards()">Personalized practice available</button>`:''}
+      ${deckN>=4?`<button class="btn-sm" style="margin-left:8px" onclick="goFlashcards()">${isDE?'Persönliches Training verfügbar':'Personalized practice available'}</button>`:''}
     </div>
     ${guestHtml}
     ${answerHtml}

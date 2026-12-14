@@ -66,12 +66,12 @@ export function Footer() {
                 </a>
               </li>
               <li>
-                <a href="/privacy.html" className="hover:text-[var(--bg-base)]">
+                <a href="/privacy" className="hover:text-[var(--bg-base)]">
                   Privacy
                 </a>
               </li>
               <li>
-                <a href="/terms.html" className="hover:text-[var(--bg-base)]">
+                <a href="/terms" className="hover:text-[var(--bg-base)]">
                   Terms
                 </a>
               </li>

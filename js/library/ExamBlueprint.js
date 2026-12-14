@@ -336,7 +336,30 @@ const ExamBlueprint = (() => {
       if (complete.length) picked = shuffle(complete)[0].slice(0, target);
     }
 
-    if (!picked?.length) {
+    // QA #59: Goethe Hören T2–T4 is ONE recording (a talk, a conversation, a discussion with
+    // eight statements). The random shuffle below gave T4 two unrelated conversations of four
+    // questions each. Take a single passage with enough items; if none, leave it empty so the
+    // coverage check rejects the exam instead of serving a Frankenstein part.
+    // Cambridge Listening Part 2 is several short extracts by design, so German only.
+    const bankLang = String(bank?.meta?.language || bank?.meta?.lang || '').toLowerCase();
+    // A2 Teil 3 is five short dialogues, one item each (45 passages of 1 in the bank).
+    const bankLevel = String(bank?.meta?.level || '').toUpperCase();
+    const horenSingleRecording =
+      !picked?.length && modId === 'horen' && bankLang === 'de' && teil >= 2 && teil <= 4 &&
+      !(bankLevel === 'A2' && teil === 3);
+    if (horenSingleRecording) {
+      const byPassage = new Map();
+      for (const q of candidates) {
+        const pid = passageIdOf(q);
+        if (!pid) continue;
+        if (!byPassage.has(pid)) byPassage.set(pid, []);
+        byPassage.get(pid).push(q);
+      }
+      const whole = [...byPassage.values()].filter((qs) => qs.length >= target);
+      picked = whole.length ? shuffle(whole)[0].slice(0, target) : [];
+    }
+
+    if (!picked?.length && !horenSingleRecording) {
       if (modId === 'lesen' && (teil === 3 || teil === 4)) {
         // Never fall through to individual-item shuffle for T3/T4 — coherence cannot be
         // guaranteed. Leave picked empty so coverage.complete = false signals the gap.

@@ -3,8 +3,8 @@ import { Container } from '@/components/ui/Container';
 
 const PRODUCT_FACTS = [
   {
-    title: 'Goethe B1 live',
-    desc: 'Full mock exams, vocabulary deck, and AI credits on Goethe B1 today. More CEFR levels coming soon.',
+    title: 'Goethe and Cambridge live',
+    desc: 'Full mock exams, vocabulary deck, and AI credits on Goethe A2, Goethe B1 and Cambridge B1 today. More CEFR levels coming soon.',
   },
   {
     title: 'Four skills',
@@ -25,11 +25,11 @@ export function SocialProofSection() {
     <section className="border-y border-[var(--border)] bg-[var(--bg-elevated)]/40">
       <Container className="py-12 md:py-14">
         <p className="mb-3 text-center text-xs font-semibold uppercase tracking-widest text-[var(--brand)]">
-          Launch · Goethe B1
+          Live · Goethe A2 · Goethe B1 · Cambridge B1
         </p>
         <p className="mx-auto mb-10 max-w-xl text-center text-sm font-semibold text-[var(--text-secondary)]">
-          Built for official language certifications — Cambridge and DELE pages are for early interest;
-          sign-up starts on Goethe B1.
+          Built for official language certifications — DELE pages are for early interest;
+          Goethe A2, Goethe B1 and Cambridge B1 are live.
         </p>
 
         <div className="flex flex-wrap items-center justify-center gap-x-8 gap-y-3">

@@ -243,20 +243,67 @@ async function translatePassage(blockId) {
     }
     meta.translations[lang] = translation;
     showTranslation(translation);
-  } catch (_) {
-    panel.textContent = ui.translateFail;
+  } catch (e) {
+    // QA #38: the reason was swallowed, so a server-side failure looked like a UI bug.
+    if (typeof lcDebug !== 'undefined') lcDebug.warn('[translate] passage failed:', e?.code || '', e?.message || e);
+    const de = resolveExamLang(S.examData, S.subject) === 'de';
+    const why =
+      e?.code === 'quota_exceeded' ? (de ? 'Monatskontingent aufgebraucht' : 'monthly limit reached')
+      : e?.code === 'ai_credits_exhausted' ? (de ? 'keine KI-Credits mehr' : 'no AI credits left')
+      : e?.code === 'timeout' ? (de ? 'Zeitüberschreitung' : 'timed out')
+      : (de ? 'KI-Dienst nicht verfügbar' : 'AI service unavailable');
+    panel.textContent = `${ui.translateFail} (${why}${e?.code ? '' : e?.message ? ': ' + String(e.message).slice(0, 80) : ''})`;
   } finally {
     if (btn) btn.disabled = false;
   }
+}
+// QA #57: the timer used one figure per level (90 min for Goethe B1) while the module heads
+// add up to 180 (Lesen 65, Hören 40, Schreiben 60, Sprechen 15). Sum the modules present.
+// QA #58: instruction, recording label and play button disagreed on how often a text is heard.
+// Goethe B1 plays Teil 2 and 3 once and Teil 1 and 4 twice; elsewhere trust the instruction.
+function normalizeHorenPlays(p,d){
+  if(!p||p._playsNormalized)return;
+  p._playsNormalized=true;
+  const lang=String(d?.lang||S.subject||'').toLowerCase();
+  const level=String(d?.level||S.level||'').toUpperCase();
+  const teil=Number(p.teil);
+  let plays=null;
+  if(lang==='de'&&level==='B1'&&!d?.cambridgeFormat)plays=(teil===2||teil===3)?1:2;
+  else if(/\beinmal\b|\bonce\b/i.test(p.instruction||''))plays=1;
+  else if(/\bzweimal\b|\btwice\b/i.test(p.instruction||''))plays=2;
+  if(plays==null)return;
+  p.plays=plays;
+  if(lang==='de'&&p.instruction){
+    p.instruction=plays===1?p.instruction.replace(/\bzweimal\b/g,'einmal'):p.instruction.replace(/\beinmal\b/g,'zweimal');
+  }
+  if(Array.isArray(p.segments))p.segments.forEach(s=>{
+    if(s&&typeof s.context==='string'&&lang==='de')s.context=plays===1?s.context.replace(/\bzweimal\b/g,'einmal'):s.context.replace(/\beinmal\b/g,'zweimal');
+  });
+}
+function officialExamMinutes(d){
+  const parts={lesen:d.lesenParts,horen:d.horenParts,schreiben:d.schreibenParts,sprechen:d.sprechenParts};
+  let total=0;
+  for(const [k,arr] of Object.entries(parts)){
+    if(!Array.isArray(arr)||!arr.length)continue;
+    const n=parseInt(String(d.modules?.[k]?.time||'').match(/\d+/)?.[0]||'',10);
+    if(Number.isFinite(n)&&n>0)total+=n;else{total=0;break;}
+  }
+  if(total>0)return Math.min(total,300);
+  const ld=LEVELS[S.subject||'de'].find(l=>l.code===S.level);
+  return ld?.time||90;
 }
 function renderOfficialHeader(d,isDE){
   if(!d.demo||!d.official)return '';
   const o=d.official;
   return `<div class="off-header"><div class="off-board">${o.board}</div><div class="off-cert">${o.certificate}</div><div class="off-note">${o.note}</div></div>`;
 }
-function renderGoetheModIntro(mod,key,ui){
+// QA #49/#74: writing and speaking said "only one correct answer", and the heading read
+// "Modul Schreiben: Schreiben" when the module title repeats its name.
+function renderGoetheModIntro(mod,key,ui,open){
   if(!mod)return '';
-  return `<div class="off-mod-head"><h2>${ui.modWord} ${key}: ${mod.title}</h2><div class="off-mod-time">${mod.time}</div><p style="font-size:12px;color:var(--text-secondary);margin-top:8px;line-height:1.6">${ui.modHint}</p></div>`;
+  const same=String(mod.title||'').trim().toLowerCase()===String(key||'').trim().toLowerCase();
+  const hint=open&&ui.modHintOpen?ui.modHintOpen:ui.modHint;
+  return `<div class="off-mod-head"><h2>${ui.modWord} ${key}${same||!mod.title?'':': '+mod.title}</h2><div class="off-mod-time">${mod.time}</div><p style="font-size:12px;color:var(--text-secondary);margin-top:8px;line-height:1.6">${hint}</p></div>`;
 }
 function segToQ(seg){
   const filterFn=typeof horenQuestionHasSubstance==='function'?horenQuestionHasSubstance:(typeof window!=='undefined'&&window.horenQuestionHasSubstance)||null;
@@ -393,8 +440,14 @@ function isLesenAdsMatchingRender(part){
   }))return true;
   return false;
 }
+// QA #27: Cambridge Reading Part 4 (gapped text) was labelled "Situations" / "Advertisements".
+function lesenPartIsGappedText(part){
+  const slot=String(part?.blueprintSlot||part?.slotType||'').toLowerCase();
+  return /gapped/.test(slot)||!!(part?.text&&/\(\d+\)|_{3,}/.test(part.text));
+}
 function renderLesenAdsBlock(part,pi,isPrac,ui){
-  const label=ui.lang==='de'?'Anzeigen':'Advertisements';
+  const gapped=lesenPartIsGappedText(part);
+  const label=gapped?(ui.lang==='de'?'Sätze':'Sentences'):(ui.lang==='de'?'Anzeigen':'Advertisements');
   return `<div class="pt-ads-block"><div class="pt-ads-header">${esc(label)}</div>${part.ads.map((a,i)=>{
     const k=String(a.key||String.fromCharCode(65+i)).toUpperCase();
     const body=a.title&&a.text?`${esc(a.title)} — ${wrapW(a.text,'lesen_'+pi+'_ad_'+k,isPrac)}`:wrapW(a.title||a.text||'','lesen_'+pi+'_ad_'+k,isPrac);
@@ -441,6 +494,13 @@ function renderHorenPictureMatchQuestion(q,num,mod,part,ui,isPrac,pictureKeys){
   h+=`</div>${adminQuestionReviewHtml(q,part)}</div>`;
   return h;
 }
+// QA #13/#46: Cambridge Reading Part 1 carries its first notice again in part.text, which
+// rendered as an extra notice at the end of the part.
+function lesenTextRepeatsItem(part){
+  const norm=t=>String(t||'').replace(/\s+/g,' ').trim();
+  const t=norm(part.text);
+  return !!t&&Array.isArray(part.items)&&part.items.some(it=>norm(it.signText||it.text)===t);
+}
 function renderGoetheLesenPart(part,pi,isPrac,ui){
   if(part._hybridPending)return renderHybridPendingLesenSection(part,ui);
   const hasContent=part.items?.length||part.text||part.ads?.length||part.questions?.length||part.opinions?.length||part.textWithGaps?.length||part.persons?.length;
@@ -459,7 +519,7 @@ function renderGoetheLesenPart(part,pi,isPrac,ui){
   const mod='lesen_'+pi;
   const adsMatching=isLesenAdsMatchingRender(part);
   if(adsMatching){
-    const sitHdr=ui.lang==='de'?'Situationen':'Situations';
+    const sitHdr=lesenPartIsGappedText(part)?(ui.lang==='de'?'Lücken':'Gaps'):(ui.lang==='de'?'Situationen':'Situations');
     h+=`<div class="pt-t3-layout"><div class="pt-t3-main">`;
     // Gapped-text matching (Cambridge Reading P4) carries the passage the gaps belong to in
     // part.text. This branch returns before the generic part.text block below, so without
@@ -502,7 +562,13 @@ function renderGoetheLesenPart(part,pi,isPrac,ui){
     return h+'</section><hr class="section-div">';
   }
   if(isLesenForumOpinionsPart(part)){
-    if(part.textTitle)h+=`<div class="text-display"><h3>${esc(part.textTitle)}</h3></div>`;
+    // QA #44: only the title was shown, so the proposal the comments discuss was missing, and
+    // the comments carried a number while the questions asked about Sophie, Lena, Max…
+    if(part.text&&!lesenTextRepeatsItem(part)){
+      const introId='lesen_'+pi+'_intro';
+      stashPassageMeta(introId,part.text,part.translations);
+      h+=`<div class="text-display"><h3>${esc(part.textTitle||'')}</h3><div class="readable-text">${wrapW(part.text,introId,isPrac)}</div>${passageToolbarHtml(introId,isPrac,ui)}</div>`;
+    }else if(part.textTitle)h+=`<div class="text-display"><h3>${esc(part.textTitle)}</h3></div>`;
     const forumItems=part.items?.length
       ?part.items
       :(part.questions||[]).filter(q=>q&&(q.signText||q.text)).map((q,i)=>({
@@ -521,7 +587,8 @@ function renderGoetheLesenPart(part,pi,isPrac,ui){
     forumItems.forEach((item,idx)=>{
       const num=lesenForumDisplayNum(item,idx,part);
       if(item.signText||item.text){
-        h+=`<div class="off-sign"><div class="off-sign-label">${esc(num)}</div>${wrapW(item.signText||item.text,'lesen_'+pi+'_sit_'+num,isPrac)}</div>`;
+        const who=item.name||item.author||(String(item.question||'').match(/^(?:Ist|Is)\s+([A-ZÄÖÜ][\wäöüß-]+)\s/)||[])[1]||'';
+        h+=`<div class="off-sign"><div class="off-sign-label">${esc(num)}${who?' · '+esc(who):''}</div>${wrapW(item.signText||item.text,'lesen_'+pi+'_sit_'+num,isPrac)}</div>`;
       }
       if(lesenItemIsAnswerable(item,part)){
         const q=lesenItemToAnswerQ(item,part,ui,idx);
@@ -561,7 +628,7 @@ function renderGoetheLesenPart(part,pi,isPrac,ui){
       stashPassageMeta(blockId,txt,pp.translations);
       h+=`<div class="text-display"><h3>${esc(pp.textTitle||pp.title||('Text '+pid))}</h3><div class="readable-text">${wrapW(txt,blockId,isPrac)}</div>${passageToolbarHtml(blockId,isPrac,ui)}${adminPassageReviewHtml(part,pp)}</div>`;
     });
-  }else if(part.text){
+  }else if(part.text&&!lesenTextRepeatsItem(part)){
     const blockId='lesen_'+pi;
     stashPassageMeta(blockId,part.text,part.translations);
     h+=`<div class="text-display"><h3>${esc(part.textTitle||'')}</h3><div class="readable-text">${wrapW(part.text,'lesen_'+pi,isPrac)}</div>${passageToolbarHtml(blockId,isPrac,ui)}${adminPassageReviewHtml(part,part)}</div>`;
@@ -607,7 +674,8 @@ function renderGoetheHorenPart(part,pi,isPrac,ui){
     return `<div class="listen-box" id="listenBox_${id}"><div class="listen-info" id="listenInfo_${id}">${esc(label)}. ${playTxt}</div><div class="wave" id="listenWave_${id}">${'<div class="wb paused"></div>'.repeat(9)}</div><button class="btn-sm blue" id="listenBtn_${id}" onclick="playHorenPart('${id}')" style="margin:0 auto"${noPlays?' disabled':''}>${noPlays?ui.noPlays:btnTxt}</button>${!isPrac?`<div style="font-size:11px;color:var(--text-muted);margin-top:10px;font-style:italic">${ui.audioOnly}</div>`:''}</div>`;
   };
   const renderTranscript=(text,sec,translations,blockId,passageObj)=>{
-    if(!text)return'';
+    // Exam mode promises "audio only": the transcript is for practice and the results review (QA #3).
+    if(!text||!isPrac)return'';
     stashPassageMeta(blockId,text,translations);
     const summary=ui.showTranscript||(ui.lang==='de'?'Transkript anzeigen':'Show transcript');
     const reviewTarget=passageObj&&typeof passageObj==='object'
@@ -657,7 +725,7 @@ function renderGoetheSchreibenPart(part,ui){
     body+=part.formFields.map((f,i)=>`<div class="form-row"><label for="${part.fieldId}_${i}">${f}</label><input class="form-input" id="${part.fieldId}_${i}" data-field="${esc(f)}" placeholder="..." oninput="updWGoethe()"></div>`).join('');
     body+=`<div class="word-meter" id="meter_${part.fieldId}">0 / ${part.formFields.length} ${ui.fields}</div>`;
   }else{
-    body+=`<textarea class="write-field" id="${part.fieldId}" placeholder="${ui.writePh}" oninput="updWGoethe()"></textarea><div class="word-meter" id="meter_${part.fieldId}">0 ${ui.words}${part.minWords?' — min '+part.minWords:''}</div>`;
+    body+=`<textarea class="write-field" id="${part.fieldId}" placeholder="${ui.writePh}" oninput="updWGoethe()"></textarea><div class="word-meter" id="meter_${part.fieldId}">0 ${ui.words}${part.minWords?(ui.lang==='de'?' — ca. ':' — about ')+part.minWords:''}</div>`;
   }
   const modLabel=ui.writing;
   const aufLabel=ui.teil;
@@ -697,17 +765,18 @@ function renderGoetheExam(d,isPrac,isQ){
   if(d.modules?.horen&&horenParts.length){
     secs+=renderGoetheModIntro(d.modules.horen,ui.listening,ui);
     horenParts.forEach((p,i)=>{
+      normalizeHorenPlays(p,d);
       S['listenPlays_'+i]=p.plays||2;
       if(p.segments)p.segments.forEach((s,si)=>{S['listenPlays_'+i+'_'+si]=p.plays||2;});
       secs+=renderGoetheHorenPart(p,i,isPrac,ui);
     });
   }
   if(d.modules?.schreiben&&schreibenParts.length){
-    secs+=renderGoetheModIntro(d.modules.schreiben,ui.writing,ui);
+    secs+=renderGoetheModIntro(d.modules.schreiben,ui.writing,ui,true);
     schreibenParts.forEach(p=>{secs+=renderGoetheSchreibenPart(p,ui);});
   }
   if(d.modules?.sprechen&&sprechenParts.length){
-    secs+=renderGoetheModIntro(d.modules.sprechen,ui.speaking,ui);
+    secs+=renderGoetheModIntro(d.modules.sprechen,ui.speaking,ui,true);
     sprechenParts.forEach(p=>{secs+=renderGoetheSprechenPart(p,ui);});
   }
   return secs;
@@ -820,7 +889,7 @@ async function playHorenPart(id){
   const ui=typeof examUiStrings==='function'?examUiStrings(resolveExamLang(d,S.subject)):examUiStrings('en');
   await playListeningPassage(id,ui);
 }
-function updWGoethe(){updProg();const d=S.examData;if(!d?.schreibenParts)return;d.schreibenParts.forEach(p=>{const el=document.getElementById('meter_'+p.fieldId);if(!el)return;if(p.formFields){const filled=p.formFields.filter((_,i)=>document.getElementById(p.fieldId+'_'+i)?.value.trim()).length;el.textContent=filled+' / '+p.formFields.length+' Felder';el.className='word-meter'+(filled>=p.formFields.length?' ok':'');return;}const ta=document.getElementById(p.fieldId);if(!ta)return;const w=ta.value.trim().split(/\s+/).filter(x=>x).length,min=p.minWords||0;el.textContent=w+' Wörter'+(min?' — min '+min:'');el.className='word-meter'+(min&&w>=min?' ok':'');});}
+function updWGoethe(){updProg();const d=S.examData;if(!d?.schreibenParts)return;d.schreibenParts.forEach(p=>{const el=document.getElementById('meter_'+p.fieldId);if(!el)return;if(p.formFields){const filled=p.formFields.filter((_,i)=>document.getElementById(p.fieldId+'_'+i)?.value.trim()).length;el.textContent=filled+' / '+p.formFields.length+' Felder';el.className='word-meter'+(filled>=p.formFields.length?' ok':'');return;}const ta=document.getElementById(p.fieldId);if(!ta)return;const w=ta.value.trim().split(/\s+/).filter(x=>x).length,min=p.minWords||0;const de=d.lang==='de';el.textContent=w+(de?' Wörter':' words')+(min?(de?' — ca. ':' — about ')+min:'');el.className='word-meter'+(min&&w>=Math.round(min*0.9)?' ok':'');});}
 function forEachGoetheLesenItems(p,pi,fn){
   normalizeLesenT3Part(p);
   const mod='lesen_'+pi;
@@ -888,7 +957,8 @@ function renderExam(){
   if(typeof ActivityTrack!=='undefined'){
     const qm=S.quickMod;
     const lbl=qm?'Quick '+qm:(isPracticeMode()?'Practice exam':'Official exam');
-    ActivityTrack.beginSession(qm?'quick':'exam',goal?.id||S.activeGoalId,lbl);
+    const d0=S.examData||{};
+    ActivityTrack.beginSession(qm?'quick':'exam',goal?.id||S.activeGoalId,lbl,String(d0.id||d0.examId||d0._flightId||d0._savedId||'')+'|'+(qm||''));
   }
   S.examSavedWords=[];
   S._passageMeta={};
@@ -909,14 +979,14 @@ function renderExam(){
   }
   const rfT=isDE?'Richtig':'True',rfF=isDE?'Falsch':'False',trK=isDE?'R':'T';
   const timerH=(isOffMode&&!isQ)?`<div class="timer-wrap"><span class="timer-val" id="timerVal">--:--</span></div>`:'';
-  const practH=isPrac?`<div class="exam-prac-banner exam-mode-banner"><b>${isDE?'Übungsmodus':'Practice mode'}:</b> ${isDE?'Tippe auf Wörter für Übersetzung und Speichern. Gespeicherte Wörter sind farbcodiert —':'Tap words to translate and save. Saved words are color-coded —'} <span class="vocab-legend vocab-pos-noun">${isDE?'Nomen':'noun'}</span> <span class="vocab-legend vocab-pos-verb">${isDE?'Verb':'verb'}</span> <span class="vocab-legend vocab-pos-adjective">${isDE?'Adj':'adj'}</span> <span class="vocab-legend vocab-pos-adverb">${isDE?'Adv':'adv'}</span>.</div>`:'';
+  const practH=isPrac?`<div class="exam-prac-banner exam-mode-banner"><b>${isDE?'Übungsmodus':'Practice mode'}:</b> ${isDE?'Tippen Sie auf Wörter, um sie zu übersetzen und zu speichern. Gespeicherte Wörter sind farbcodiert —':'Tap words to translate and save. Saved words are color-coded —'} <span class="vocab-legend vocab-pos-noun">${isDE?'Nomen':'noun'}</span> <span class="vocab-legend vocab-pos-verb">${isDE?'Verb':'verb'}</span> <span class="vocab-legend vocab-pos-adjective">${isDE?'Adj':'adj'}</span> <span class="vocab-legend vocab-pos-adverb">${isDE?'Adv':'adv'}</span>.</div>`:'';
   const partialGenH=d._partialGen?`<div class="personal-gen-banner"><b>Partial generation</b> — some Teile were skipped.${d._failedTeile?.length?` Missing: ${esc(d._failedTeile.slice(0,4).join(', '))}${d._failedTeile.length>4?'…':''}.`:''} <button type="button" class="btn-sm accent" onclick="retryFailedPersonalParts()">Retry failed parts</button></div>`:'';
   const hybridBannerMsg=isDE?'Dein Examen wird personalisiert…':'Personalizing your exam…';
   const hybridLoadingH=d._hybridLoading?`<div class="personal-gen-banner hybrid-loading-banner"><b>${hybridBannerMsg}</b></div>`:'';
-  const officialH=isOffMode?`<div class="exam-official-banner exam-mode-banner"><b>${isDE?'Official-Modus':'Official mode'}:</b> ${isDE?'Tippe auf ein Wort, um es zu markieren (nochmal tippen = entfernen). Keine Übersetzungen während des Exams — markierte Wörter siehst du danach in den Ergebnissen.':'Tap a word to mark it (tap again to unmark). No translations during the exam — review marked words on the results screen.'}</div>`:'';
+  const officialH=isOffMode?`<div class="exam-official-banner exam-mode-banner"><b>${isDE?'Prüfungsmodus':'Official mode'}:</b> ${isDE?'Tippen Sie auf ein Wort, um es zu markieren (nochmal tippen = entfernen). Keine Übersetzungen während der Prüfung — markierte Wörter sehen Sie danach in den Ergebnissen.':'Tap a word to mark it (tap again to unmark). No translations during the exam — review marked words on the results screen.'}</div>`:'';
   const demoH=d.guidedDemo?`<div class="demo-banner"><b>5-minute product demo</b> — Experience every module at reduced volume. Click words you miss to see vocabulary detection.</div>`:'';
   const uiLang=typeof resolveVocabUiLang==='function'?resolveVocabUiLang():'en';
-  const langH=isPrac&&!isQ?`<div class="exam-lang-toolbar"><span class="exam-lang-label">${isDE?'Übersetzen:':'Translate to:'}</span>${vocabUiLangs().map(l=>`<button type="button" class="vt-lb ex-lb${uiLang===l.code?' active':''}" data-lang="${l.code}" onclick="setVocabUiLang('${l.code}',this)">${l.l}</button>`).join('')}</div>`:'';
+  const langH=isPrac&&!isQ?`<div class="exam-lang-toolbar"><span class="exam-lang-label">${isDE?'Übersetzen:':'Translate to:'}</span>${vocabUiLangs(d.lang||S.subject).map(l=>`<button type="button" class="vt-lb ex-lb${uiLang===l.code?' active':''}" data-lang="${l.code}" onclick="setVocabUiLang('${l.code}',this)">${l.l}</button>`).join('')}</div>`:'';
   let secs='';
   // Quick modules run through here too: the branches below only understand the legacy
   // singular shapes (d.lesen/d.horen/…), which library-built exams do not have — they carry
@@ -945,7 +1015,7 @@ function renderExam(){
     const instr=d.horen.instruction||d.horen.context;
     const legacyUi=typeof examUiStrings==='function'?examUiStrings(resolveExamLang(d,S.subject)):examUiStrings('en');
     stashPassageMeta('horen_legacy',d.horen.transcript,d.horen.translations);
-    const lisH=`<div class="listen-box" id="listenBox"><div class="listen-info" id="listenInfo">${isDE?'Sie hören den Text <b>zweimal</b> (wie in der echten Prüfung).':'You can play this audio <b>2 times</b> (as in the real exam).'}</div><div class="wave" id="listenWave">${'<div class="wb paused"></div>'.repeat(9)}</div><button class="btn-sm blue" id="listenBtn" onclick="playListening()" style="margin:0 auto">${isDE?'Audio abspielen':'Play Audio'}</button><div style="font-size:11px;color:var(--text-muted);margin-top:10px;font-style:italic">${isDE?'Transkript nach beiden Wiedergaben verfügbar.':'Transcript available after both plays.'}</div></div><details class="horen-transcript-details" style="margin-bottom:14px"><summary style="font-size:12px;color:var(--text-muted);cursor:pointer;font-weight:600">${isDE?'Transkript anzeigen':'Show transcript'}</summary><div class="text-display" style="margin-top:8px"><div class="readable-text">${wrapW(d.horen.transcript,'horen',isPrac)}</div>${passageToolbarHtml('horen_legacy',isPrac,legacyUi)}</div></details>`;
+    const lisH=`<div class="listen-box" id="listenBox"><div class="listen-info" id="listenInfo">${isDE?'Sie hören den Text <b>zweimal</b> (wie in der echten Prüfung).':'You can play this audio <b>2 times</b> (as in the real exam).'}</div><div class="wave" id="listenWave">${'<div class="wb paused"></div>'.repeat(9)}</div><button class="btn-sm blue" id="listenBtn" onclick="playListening()" style="margin:0 auto">${isDE?'Audio abspielen':'Play Audio'}</button>${isPrac?`<div style="font-size:11px;color:var(--text-muted);margin-top:10px;font-style:italic">${isDE?'Transkript nach beiden Wiedergaben verfügbar.':'Transcript available after both plays.'}</div>`:`<div style="font-size:11px;color:var(--text-muted);margin-top:10px;font-style:italic">${legacyUi.audioOnly||(isDE?'Nur Audio — kein Transkript im Prüfungsmodus.':'Audio only — no transcript in exam mode.')}</div>`}</div>${isPrac?`<details class="horen-transcript-details" style="margin-bottom:14px"><summary style="font-size:12px;color:var(--text-muted);cursor:pointer;font-weight:600">${isDE?'Transkript anzeigen':'Show transcript'}</summary><div class="text-display" style="margin-top:8px"><div class="readable-text">${wrapW(d.horen.transcript,'horen',isPrac)}</div>${passageToolbarHtml('horen_legacy',isPrac,legacyUi)}</div></details>`:''}`;
     secs+=`<section class="module-wrap"><div class="module-tag tag-horen">${esc(teil)}</div><h2 class="module-title">${isDE?'Hörverstehen':'Listening'}</h2>${isOff?`<div class="off-instr">${esc(instr)}</div>`:`<p class="module-desc">${esc(d.horen.context||'')}</p>`}${lisH}${(d.horen.questions||[]).map((q,i)=>renderQ(q,i+1,'horen',rfT,rfF,trK,isOff)).join('')}</section><hr class="section-div">`;
   }
   if(d.gapfill&&(!isQ||S.quickMod==='gapfill')){
@@ -986,7 +1056,13 @@ function renderExam(){
     ?PersonalExamCoverage.formatPersonalCoverageSummary(d._coverageOverall||{found:personalVerified,total:personalTotal},examLang)
     :(isDE?`Dein personalisiertes Examen${personalTotal?` — ${personalVerified} von ${personalTotal} Wörtern`:''}`:`Your personalized exam${personalTotal?` — ${personalVerified} of ${personalTotal} words`:''}`);
   const personalBanner=isPersonal&&!d._hybridLoading?`<div class="card note-card personal-exam-banner${partialWarn?' personal-exam-banner--partial':''}" style="margin-bottom:16px"><b>${esc(covSummary)}</b>${partialWarn?`<span style="display:block;margin-top:8px;font-size:12px;color:var(--orange)">${esc(partialWarn)}</span>`:''}${topicHonest?`<span style="display:block;margin-top:6px;font-size:12px;color:var(--orange)">${esc(topicHonest)}</span>`:''}${personalVerified>0?`<span style="display:block;margin-top:6px;font-size:12px;color:var(--text-secondary)">${isDE?'Deine Wörter sind im Text hervorgehoben.':'Your words are highlighted in the text.'}</span>`:''}${personalVerified<personalTotal&&personalTotal>0&&!partialWarn?`<span style="display:block;margin-top:6px;font-size:12px;color:var(--text-secondary)">${isDE?'Erneut generieren, um mehr Wörter einzubauen.':'Generate again to integrate more words.'}</span>`:''}</div>`:'';
-  const poolBanner=isPool?`<div style="background:var(--blue-bg);border:.5px solid rgba(93,184,232,.3);border-radius:var(--radius-lg);padding:10px 16px;margin-bottom:16px;font-size:12px;color:var(--text-secondary)">📚 Curated exam (counts toward monthly quota). Retake saved exams anytime without quota.</div>`:'';
+  // QA #18: on Free, prepared exams and quick modules never use the monthly allowance
+  // (shouldChargeStandardExamQuota), so do not claim they do.
+  const chargesQuota=!isQ&&typeof isPaidPlan==='function'&&isPaidPlan();
+  const curatedQuotaNote=chargesQuota
+    ?(isDE?'Vorbereitete Prüfung (zählt zum Monatskontingent). Gespeicherte Prüfungen können Sie jederzeit ohne Kontingent wiederholen.':'Curated exam (counts toward monthly quota). Retake saved exams anytime without quota.')
+    :(isDE?'Vorbereitete Prüfung — verbraucht kein Monatskontingent.':'Curated exam — does not use your monthly quota.');
+  const poolBanner=isPool?`<div style="background:var(--blue-bg);border:.5px solid rgba(93,184,232,.3);border-radius:var(--radius-lg);padding:10px 16px;margin-bottom:16px;font-size:12px;color:var(--text-secondary)">📚 ${curatedQuotaNote}</div>`:'';
   const bgVocabBanner=(()=>{if(!isPersonal||d._hybridLoading)return'';const parts=[...(d.lesenParts||[]),...(d.horenParts||[])];const bg=parts.filter(p=>p.bgGenerated&&p._fromPool);if(!bg.length)return'';const vocabSet=new Set((d.vocabWords||[]).map(w=>String(w).toLowerCase()));const words=[];bg.forEach(p=>(p.bgVocabLemmas||[]).forEach(w=>{if(vocabSet.has(String(w).toLowerCase())&&!words.some(x=>String(x).toLowerCase()===String(w).toLowerCase()))words.push(w);}));if(!words.length)return'';const shown=words.slice(0,3).map(w=>esc(w)).join(', ');const more=words.length>3?` (+${words.length-3} more)`:'';const lead=isDE?'✨ Automatisch aus deinem kürzlichen Vokabular generiert · auch im Pool':'✨ Auto-generated from your recent vocabulary · also in pool';const wl=isDE?`Wörter: ${shown}${more}`:`Words used: ${shown}${more}`;return`<div style="background:var(--blue-bg);border:.5px solid rgba(93,184,232,.3);border-radius:var(--radius-lg);padding:10px 16px;margin-bottom:16px;font-size:12px;color:var(--text-secondary)">${lead} — ${wl}</div>`;})();
   const saveExitH=!isQ?`<button class="btn-sm accent" onclick="saveAndExitExam()">Save &amp; exit</button>`:'';
   const submitCreditHint=typeof submitExamAiCreditHint==='function'?submitExamAiCreditHint(d):'';
@@ -1005,7 +1081,7 @@ function renderExam(){
   if(isOffMode&&!isQ){
     const resumeEnds=S._resumeTimerEndsAt;
     S._resumeTimerEndsAt=null;
-    const ld=LEVELS[S.subject||'de'].find(l=>l.code===S.level)||{time:90};
+    const ld={time:officialExamMinutes(d)};
     if(resumeEnds)resumeTimerFromEndsAt(resumeEnds);
     else startTimer(ld.time);
     void registerOfficialExamTimer(ld.time);
@@ -1088,10 +1164,11 @@ function optKey(opt) {
   if (m && (opt.includes(')') || opt.includes('=') || /^[A-Da-d]\)/.test(opt))) return m[1].toUpperCase();
   return opt;
 }
+// QA #53: some Cambridge options are written "a) …" while the correction shows A, B, C.
 function optLabel(opt){
-  if(typeof opt==='string')return opt;
+  if(typeof opt==='string')return opt.replace(/^\s*([a-h])\)\s+/,(m,l)=>l.toUpperCase()+') ');
   if(opt&&typeof opt==='object'){
-    const k=opt.key!=null?String(opt.key).trim().replace(/^\s*([a-zA-Z0-9]+)\)\s*/,'$1'):'';
+    const k=opt.key!=null?String(opt.key).trim().replace(/^\s*([a-zA-Z0-9]+)\)\s*/,'$1').replace(/^[a-h]$/,(l)=>l.toUpperCase()):'';
     const t=String(opt.text??opt.label??opt.option??'').trim();
     if(k&&t)return `${k}) ${t}`;
     return t||k||'';
@@ -1186,7 +1263,11 @@ function togglePersonMatch(key,val,el){
 }
 function renderGapFillQ(q,num,mod,part,isDE){
   const opts=part.options||[];
-  const head=isDE?`Lücke ${q.gap||num}`:`Gap ${q.gap||num}`;
+  // QA #52: the text marks gaps (1)-(6) while the fields said "Gap 27-32". Follow the text.
+  const gapTxt=[part.text||'',...(part.textWithGaps||[])].join(' ');
+  const local=(part.questions||[]).indexOf(q)+1;
+  const gapNo=gapTxt.includes('('+(q.gap||num)+')')?(q.gap||num):(local>0&&gapTxt.includes('(1)')?local:(q.gap||num));
+  const head=isDE?`Lücke ${gapNo}`:`Gap ${gapNo}`;
   const ak=mod+'_'+q.id;
   // Open cloze (Cambridge Reading P6): the candidate writes one word, there is no option
   // pool. Rendering the usual <select> here produced a dropdown whose only entry was the
@@ -1203,13 +1284,13 @@ function renderQ(q,num,mod,rfT,rfF,trK,isOff,part){
   const sub='';
   const review=adminQuestionReviewHtml(q,part);
   if(q.type==='yn'||q.type==='ja_nein'){
-    return `<div class="question-block"><div class="q-number">${head}</div>${sub}<div class="rf-row"><button type="button" class="rf-btn" onclick='setRF(${jsLit(ak)},${jsLit('J')},this,${jsLit('sel-r')})'>Ja</button><button type="button" class="rf-btn" onclick='setRF(${jsLit(ak)},${jsLit('N')},this,${jsLit('sel-f')})'>Nein</button></div>${review}</div>`;
+    return `<div class="question-block"><div class="q-number">${head}</div>${sub}<div class="rf-row"><button type="button" class="rf-btn" aria-pressed="false" onclick='setRF(${jsLit(ak)},${jsLit('J')},this,${jsLit('sel-r')})'>Ja</button><button type="button" class="rf-btn" aria-pressed="false" onclick='setRF(${jsLit(ak)},${jsLit('N')},this,${jsLit('sel-f')})'>Nein</button></div>${review}</div>`;
   }
   if(q.type==='rfn'||q.type==='r_f_n'){
-    return `<div class="question-block"><div class="q-number">${head}</div>${sub}<div class="rf-row" style="flex-wrap:wrap"><button type="button" class="rf-btn" onclick='setRFN(${jsLit(ak)},${jsLit('R')},this)'>R</button><button type="button" class="rf-btn" onclick='setRFN(${jsLit(ak)},${jsLit('F')},this)'>F</button><button type="button" class="rf-btn" onclick='setRFN(${jsLit(ak)},${jsLit('N')},this)'>N</button></div>${review}</div>`;
+    return `<div class="question-block"><div class="q-number">${head}</div>${sub}<div class="rf-row" style="flex-wrap:wrap"><button type="button" class="rf-btn" aria-pressed="false" onclick='setRFN(${jsLit(ak)},${jsLit('R')},this)'>R</button><button type="button" class="rf-btn" aria-pressed="false" onclick='setRFN(${jsLit(ak)},${jsLit('F')},this)'>F</button><button type="button" class="rf-btn" aria-pressed="false" onclick='setRFN(${jsLit(ak)},${jsLit('N')},this)'>N</button></div>${review}</div>`;
   }
   if(q.type==='rf'||q.type==='tf'||q.type==='richtig_falsch'||q.type==='true_false'){
-    return `<div class="question-block"><div class="q-number">${head}</div>${sub}<div class="rf-row"><button type="button" class="rf-btn" onclick='setRF(${jsLit(ak)},${jsLit(trK)},this,${jsLit('sel-r')})'>${esc(rfT)}</button><button type="button" class="rf-btn" onclick='setRF(${jsLit(ak)},${jsLit('F')},this,${jsLit('sel-f')})'>${esc(rfF)}</button></div>${review}</div>`;
+    return `<div class="question-block"><div class="q-number">${head}</div>${sub}<div class="rf-row"><button type="button" class="rf-btn" aria-pressed="false" onclick='setRF(${jsLit(ak)},${jsLit(trK)},this,${jsLit('sel-r')})'>${esc(rfT)}</button><button type="button" class="rf-btn" aria-pressed="false" onclick='setRF(${jsLit(ak)},${jsLit('F')},this,${jsLit('sel-f')})'>${esc(rfF)}</button></div>${review}</div>`;
   }
   if(q.type==='person_multi'){
     let sel=[];
@@ -1252,8 +1333,10 @@ function renderQ(q,num,mod,rfT,rfF,trK,isOff,part){
   return `<div class="question-block"><div class="q-number">${head}</div>${sub}<div class="options">${opts.map(opt=>{const val=optKey(opt);const label=optLabel(opt);return `<label class="opt"><input type="radio" name="${esc(ak)}" value="${esc(val)}" onchange='S.answers[${jsLit(ak)}]=this.value;this.closest(".options").querySelectorAll(".opt").forEach(o=>o.classList.remove("selected"));this.closest(".opt").classList.add("selected");updProg()'><span>${esc(label)}</span></label>`;}).join('')}</div>${review}</div>`;
 }
 function ptSetMatch(k,v,btn){S.answers[k]=v;btn.closest('.pt-match-pills').querySelectorAll('.pt-letter-pill').forEach(b=>b.classList.remove('selected'));btn.classList.add('selected');updProg();}
-function setRF(k,v,btn,cls){S.answers[k]=v;btn.parentElement.querySelectorAll('.rf-btn').forEach(b=>b.classList.remove('sel-r','sel-f','sel-n'));btn.classList.add(cls);updProg();}
-function setRFN(k,v,btn){S.answers[k]=v;btn.parentElement.querySelectorAll('.rf-btn').forEach(b=>b.classList.remove('sel-r','sel-f','sel-n'));if(v==='R')btn.classList.add('sel-r');else if(v==='F')btn.classList.add('sel-f');else btn.classList.add('sel-n');updProg();}
+// QA #65: the chosen Richtig/Falsch/Ja/Nein button was only shown by colour.
+function markRfPressed(btn){btn.parentElement.querySelectorAll('.rf-btn').forEach(b=>b.setAttribute('aria-pressed',b===btn?'true':'false'));}
+function setRF(k,v,btn,cls){S.answers[k]=v;btn.parentElement.querySelectorAll('.rf-btn').forEach(b=>b.classList.remove('sel-r','sel-f','sel-n'));btn.classList.add(cls);markRfPressed(btn);updProg();}
+function setRFN(k,v,btn){S.answers[k]=v;btn.parentElement.querySelectorAll('.rf-btn').forEach(b=>b.classList.remove('sel-r','sel-f','sel-n'));if(v==='R')btn.classList.add('sel-r');else if(v==='F')btn.classList.add('sel-f');else btn.classList.add('sel-n');markRfPressed(btn);updProg();}
 function updProg(){
   if(!S.examData)return;const d=S.examData;let total=0,done=0;
   if(d.goetheFormat){

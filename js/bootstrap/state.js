@@ -25,8 +25,21 @@ const LANGS=[{code:'en',l:'EN',n:'English'},{code:'es',l:'ES',n:'Spanish'},{code
 // Product scope (temporary): translation UI shows only these targets.
 // Backend/LANGS still support more (e.g. pt); this is a product restriction, not a technical limit.
 const VOCAB_UI_LANG_CODES=Object.freeze(['en','es','fr','it']);
-function vocabUiLangs(){
-  return VOCAB_UI_LANG_CODES.map(code=>LANGS.find(l=>l.code===code)).filter(Boolean);
+// QA #16: an English deck offered "Translate to EN" and showed "EN→EN". The study language
+// is never a translation target.
+function vocabStudySubject(){
+  const g=typeof getActiveGoal==='function'?getActiveGoal():null;
+  return String(g?.subject||S?.deckGoalFilter||S?.subject||'').toLowerCase();
+}
+function vocabUiLangs(subject){
+  const sub=String(subject||vocabStudySubject()).toLowerCase();
+  return VOCAB_UI_LANG_CODES.filter(code=>code!==sub).map(code=>LANGS.find(l=>l.code===code)).filter(Boolean);
+}
+function vocabTargetLang(code,subject){
+  const sub=String(subject||vocabStudySubject()).toLowerCase();
+  const c=String(code||'en').toLowerCase();
+  if(c!==sub)return c;
+  return VOCAB_UI_LANG_CODES.find(x=>x!==sub)||'es';
 }
 function clampVocabUiLang(code,fallback='en'){
   const c=String(code||'').toLowerCase();
@@ -340,6 +353,13 @@ function migrateSavedExams(){
   S.savedExams.forEach(e=>{
     if(!e||typeof e!=='object')return;
     if(!e.status)e.status=e.score!=null?'completed':'in_progress';
+    // Scores saved before 14 dic 2026 ignored blank answers (QA #36): "Completed 94%".
+    if(e.status==='completed'&&typeof ModuleGrading!=='undefined'&&ModuleGrading.rescoreBlankItems
+      &&ModuleGrading.rescoreBlankItems(e,e.passPercentPerModule||60)){
+      delete e.score;
+      const sc=ModuleGrading.resolveHistoryScore(e);
+      if(sc!=null)e.score=sc;
+    }
     e.mode=normalizeMode(e.mode||'official');
     if(!e.contentKey&&e.data&&typeof getExamContentKey==='function'){
       const key=getExamContentKey(e.data,e.goalId,e.mode);
@@ -558,7 +578,7 @@ function abortOfficialInProgress(){
     lang:src.examData.lang||S.subject,
     mode:'official',status:'aborted',
     goalId:src.goalId||S.activeGoalId,
-    source:S.examSource||'ai',
+    source:(src.examData.publishedExam||src.examData.libraryBuilt)?'library':(S.examSource||'ai'),
     data:src.examData,
     answers:{...(src.answers||{})},
     gapAnswers:{...(src.gapAnswers||{})},
@@ -641,8 +661,16 @@ function saveActivity(){
   localStorage.setItem('lc_time',JSON.stringify(S.studyTime||{}));
   if(typeof Auth!=='undefined')Auth.pushSync();
 }
+function examSessionHasAnswers(){
+  const filled=v=>v!=null&&String(v).trim()!=='';
+  if(Object.values(S.answers||{}).some(filled)||Object.values(S.gapAnswers||{}).some(filled))return true;
+  return Array.from(document.querySelectorAll('#examScreen textarea, #examScreen input.form-input')).some(el=>filled(el.value));
+}
 function recordStudySession(meta){
   if(!meta||typeof ActivityTrack==='undefined')return;
+  // QA #19: opening a module and leaving without answering counted as study time and streak.
+  if((meta.type==='exam'||meta.type==='quick')&&meta.score==null&&!examSessionHasAnswers())return;
+  if(!meta.lang&&S.examData&&(meta.type==='exam'||meta.type==='quick')){meta={...meta,lang:S.examData.lang||S.subject,level:S.examData.level||S.level};}
   const next=ActivityTrack.recordSession({activityLog:S.activityLog,studyTime:S.studyTime},meta);
   S.activityLog=next.activityLog;
   S.studyTime=next.studyTime;
@@ -656,12 +684,12 @@ function flushOpenStudySession(extra){
 function bootstrapActivityFromHistory(){
   if(S.activityLog.length||!S.history?.length)return;
   S.activityLog=S.history.slice(0,40).map(h=>{
-    const ts=Date.parse(h.date)||Number(h.id)||Date.now();
+    const ts=(typeof ModuleGrading!=='undefined'&&ModuleGrading.historyEntryTime?ModuleGrading.historyEntryTime(h):Date.parse(h.date))||Number(h.id)||Date.now();
     const day=typeof ActivityTrack!=='undefined'&&ActivityTrack.localDayKey
       ?ActivityTrack.localDayKey(ts)
       :new Date(ts).toISOString().slice(0,10);
     const mode=normalizeMode(h.mode)==='practice'?'Practice':'Official';
-    return{id:'hist_'+h.id,ts,day,type:'exam',goalId:null,label:mode+' exam · '+(h.topic||h.level||''),score:h.score!=null?h.score:null,sec:900};
+    return{id:'hist_'+h.id,ts,day,type:'exam',goalId:null,lang:h.lang||null,level:h.level||null,label:mode+' exam · '+(h.topic||h.level||''),score:h.score!=null?h.score:null,sec:900};
   });
   saveActivity();
 }

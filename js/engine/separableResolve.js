@@ -363,12 +363,58 @@ const SeparableResolve = (() => {
    * @param {string} sentenceContext nearby sentence / passage line
    * @returns {{ word: string, surface: string, reunified: boolean, lemmaUncertain: boolean }}
    */
-  function resolveForSave(clickedWord, sentenceContext) {
+  /**
+   * Conservative English lemma for the vocab deck. Irregulars come from the
+   * Lemmatizer table; regular inflection is stripped only when the base form is
+   * unambiguous (drinks→drink, studies→study, running→run, walked→walk).
+   * Anything doubtful (making→mak?, listening→listene?) keeps the surface form.
+   * Never applies German rules: «drinks» must not become «drinken».
+   */
+  const EN_KEEP_AS_IS = new Set([
+    'always', 'perhaps', 'towards', 'sometimes', 'afterwards', 'besides', 'series', 'species',
+    'morning', 'evening', 'nothing', 'something', 'anything', 'everything', 'ceiling', 'wedding',
+    'pudding', 'during', 'hundred', 'sled', 'shed', 'bed', 'red', 'news', 'lens', 'gas', 'plus',
+    'clothes', 'trousers', 'glasses', 'scissors', 'jeans', 'stairs', 'thanks', 'politics',
+    'physics', 'maths', 'economics', 'athletics', 'gymnastics', 'whereas', 'sales',
+  ]);
+
+  function englishLemmaForSave(low) {
+    const irr =
+      typeof Lemmatizer !== 'undefined' && Lemmatizer.IRREGULAR && Lemmatizer.IRREGULAR.en
+        ? Lemmatizer.IRREGULAR.en[low]
+        : null;
+    if (irr) return irr;
+    if (!/^[a-z]+$/.test(low) || low.length < 4) return low;
+    if (EN_KEEP_AS_IS.has(low)) return low;
+    const VOW = /[aeiou]/;
+    if (/ies$/.test(low) && low.length > 4) return `${low.slice(0, -3)}y`;
+    if (/(?:sses|shes|ches|xes|zzes)$/.test(low)) return low.slice(0, -2);
+    if (/s$/.test(low) && !/(?:ss|us|is|ous|ics|news)$/.test(low)) return low.slice(0, -1);
+    const m = low.match(/^(.+?)(ing|ed)$/);
+    if (m) {
+      const stem = m[1];
+      if (stem.length < 2 || !VOW.test(stem)) return low;
+      // running → run, stopped → stop (doubled final consonant)
+      if (/([bdgmnprt])\1$/.test(stem)) return stem.slice(0, -1);
+      // studied handled above via irregulars; cried → cry
+      if (m[2] === 'ed' && /[^aeiou]i$/.test(stem)) return `${stem.slice(0, -1)}y`;
+      // two final consonants (drink-ing, walk-ed, help-ed) or vowel pair + consonant (clean-ed, rain-ing)
+      if (/[^aeiou][^aeiouy]$/.test(stem) || /[aeiou]{2}[^aeiou]$/.test(stem)) return stem;
+      return low;
+    }
+    return low;
+  }
+
+  function resolveForSave(clickedWord, sentenceContext, subject) {
     const surface = String(clickedWord || '').trim();
     if (!surface) {
       return { word: surface, surface, reunified: false, lemmaUncertain: true };
     }
     const low = surface.toLowerCase();
+    if (subject && String(subject).toLowerCase() !== 'de') {
+      const lemma = String(subject).toLowerCase() === 'en' ? englishLemmaForSave(low) : low;
+      return { word: lemma, surface, reunified: lemma !== low, lemmaUncertain: false };
+    }
     const tokens = tokenize(sentenceContext);
     const found = findSplitSeparables(tokens);
     const clickRoot = rootOfToken(low) || (typeof Lemmatizer !== 'undefined' && Lemmatizer.normalizeLemma

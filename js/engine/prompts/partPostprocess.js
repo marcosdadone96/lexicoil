@@ -42,10 +42,24 @@ const partPostprocessRemapLetters = (function () {
   return (explanation) => explanation;
 })();
 
+/**
+ * Stable per-question position in [0, n). Until 14 dic 2026 the target was
+ * `mcqIndex % n`, which made every key predictable: A,B,C,A,B,C within a part and
+ * always "A" where a list holds one question (Hören Teil 1 segments) — QA #37.
+ */
+function stableAnswerSlot(q, n) {
+  const seed = String(q.id || '') + '|' + String(q.question || q.signText || q.statement || '');
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0) % n;
+}
+
 function balanceAnswerPositions(questions) {
   if (!Array.isArray(questions)) return { changed: 0 };
   let changed = 0;
-  let mcqIndex = 0;
   for (const q of questions) {
     const type = String(q.type || '').toLowerCase();
     if (type !== 'multiple_choice' && type !== 'multiple') continue;
@@ -58,8 +72,7 @@ function balanceAnswerPositions(questions) {
     const correctIdx = opts.findIndex((o) => String(o.key) === String(correctKey));
     if (correctIdx < 0) continue;
 
-    const targetIdx = mcqIndex % opts.length;
-    mcqIndex++;
+    const targetIdx = stableAnswerSlot(q, opts.length);
     if (targetIdx === correctIdx) continue; // ya está donde toca
 
     const oldLetter = String(correctKey);

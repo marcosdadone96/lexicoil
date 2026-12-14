@@ -40,7 +40,13 @@ async function runInit(){
   }catch(e){lcDebug.warn('[level probe refresh]',e);}
   try{migrateSavedExams();}catch(e){lcDebug.warn('[migrateSavedExams]',e);S.savedExams=[];}
   loadTheme();
-  paintDashboard();
+  // QA #68: a deep link (#/goal/…, ?lang=de) flashed the dashboard while auth was checked.
+  const deepLink=(/^#\/./.test(location.hash||'')&&!/access_token|refresh_token/i.test(location.hash||''))||/[?&]lang=/.test(location.search);
+  if(deepLink&&document.getElementById('loadingScreen')){
+    hideAll();show('loadingScreen');
+    const lt=document.getElementById('loaderTitle'),ls=document.getElementById('loaderSub');
+    if(lt)lt.textContent='Opening…';if(ls)ls.textContent='';
+  }else paintDashboard();
   const oauthReturn=/[?&]code=/.test(location.search)||/access_token|refresh_token/i.test(location.hash||'');
   let oauthMsg=null;
 
@@ -59,6 +65,7 @@ async function runInit(){
     ok=false;
   }
 
+  if(deepLink){const ls0=document.getElementById('loadingScreen');if(ls0)ls0.style.display='none';}
   updUserBtn();
   if(typeof refreshUserDropdown==='function')refreshUserDropdown();
   try{

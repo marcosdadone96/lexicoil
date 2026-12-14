@@ -97,13 +97,39 @@ ok('runtime balanceAnswerPositions ({key,text}, uppercase keys) remaps distracto
     correct: 'C',
     explanation: 'Not the cost (A) nor the weather (B): the distance (C).',
   };
-  balanceAnswerPositions([q]); // first MCQ → target index 0, so C moves to A, A→B, B→C
-  assert.equal(q.correct, 'A');
+  balanceAnswerPositions([q]);
   const byKey = Object.fromEntries(q.options.map((o) => [o.key, o.text]));
-  assert.equal(q.explanation, 'Not the cost (B) nor the weather (C): the distance (A).');
-  assert.equal(byKey.A, 'The distance');
-  assert.equal(byKey.B, 'The cost');
-  assert.equal(byKey.C, 'The weather');
+  const keyOf = Object.fromEntries(q.options.map((o) => [o.text, o.key]));
+  assert.equal(byKey[q.correct], 'The distance');
+  assert.equal(
+    q.explanation,
+    `Not the cost (${keyOf['The cost']}) nor the weather (${keyOf['The weather']}): the distance (${keyOf['The distance']}).`,
+  );
+});
+
+ok('runtime balanceAnswerPositions leaves no predictable pattern (QA 14 dic #37)', () => {
+  const mkQ = (id) => ({
+    id,
+    question: `Question ${id}`,
+    type: 'multiple_choice',
+    options: [{ key: 'A', text: 'x' + id }, { key: 'B', text: 'y' + id }, { key: 'C', text: 'z' + id }],
+    correct: 'B',
+  });
+  const part = Array.from({ length: 6 }, (_, i) => mkQ(`p2-q${i}`));
+  balanceAnswerPositions(part);
+  const seq = part.map((q) => q.correct).join('');
+  assert.notEqual(seq, 'ABCABC', 'no A,B,C cycle');
+  // One question per list (Hören Teil 1 segments): keys must not all be A.
+  const singles = Array.from({ length: 10 }, (_, i) => {
+    const q = mkQ(`h1-s${i}`);
+    balanceAnswerPositions([q]);
+    return q.correct;
+  });
+  assert.ok(new Set(singles).size > 1, `single-question lists vary: ${singles.join('')}`);
+  // Stable: same question, same slot.
+  const again = mkQ('p2-q0');
+  balanceAnswerPositions([again]);
+  assert.equal(again.correct, part[0].correct);
 });
 
 console.log(`\n${n} passed`);

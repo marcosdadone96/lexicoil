@@ -121,14 +121,15 @@ function renderDashboardCoachHtml(goal){
 }
 function renderDashboardKpiTile(id,goal){
   const words=deckForGoal(goal).length;
-  const practice=historyForGoal(goal).filter(h=>h.mode==='practice').length;
+  // QA #9/#60: this counted practice mode only (0) while Exams and Progress counted every result.
+  const practice=(typeof examHistoryForGoal==='function'?examHistoryForGoal(goal):historyForGoal(goal)).length;
   const wordDelta=getKpiDelta('words',goal);
   const practiceDelta=getKpiDelta('practice',goal);
   const streak=getStudyStreak();
   const monthTime=formatStudyDuration(getStudyMonthTime());
   const streakNote=streak===1?'day in a row':streak>1?'days in a row':'Start today';
   if(id==='words')return'<div class="dash-kpi"><div class="dash-kpi-top"><span class="dash-kpi-label">Words saved</span><span>📖</span></div><div class="dash-kpi-val">'+words+'</div>'+(wordDelta?'<div class="dash-kpi-delta">'+esc(wordDelta)+'</div>':'')+'</div>';
-  if(id==='practice')return'<div class="dash-kpi"><div class="dash-kpi-top"><span class="dash-kpi-label">Practice exams</span><span>📝</span></div><div class="dash-kpi-val">'+practice+'</div>'+(practiceDelta?'<div class="dash-kpi-delta">'+esc(practiceDelta)+'</div>':'')+'</div>';
+  if(id==='practice')return'<div class="dash-kpi"><div class="dash-kpi-top"><span class="dash-kpi-label">Exams completed</span><span>📝</span></div><div class="dash-kpi-val">'+practice+'</div>'+(practiceDelta?'<div class="dash-kpi-delta">'+esc(practiceDelta)+'</div>':'')+'</div>';
   if(id==='streak')return'<div class="dash-kpi"><div class="dash-kpi-top"><span class="dash-kpi-label">Study streak</span><span>🔥</span></div><div class="dash-kpi-val">'+streak+'</div><div class="dash-kpi-note">'+esc(streakNote)+'</div></div>';
   if(id==='time')return'<div class="dash-kpi"><div class="dash-kpi-top"><span class="dash-kpi-label">Time studied</span><span>⏱</span></div><div class="dash-kpi-val">'+esc(monthTime)+'</div><div class="dash-kpi-note">This month</div></div>';
   return'';
@@ -166,8 +167,8 @@ function renderDashboardActivityHtml(goal){
   const body=acts.length?acts.map(a=>{
     const ic=typeof ActivityTrack!=='undefined'?ActivityTrack.activityIcon(a.type):'📝';
     const sub=a.score!=null?'Score: '+a.score+'%':a.sec?formatStudyDuration(a.sec):'';
-    const when=a.ts?formatScoreAge(new Date(a.ts).toLocaleDateString()):'';
-    return'<div class="dash-act"><div class="dash-act-ico">'+ic+'</div><div class="dash-act-body"><div class="dash-act-title">'+esc(a.label||'Study session')+'</div>'+(sub?'<div class="dash-act-sub">'+esc(sub)+'</div>':'')+'</div><div class="dash-act-time">'+esc(when)+'</div></div>';
+    const when=a.ts?formatScoreAge(new Date(a.ts).toISOString()):'';
+    return'<div class="dash-act"><div class="dash-act-ico">'+ic+'</div><div class="dash-act-body"><div class="dash-act-title">'+esc(typeof ActivityTrack!=='undefined'&&ActivityTrack.prettyLabel?ActivityTrack.prettyLabel(a.label||'Study session'):(a.label||'Study session'))+'</div>'+(sub?'<div class="dash-act-sub">'+esc(sub)+'</div>':'')+'</div><div class="dash-act-time">'+esc(when)+'</div></div>';
   }).join(''):'<p style="font-size:12px;font-weight:600;color:var(--text-muted);margin:0">No activity yet — your first practice will show up here.</p>';
   return'<div class="dash-panel"><h3>Recent activity ('+esc(goalLabel(goal))+')</h3>'+body+
     '<button type="button" class="dash-panel-link" onclick="openGoalWorkspace(\''+esc(goal.id)+'\',\'progress\')">View all activity →</button></div>';
@@ -307,7 +308,8 @@ function renderGoalWizardHtml(isFirst){
     <p class="goal-step">Step 2 · Which level?</p>
     <div class="goal-levels">${wizLevelsFor(w.subject).map(l=>{const st=wizLevelStatus(w.subject,l);const soon=st==='soon';return`<span class="goal-lvl${w.level===l&&!soon?' sel':''}${soon?' goal-lvl--soon':''}" onclick="${soon?`openLevelSoonNotify('${w.subject}','${l}')`:`selectWizLevel('${l}')`}">${l}${soon?'<small class="goal-lvl-soon">Coming soon</small>':''}</span>`;}).join('')}</div>
     <p class="goal-step">Step 3 · Exam date <span class="goal-opt-note">(optional — powers your countdown)</span></p>
-    <input type="date" class="goal-date" id="wizExamDate" value="${esc(w.examDate||'')}" onchange="_goalWizard.examDate=this.value">
+    <input type="date" class="goal-date" id="wizExamDate" value="${esc(w.examDate||'')}" aria-describedby="wizExamDateEcho" oninput="_goalWizard.examDate=this.value;var e=document.getElementById('wizExamDateEcho');if(e)e.textContent=this.value?new Date(this.value+'T12:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'long',year:'numeric'}):''" onchange="_goalWizard.examDate=this.value">
+    <p class="note" id="wizExamDateEcho" aria-live="polite">${w.examDate?esc(new Date(w.examDate+'T12:00:00').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'long',year:'numeric'})):''}</p>
     <div class="goal-wiz-actions">
       <button type="button" class="btn-start" style="width:100%;max-width:none;margin:0" onclick="submitGoalWizard()">${_editingGoalId?'Save changes →':'Create exam goal →'}</button>
       ${cancelBtn}
@@ -340,13 +342,18 @@ function goalDateBannerHtml(goal,gid){
 function renderGoalCardHtml(goal){
   const gid=esc(goal.id);
   const pct=getReadinessPctForGoal(goal);
-  const histLen=historyForGoal(goal).length;
+  // QA #40: counted quick-module parts too, so a new goal skipped "Getting started" and showed
+  // a readiness computed from exam results only. Same list as the percentage.
+  const histLen=examHistoryForGoal(goal).length;
   const hasData=histLen>0;
   const days=goal.examDate?daysUntilExam(goal.examDate):null;
   const cap=readinessRingCaption(pct,hasData,histLen);
   const readinessVal=cap==='—'?'Getting started':cap;
-  const daysBlock=goal.examDate
-    ?`<div class="goal-days"><div class="goal-days-n">${Math.max(0,days)}</div><div class="goal-days-l">days left</div></div>`
+  // QA #10: a past exam date showed "0 days left"; say it passed and offer to change it.
+  const daysBlock=goal.examDate&&days<0
+    ?`<button type="button" class="goal-date-btn goal-days--past" onclick="event.stopPropagation();editGoal('${gid}')" title="Exam date passed — set a new date" aria-label="Exam date passed — set a new date"><div class="goal-days-n">—</div><div class="goal-days-l">date passed</div></button>`
+    :goal.examDate
+    ?`<div class="goal-days"><div class="goal-days-n">${Math.max(0,days)}</div><div class="goal-days-l">${days===0?'exam today':days===1?'day left':'days left'}</div></div>`
     :`<button type="button" class="goal-date-btn" onclick="event.stopPropagation();editGoal('${gid}')" title="Set your exam date" aria-label="Set your exam date"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg><span>Pick a date</span></button>`;
   const active=S.activeGoalId===goal.id;
   const drag=S.goals.length>1?`<span class="goal-drag-handle" draggable="true" ondragstart="onGoalDragStart(event,'${gid}')" ondragend="onGoalDragEnd(event)" title="Drag to reorder" aria-label="Drag to reorder" onclick="event.stopPropagation()">⋮⋮</span>`:'';

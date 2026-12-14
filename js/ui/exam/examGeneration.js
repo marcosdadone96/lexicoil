@@ -1449,8 +1449,8 @@ function synthesizeLesenInstruction(part,lang){
     const adLo=String(part.ads?.[0]?.key||'a').toLowerCase();
     const adHi=String(part.ads?.[part.ads.length-1]?.key||'j').toLowerCase();
     return de
-      ?`Lesen Sie die Situationen ${start} bis ${end} und die Anzeigen ${adLo} bis ${adHi}. Welche Anzeige passt zu welcher Situation? Eine Anzeige passt nicht. Wenn es keine passende Anzeige gibt, schreiben Sie 0.`
-      :`Read situations ${start} to ${end} and ads ${adLo} to ${adHi}. Which ad matches each situation? One ad does not match. If no ad fits, write 0.`;
+      ?`Lesen Sie die Situationen ${start} bis ${end} und die Anzeigen ${adLo} bis ${adHi}. Welche Anzeige passt zu welcher Situation? Sie können jede Anzeige nur einmal verwenden. Für eine Situation gibt es keine passende Anzeige. In diesem Fall schreiben Sie 0.`
+      :`Read situations ${start} to ${end} and ads ${adLo} to ${adHi}. Which ad matches each situation? You can use each ad only once. For one situation there is no matching ad; in that case write 0.`;
   }
   if(teil===4){
     return de
@@ -1488,8 +1488,10 @@ function rebuildLesenAdsMatchingInstruction(part,lang){
   const adHi=String(part.ads[part.ads.length-1].key).toLowerCase();
   part.instruction=de
     ?`Lesen Sie die Situationen ${start} bis ${end} und die Anzeigen ${adLo} bis ${adHi}. `+
-     'Welche Anzeige passt zu welcher Situation? Eine Anzeige passt nicht. '+
-     'Wenn es keine passende Anzeige gibt, schreiben Sie 0.'
+     // QA #43: Goethe B1 leaves one SITUATION without an ad (and several ads unused);
+     // "Eine Anzeige passt nicht" described a different task.
+     'Welche Anzeige passt zu welcher Situation? Sie können jede Anzeige nur einmal verwenden. '+
+     'Für eine Situation gibt es keine passende Anzeige. In diesem Fall schreiben Sie 0.'
     :`Read questions ${start} to ${end} and texts ${adLo.toUpperCase()} to ${adHi.toUpperCase()}. `+
      'Decide which text is the most suitable for each person.';
 }
@@ -2062,9 +2064,9 @@ function normalizeGoetheExam(d){
     if(!d.modules){
       const lv=d.level||'B1';
       d.modules={
-        lesen:{title:'Lesen',time:lv==='A1'?'25 Minuten':'65 Minuten'},
-        horen:{title:'Hörverstehen',time:lv==='A1'?'ca. 20 Minuten':'40 Minuten'},
-        schreiben:{title:'Schreiben',time:lv==='A1'?'20 Minuten':'60 Minuten'},
+        lesen:{title:'Lesen',time:lv==='A1'?'25 Minuten':lv==='A2'?'30 Minuten':'65 Minuten'},
+        horen:{title:'Hörverstehen',time:lv==='A1'?'ca. 20 Minuten':lv==='A2'?'30 Minuten':'40 Minuten'},
+        schreiben:{title:'Schreiben',time:lv==='A1'?'20 Minuten':lv==='A2'?'30 Minuten':'60 Minuten'},
         sprechen:{title:'Sprechen',time:lv==='A1'?'ca. 15 Minuten':'15 Minuten (zwei Teilnehmende)'}
       };
     }
@@ -2252,6 +2254,22 @@ function showExamError(e){
   }
   lcToast(`Error generating exam: ${msg}`,'error',5000);
 }
+async function pickPreparedQuickExam(subject,level,skills){
+  if(typeof ExamLibrary==='undefined')return null;
+  try{
+    if(typeof ExamLibrary.ensureManifest==='function')await ExamLibrary.ensureManifest();
+    if(!ExamLibrary.hasLibrary(subject,level))return null;
+    let exam=await ExamLibrary.pickExam(subject,level);
+    if(!exam)return null;
+    exam=stripExamToSkills(exam,skills);
+    if(typeof normalizeExam==='function')exam=normalizeExam(exam);
+    if(typeof isExamRenderable==='function'&&!isExamRenderable(exam))return null;
+    return exam;
+  }catch(e){
+    if(typeof lcDebug!=='undefined')lcDebug.warn('[quick] prepared exam unavailable:',e?.message||e);
+    return null;
+  }
+}
 async function startQuick(mod){
   if(!S.subject)S.subject='de';
   if(!S.level)S.level='B1';
@@ -2260,6 +2278,9 @@ async function startQuick(mod){
     lcToast(typeof LevelAvailability!=='undefined'?LevelAvailability.quickModulesUnavailableMessage(S.subject,S.level):'Quick modules are not available for this level yet.','warn',7000);
     return;
   }
+  // QA #7: quick modules followed no plan rule, so a Free account on Goethe B1 could run
+  // Cambridge modules while Cambridge practice asked to upgrade. Same rule for both.
+  if(typeof requireProForCombo==='function'&&!requireProForCombo(S.subject,S.level))return;
   S.quickMod=mod;S.answers={};S.gapAnswers={};
   hideAll();show('loadingScreen');
   document.getElementById('loaderTitle').textContent='Generating quick module…';
@@ -2270,10 +2291,23 @@ async function startQuick(mod){
     if(!engineReady())throw new Error('Content engine not loaded');
     const skillMap={reading:['lesen'],listening:['horen'],writing:['schreiben'],gapfill:['lesen']};
     const skills=skillMap[mod]||['lesen'];
+    // QA #56/#70: the question-bank assembly gives German quick modules a Lesen with no Teil 4
+    // (and Teil 3 without text) and Schreiben tasks with no situation or points. The prepared
+    // exams are complete and reviewed, so take the module from one of them first.
+    const fromPrepared=await pickPreparedQuickExam(S.subject,S.level,skills);
+    if(fromPrepared){
+      S.examData=fromPrepared;
+      S.examData.quickMod=mod;
+      relabelMixedTopicExam(S.examData);
+      S.examSource='library';
+      renderExam();
+      return;
+    }
     if(typeof QuestionLibrary!=='undefined'&&QuestionLibrary.hasLibrary(S.subject,S.level)){
       S.examData=await QuestionLibrary.buildExam(S.subject,S.level,{skills});
       S.examData=stripExamToSkills(S.examData,skills);
       S.examData.quickMod=mod;
+      relabelMixedTopicExam(S.examData);
       S.examSource='question-library';
       if(typeof normalizeExam==='function')S.examData=normalizeExam(S.examData);
       renderExam();
@@ -2292,6 +2326,27 @@ async function startQuick(mod){
       void contributeExamToStaging(S.subject,S.level,S.examData.topic||genericPoolTopic(S.subject,S.level),S.examData,{minCoverage:0});
     }
   }catch(e){backToWorkspace('exams');lcToast('Quick module failed: '+e.message,'error');}
+}
+
+/** QA #30/#66: a module assembled from the question bank kept the topic of one of its
+ *  passages ("Verkehr", "English · travel") while the parts were about food, markets,
+ *  dentists… When the parts carry different topic tags, say so instead. */
+function relabelMixedTopicExam(exam){
+  if(!exam||typeof exam!=='object')return exam;
+  if(/\bexam\s*\d+\b/i.test(String(exam.topic||'')))return exam;
+  const tags=new Set();
+  const add=(t)=>{const s=String(t||'').trim().toLowerCase();if(s)tags.add(s);};
+  const scan=(o,depth)=>{
+    if(!o||typeof o!=='object'||depth>6)return;
+    if(Array.isArray(o)){o.forEach((x)=>scan(x,depth+1));return;}
+    if(o.topicTag)add(o.topicTag);
+    if(Array.isArray(o.topicTags)&&o.topicTags.length)add(o.topicTags[0]);
+    for(const k of ['lesenParts','horenParts','parts','segments','questions','items','passages'])if(o[k])scan(o[k],depth+1);
+    if(o.modules&&typeof o.modules==='object')Object.values(o.modules).forEach((m)=>scan(m,depth+1));
+  };
+  scan(exam,0);
+  if(tags.size>1)exam.topic=exam.lang==='de'||exam.lang==='es'?(exam.lang==='de'?'Gemischte Themen':'Temas variados'):'Mixed topics';
+  return exam;
 }
 
 // ═══════════════════════════════════════════

@@ -10,7 +10,7 @@ function openMistakeReview(entryId){
   scr.innerHTML=`${renderNavBackBtn('Progress')}
     <div class="screen-eyebrow">Mistake review</div>
     <h2 class="screen-h1">${entry.score}% — ${esc(entry.topic)}</h2>
-    <p style="font-size:13px;font-weight:600;color:var(--text-secondary);margin-bottom:16px">${entry.date} · ${typeof ExamProfile!=='undefined'&&entry.profileId?ExamProfile.certLabel(entry.lang,entry.level):entry.level}</p>
+    <p style="font-size:13px;font-weight:600;color:var(--text-secondary);margin-bottom:16px">${typeof ModuleGrading!=='undefined'&&ModuleGrading.formatHistoryDate?ModuleGrading.formatHistoryDate(entry):entry.date} · ${typeof ExamProfile!=='undefined'&&entry.profileId?ExamProfile.certLabel(entry.lang,entry.level):entry.level}</p>
     ${vocabHtml}
     ${renderCorrectionHtml(entry.correction,{schreiben:null,sprechen:null},isDE)}
     <div style="margin-top:18px;display:flex;gap:8px;flex-wrap:wrap">

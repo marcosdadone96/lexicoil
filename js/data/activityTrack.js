@@ -107,6 +107,8 @@
       day,
       type: String(entry.type || 'study').slice(0, 24),
       goalId: entry.goalId ? String(entry.goalId) : null,
+      lang: entry.lang ? String(entry.lang).slice(0, 4).toLowerCase() : null,
+      level: entry.level ? String(entry.level).slice(0, 4).toUpperCase() : null,
       label: String(entry.label || 'Study session').slice(0, 140),
       score: entry.score != null && !Number.isNaN(Number(entry.score)) ? Number(entry.score) : null,
       sec: Math.max(0, Math.round(Number(entry.sec) || 0)),
@@ -122,19 +124,43 @@
     return log.slice(0, 100);
   }
 
-  function beginSession(type, goalId, label) {
-    if (_session && _session.startedAt) flushSession();
+  function beginSession(type, goalId, label, key) {
+    // QA #73: returning to a paused exam resumes it instead of logging a second
+    // "Official exam · 1m" entry without a score.
+    if (_session && _session.paused && _session.type === (type || 'study') && _session.goalId === (goalId || null) && key != null && _session.key === key) {
+      _session.paused = false;
+      _session.startedAt = Date.now();
+      return null;
+    }
+    const prev = _session ? flushSession() : null;
     _session = {
       type: type || 'study',
       goalId: goalId || null,
       label: label || 'Study session',
       startedAt: Date.now(),
+      accSec: 0,
+      key: key != null ? key : null,
     };
+    return prev;
+  }
+
+  /** Stop the clock without closing the session (leaving the exam screen, or the
+   *  loading screen while the exam is graded); results then flush it with the score. */
+  function pauseSession() {
+    if (!_session || _session.paused) return;
+    _session.accSec = (_session.accSec || 0) + Math.max(0, (Date.now() - _session.startedAt) / 1000);
+    _session.paused = true;
+    _session.startedAt = null;
+  }
+
+  function openSessionType() {
+    return _session ? _session.type : null;
   }
 
   function flushSession(extra) {
-    if (!_session || !_session.startedAt) return null;
-    const sec = Math.round((Date.now() - _session.startedAt) / 1000);
+    if (!_session) return null;
+    const live = _session.paused || !_session.startedAt ? 0 : (Date.now() - _session.startedAt) / 1000;
+    const sec = Math.round((_session.accSec || 0) + live);
     const meta = {
       type: _session.type,
       goalId: _session.goalId,
@@ -147,7 +173,7 @@
   }
 
   function hasOpenSession() {
-    return !!(_session && _session.startedAt);
+    return !!_session;
   }
 
   function recordSession(state, meta) {
@@ -158,6 +184,8 @@
       ts: Date.now(),
       type: meta.type,
       goalId: meta.goalId,
+      lang: meta.lang,
+      level: meta.level,
       label: meta.label,
       score: meta.score,
       sec,
@@ -192,10 +220,36 @@
     return normalizeStudyTime(state?.studyTime).totalSec;
   }
 
+  // QA #9: exam topics are stored as slugs ("gym", "school_life") and leaked into the UI.
+  const TOPIC_LABELS = { gym: 'Gym & fitness', 'travel-hotels': 'Travel & hotels', school_life: 'School life' };
+  function topicLabel(topic) {
+    const t = String(topic || '').trim();
+    if (!/^[a-z][a-z0-9_-]*$/.test(t)) return t;
+    if (TOPIC_LABELS[t]) return TOPIC_LABELS[t];
+    const words = t.replace(/[_-]+/g, ' ');
+    return words.charAt(0).toUpperCase() + words.slice(1);
+  }
+  function prettyLabel(label) {
+    const parts = String(label || '').split(' · ');
+    if (parts.length > 1) parts[parts.length - 1] = topicLabel(parts[parts.length - 1]);
+    return parts.join(' · ');
+  }
+
   function activityForGoal(activityLog, goal) {
     const log = Array.isArray(activityLog) ? activityLog : [];
     if (!goal) return log;
-    return log.filter((a) => !a.goalId || a.goalId === goal.id);
+    // QA #39/#61: entries without a goal showed under every goal (a Cambridge exam in the
+    // Goethe workspace), and an exam taken while another goal was active went to that goal.
+    // The exam's own language and level decide; legacy entries without them only show when
+    // there is a single goal to attach them to.
+    const goals = typeof S !== 'undefined' && Array.isArray(S.goals) ? S.goals : [];
+    return log.filter((a) => {
+      if (a.lang && a.level) {
+        return a.lang === String(goal.subject || '').toLowerCase() && a.level === String(goal.level || '').toUpperCase();
+      }
+      if (a.goalId) return a.goalId === goal.id;
+      return goals.length <= 1;
+    });
   }
 
   function studySecForGoal(activityLog, goal) {
@@ -256,6 +310,8 @@
     normalizeStudyTime,
     computeStudyTime,
     beginSession,
+    pauseSession,
+    openSessionType,
     flushSession,
     hasOpenSession,
     recordSession,
@@ -264,6 +320,8 @@
     getMonthSec,
     getTotalSec,
     activityForGoal,
+    topicLabel,
+    prettyLabel,
     studySecForGoal,
     activityIcon,
     mergeActivity,

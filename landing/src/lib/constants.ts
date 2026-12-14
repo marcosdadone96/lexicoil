@@ -1,13 +1,21 @@
 export const APP_URL = '/app.html';
 
 /** Static offline demo — no account, no AI quota (`/demo` redirects here on Netlify). */
-export const DEMO_URL = '/demo.html';
+export const DEMO_URL = '/demo';
 
-/** Only this combo is fully available at launch; others are SEO/waitlist. */
+/** Default combo for the main call to action. */
 export const LAUNCH_LIVE_EXAM = { lang: 'de', level: 'B1' } as const;
 
+/** Live in the app (data/exams/availability.json status "live"); the rest are SEO/waitlist.
+ *  QA 14 Dec 2026 #12: the site said Cambridge was coming soon while the app served it. */
+export const LIVE_EXAMS: ReadonlyArray<{ lang: string; level: string }> = [
+  { lang: 'de', level: 'B1' },
+  { lang: 'de', level: 'A2' },
+  { lang: 'en', level: 'B1' },
+];
+
 export function isExamLiveAtLaunch(lang: string, level: string): boolean {
-  return lang === LAUNCH_LIVE_EXAM.lang && level === LAUNCH_LIVE_EXAM.level;
+  return LIVE_EXAMS.some((e) => e.lang === lang && e.level === level);
 }
 
 export function appUrlForExam(lang: string, level: string): string {
@@ -36,8 +44,8 @@ export const LAUNCH_APP_URL = appUrlForExam(LAUNCH_LIVE_EXAM.lang, LAUNCH_LIVE_E
 } as const;
 
 export const EXAM_FORMATS = [
-  'Goethe B1 — available now',
-  'Cambridge English — coming soon',
+  'Goethe A2 and B1 — available now',
+  'Cambridge B1 Preliminary — available now',
   'DELE · Instituto Cervantes — coming soon',
   'More CEFR levels A1–C2 — coming soon',
   'Reading · Listening · Writing · Speaking',

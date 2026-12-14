@@ -278,8 +278,9 @@
     const month = getMonthKey();
     return (S.history || []).filter((h) => {
       if (!h.poolId) return false;
-      const d = h.date ? new Date(h.date) : null;
-      if (!d || Number.isNaN(d.getTime())) return true;
+      const t = typeof ModuleGrading !== 'undefined' && ModuleGrading.historyEntryTime ? ModuleGrading.historyEntryTime(h) : Date.parse(h.date);
+      const d = Number.isFinite(t) ? new Date(t) : null;
+      if (!d) return true;
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` === month;
     }).length;
   };
@@ -745,7 +746,7 @@
     const plRem = Math.max(0, plMax - plUsed);
     const plAuto = S.bgGenLesenCount || 0;
     rows.push({
-      label: 'Personal Lesen',
+      label: 'Personal reading',
       value: `${plRem} of ${plMax} left`,
       hint: plUsed > 0 ? `${plUsed} used · incl. ${plAuto} auto` : '',
     });
@@ -758,7 +759,7 @@
         ? 'Auto-generation limit reached (2/month)'
         : '';
     rows.push({
-      label: 'Personal Hören',
+      label: 'Personal listening',
       value: `${phRem} of ${phMax} left`,
       hint: freeBgCap || (phUsed > 0 ? `${phUsed} used · incl. ${phAuto} auto` : ''),
     });
@@ -787,10 +788,21 @@
     }
     accountCreditsDetailRows().forEach((r) => rows.push(r));
     if (S.user?.memberSince) {
+      // QA #23: "Member since 22 Sep" next to activity from 22 Aug — the account record was
+      // re-created later than the user's own history. Display only; billing keeps createdAt.
+      let sinceTs = Date.parse(S.user.memberSince);
+      const histTs = (S.history || []).map((h) =>
+        typeof ModuleGrading !== 'undefined' && ModuleGrading.historyEntryTime ? ModuleGrading.historyEntryTime(h) : Date.parse(h.date),
+      );
+      const actTs = (S.activityLog || []).map((a) => Number(a.ts));
+      [...histTs, ...actTs].forEach((t) => {
+        if (Number.isFinite(t) && t > 1e12 && (!Number.isFinite(sinceTs) || t < sinceTs)) sinceTs = t;
+      });
+      const sinceIso = Number.isFinite(sinceTs) ? new Date(sinceTs).toISOString() : S.user.memberSince;
       const since =
         typeof formatAppDate === 'function'
-          ? formatAppDate(S.user.memberSince)
-          : new Date(S.user.memberSince).toLocaleDateString('en-GB', {
+          ? formatAppDate(sinceIso)
+          : new Date(sinceIso).toLocaleDateString('en-GB', {
               day: 'numeric',
               month: 'short',
               year: 'numeric',
@@ -941,10 +953,17 @@
       } else {
         const poolHint = !canUsePoolExam(S.subject, S.level)
           ? ` Pool preview limit reached (${poolPreviewLimit(S.subject, S.level)} exams).`
-          : ` Free includes ${poolPreviewLimit(S.subject, S.level)} pool exams/month as a preview.`;
+          : ` Pool exams: ${poolPreviewLimit(S.subject, S.level)}/month as a preview.`;
+        // QA #7/#42/#71: on Free, prepared exams of the included certification do not use the
+        // allowance (only AI-generated ones do), and other certifications are Pro-only.
+        const combo = typeof getFreeCombo === 'function' ? getFreeCombo() : null;
+        const comboName = combo && typeof freeComboLabel === 'function' ? freeComboLabel(combo) : '';
+        const outsideCombo = !guest && typeof canAccessCombo === 'function' && !canAccessCombo(S.subject, S.level);
         homeHint.textContent = guest
           ? `${rem} guest exam${rem === 1 ? '' : 's'} left. Register free for ${FREE_QUOTA} official mocks/month and ${Number(window.AI_CREDITS_FREE || 6)} AI credits.`
-          : `${rem} / ${max} official mocks remaining.${aiLine}${poolHint} Personalized exams and grammar coaching require Pro.`;
+          : outsideCombo
+            ? `Your Free plan includes ${comboName || 'one certification'} only. Upgrade to Pro to practise this certification.${aiLine}`
+            : `Free plan${comboName ? ` (${comboName})` : ''}: prepared exams do not use your allowance. ${rem} / ${max} AI-generated exams left this month.${aiLine}${poolHint} Personalized exams and grammar coaching require Pro.`;
       }
     }
     const aiEl = document.getElementById('aiCreditsIndicator');

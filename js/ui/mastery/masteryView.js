@@ -196,7 +196,14 @@ const MasteryView = (() => {
     return {
       kind: 'mock',
       title: 'Take a mock exam',
-      desc: 'Keep your momentum — you are improving steadily.',
+      // QA #11: "improving steadily" was said with a single exam or a falling score.
+      desc: (() => {
+        const prev = hist[1];
+        const prevSc = prev ? (typeof ModuleGrading !== 'undefined' ? ModuleGrading.resolveHistoryScore(prev) : Number(prev.score)) : NaN;
+        return Number.isFinite(prevSc) && Number.isFinite(lastSc) && lastSc > prevSc
+          ? 'Keep your momentum — your last score went up from ' + prevSc + '% to ' + lastSc + '%.'
+          : 'Keep practising with another full mock exam.';
+      })(),
       cta: 'Start exam →',
       badges: [],
       oneClick: true,
@@ -251,8 +258,15 @@ const MasteryView = (() => {
         )
         .join('');
     } else {
-      const skills = typeof getSkillPerformance === 'function' ? getSkillPerformance(goal) : [];
-      if (skills.length) {
+      const allSkills = (typeof getSkillPerformance === 'function' ? getSkillPerformance(goal) : []).filter(
+        (s) => Number.isFinite(Number(s?.pct)),
+      );
+      // A skill at 100% is not a weak area (QA 14 dic, #2/#20).
+      const skills = allSkills.filter((s) => Number(s.pct) < 70);
+      if (!skills.length && allSkills.length) {
+        body =
+          '<p style="font-size:12px;font-weight:600;color:var(--text-muted);margin:0">No weak areas yet — all tracked skills are at 70% or more.</p>';
+      } else if (skills.length) {
         body = skills
           .slice(0, opts.limit || 4)
           .map(
@@ -278,9 +292,9 @@ const MasteryView = (() => {
     const examsNote = summary?.examsTaken
       ? '<p class="mastery-meta">Based on ' +
         summary.examsTaken +
-        ' tracked exam' +
+        ' exam' +
         (summary.examsTaken === 1 ? '' : 's') +
-        '.</p>'
+        ' with skill data.</p>'
       : '';
     const practiceBtn = canRunWeaknessExam(goal)
       ? '<button type="button" class="dash-panel-link" onclick="startRecommendedExam(\'' +
@@ -441,7 +455,7 @@ const MasteryView = (() => {
       summary.examsTaken +
       ' exam' +
       (summary.examsTaken === 1 ? '' : 's') +
-      ' tracked</p></div>' +
+      ' with skill data</p></div>' +
       '<button type="button" class="btn-sm accent" onclick="startRecommendedExam(\'' +
       gid +
       '\')">' +

@@ -171,6 +171,11 @@ const ManualVocab = (() => {
 
   function inferPosFromConjugation(word, subject) {
     if (typeof VerbConjugation === 'undefined' || !VerbConjugation.getPresent) return null;
+    // EN/ES: the regular-rule fallback conjugates any word (kitchen → kitchens),
+    // so only a listed verb counts as evidence.
+    if (subject !== 'de' && VerbConjugation.isKnownVerb) {
+      return VerbConjugation.isKnownVerb(word, subject) ? 'verb' : null;
+    }
     const conj = VerbConjugation.getPresent(word, subject);
     return conj?.lemma ? 'verb' : null;
   }
@@ -214,7 +219,7 @@ const ManualVocab = (() => {
     const parsed = parseLeadingArticle(fc?.word, sub);
     const raw = String(fc?.word || parsed.word || '').trim();
     const low = normToken(parsed.word || raw);
-    const stored = typeof normWordType === 'function' ? normWordType(fc?.type || fc?.pos) : '';
+    let stored = typeof normWordType === 'function' ? normWordType(fc?.type || fc?.pos) : '';
 
     if (sub === 'de' && low && isFunctionWord(low)) return 'other';
 
@@ -255,6 +260,18 @@ const ManualVocab = (() => {
       if (conjPosEs) return conjPosEs;
     }
     if (sub === 'en') {
+      // Older saves stamped any -en word as a German-style verb (kitchen, garden).
+      // Trust a stored verb only when the word is a listed verb or glossed as "to …".
+      if (stored === 'verb') {
+        const gloss = String(fc?.definition_en || fc?.translation_en || '').trim();
+        const listed = typeof VerbConjugation !== 'undefined' && VerbConjugation.isKnownVerb
+          ? VerbConjugation.isKnownVerb(raw, 'en')
+          : false;
+        if (listed || /^to\s/i.test(gloss)) return 'verb';
+        stored = '';
+      } else if (stored && stored !== 'other') {
+        return stored;
+      }
       if (/ly$/.test(low)) return 'adverb';
       if (/(ous|ful|less|ive|able|ible|ish|ic|al|ed)$/.test(low)) return 'adjective';
       const conjPosEn = inferPosFromConjugation(raw, sub);

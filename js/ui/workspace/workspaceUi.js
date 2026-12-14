@@ -63,9 +63,8 @@ function getKpiDelta(metric,goal){
   }
   if(metric==='practice'){
     const n=examHistoryForGoal(goal).filter(h=>{
-      if(h.mode!=='practice')return false;
-      const d=new Date(h.date);
-      return !isNaN(d.getTime())&&d.getTime()>=weekAgo;
+      const t=typeof ModuleGrading!=='undefined'&&ModuleGrading.historyEntryTime?ModuleGrading.historyEntryTime(h):Date.parse(h.date);
+      return Number.isFinite(t)&&t>=weekAgo;
     }).length;
     return n>0?'+'+n+' this week':'';
   }
@@ -104,9 +103,9 @@ function renderWsRecentActivityHtml(goal){
     items=acts.map(a=>{
       const sc=a.score!=null?(a.score>=70?'pass':a.score>=50?'mid':'fail'):'';
       const scoreH=a.score!=null?'<span class="ws-recent-score '+sc+'">'+a.score+'%</span>':'<span class="ws-recent-score">'+esc(typeof ActivityTrack!=='undefined'?ActivityTrack.activityIcon(a.type):'📖')+'</span>';
-      const when=a.ts?new Date(a.ts).toLocaleDateString():'';
+      const when=a.ts?(typeof formatAppDate==='function'?formatAppDate(a.ts):new Date(a.ts).toLocaleDateString()):'';
       const dur=a.sec?formatStudyDuration(a.sec):'';
-      return'<div class="ws-recent-item" style="cursor:default">'+scoreH+'<span class="ws-recent-info"><b>'+esc(a.label||'Study session')+'</b><span>'+esc(when)+(dur?' · '+esc(dur):'')+'</span></span></div>';
+      return'<div class="ws-recent-item" style="cursor:default">'+scoreH+'<span class="ws-recent-info"><b>'+esc(typeof ActivityTrack!=='undefined'&&ActivityTrack.prettyLabel?ActivityTrack.prettyLabel(a.label||'Study session'):(a.label||'Study session'))+'</b><span>'+esc(when)+(dur?' · '+esc(dur):'')+'</span></span></div>';
     });
   }else{
     const hist=examHistoryForGoal(goal).slice(0,3);
@@ -156,7 +155,8 @@ function wsGoalSubline(goal){
     parts.push(formatGoalExamDate(goal));
     const days=daysUntilExam(goal.examDate);
     const d=days!==null?Math.max(0,days):0;
-    parts.push(d+' day'+(d===1?'':'s')+' left');
+    if(days!==null&&days<0)parts.push('date passed · <button type="button" class="goal-cta" style="margin:0;padding:0;border:none;background:none;cursor:pointer" onclick="editGoal(\''+esc(goal.id)+'\')">Set a new date →</button>');
+    else parts.push(d===0?'exam today':d+' day'+(d===1?'':'s')+' left');
   }else{
     parts.push('No exam date set · <button type="button" class="goal-cta" style="margin:0;padding:0;border:none;background:none;cursor:pointer" onclick="editGoal(\''+esc(goal.id)+'\')">Set date →</button>');
   }
@@ -168,7 +168,8 @@ function wsQuickModuleLabels(goal){
   const sub=goal?.subject||'de';
   const ui=typeof examUiStrings==='function'?examUiStrings(sub==='de'?'de':sub==='es'?'es':'en'):null;
   if(sub==='de'&&ui){
-    return{reading:ui.reading,listening:ui.listening,writing:ui.writing,speaking:'Sprechvorbereitung'};
+    // QA #51: "Lesen" here and "Leseverstehen" there; use the Goethe module names.
+    return{reading:'Lesen',listening:'Hören',writing:'Schreiben',speaking:'Sprechvorbereitung'};
   }
   return{reading:'Reading',listening:'Listening',writing:'Writing',speaking:'Speaking prep'};
 }
@@ -183,7 +184,7 @@ function renderWsExamsHtml(goal){
   const resumeMode=resume?normalizeMode(resume.mode):'';
   const resumeModeLbl=resumeMode==='official'?'official (timed)':'practice';
   const resumeTimerNote=resumeMode==='official'?' The timer continues from where you left off.':'';
-  const resumeHtml=resume?`<div class="ws-resume"><div class="ws-resume-ic">⏸️</div><h3>Resume exam · ${esc(resume.examData?.level||level)}</h3><p>You have a ${esc(resumeModeLbl)} exam in progress.${resumeTimerNote} Pick up where you left off, or discard it and start a new one.</p><div class="ws-resume-actions"><button type="button" class="btn-sm accent" onclick="resumeExamSession()">Resume exam</button><button type="button" class="btn-sm" onclick="discardActiveSession()">Start new</button></div></div>`:'';
+  const resumeHtml=resume?`<div class="ws-resume"><div class="ws-resume-ic">⏸️</div><h3>Resume exam · ${esc(resume.examData?.level||level)}</h3><p>You have ${/^[aeiou]/i.test(String(resumeModeLbl||""))?"an":"a"} ${esc(resumeModeLbl)} exam in progress.${resumeTimerNote} Pick up where you left off, or discard it and start a new one.</p><div class="ws-resume-actions"><button type="button" class="btn-sm accent" onclick="resumeExamSession()">Resume exam</button><button type="button" class="btn-sm" onclick="discardActiveSession()">Start new</button></div></div>`:'';
   const persDesc=due>0?'Built around '+due+' due word'+(due===1?'':'s')+'.':deck>0?deck+' words in your deck.':'Save words during practice to unlock.';
   const persAllowed=typeof isPersonalizedAllowed!=='function'||isPersonalizedAllowed(goal.subject,level);
   const persCard=persAllowed
@@ -195,7 +196,7 @@ function renderWsExamsHtml(goal){
   const quickAllowed=typeof isQuickModuleAllowed!=='function'||isQuickModuleAllowed(goal.subject,level);
   const qLbl=wsQuickModuleLabels(goal);
   const quickHtml=quickAllowed
-    ?`<p class="ws-seclbl">${goal.subject==='de'?'Schnellmodule':'Quick modules'}</p>
+    ?`<p class="ws-seclbl">Quick modules</p>
     <div class="quick-btns" style="margin-bottom:18px">
       <button class="quick-btn" onclick="startQuickForGoal('${gid}','reading')">${esc(qLbl.reading)}</button>
       <button class="quick-btn" onclick="startQuickForGoal('${gid}','listening')">${esc(qLbl.listening)}</button>
@@ -237,7 +238,7 @@ function renderScoreTrendHtml(series){
   const bars=series.map(h=>{
     const height=Math.max(12,Math.min(100,h.score));
     const label=(h.topic||'Exam').slice(0,18);
-    const date=h.date||'';
+    const date=typeof ModuleGrading!=='undefined'&&ModuleGrading.formatHistoryDate?ModuleGrading.formatHistoryDate(h):(h.date||'');
     return'<div class="chart-bar-col" style="flex:1;display:flex;flex-direction:column;align-items:center;min-width:0"><div class="chart-bar-val" style="font-size:10px;font-weight:700;margin-bottom:4px;color:var(--text-secondary)">'+h.score+'%</div><div class="chart-bar" style="height:'+height+'%;min-height:12px;width:100%;max-width:36px;background:'+scoreTrendBarColor(h.score)+';border-radius:4px 4px 0 0" title="'+esc(h.score+'% — '+label)+'"></div><div class="chart-bar-meta" style="font-size:9px;color:var(--text-muted);margin-top:4px;text-align:center;line-height:1.2;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(date)+'</div></div>';
   }).join('');
   return'<div class="chart-wrap" style="display:block;margin-bottom:16px"><h3>Score trend <span style="font-size:11px;color:var(--text-muted);font-weight:400">Last '+series.length+' exams</span></h3><div class="chart-bars" style="display:flex;align-items:flex-end;gap:6px;height:120px;border-bottom:1px solid var(--border);padding-bottom:4px">'+bars+'</div></div>';
@@ -319,7 +320,7 @@ function renderWsSavedExams(goal){
   const cardHtml=(e)=>{
     const i=S.savedExams.indexOf(e);
     const sel=typeof isSavedExamSelected==='function'&&isSavedExamSelected(e.id);
-    const src=e.source||(e.data?.demo?'demo':e.data?.poolSource?'pool':'ai');
+    const src=(e.data?.publishedExam||e.data?.libraryBuilt)?'library':(e.source||(e.data?.demo?'demo':e.data?.poolSource?'pool':'ai'));
     const srcLbl=src==='demo'?'Demo':(src==='pool'||src==='library')?'From library':'AI Generated';
     const st=e.status||'in_progress';
     const stLbl=st==='completed'?'Completed':st==='aborted'?'Aborted':st==='auto'?'Auto':'In progress';
@@ -377,7 +378,7 @@ function renderWsCoachBannerHtml(goal,act,compact){
       </div>
       <div class="readiness-row" style="margin-top:12px">
         <div class="readiness-bar"><div class="readiness-fill" style="width:${histLen?pct:0}%"></div></div>
-        <span class="readiness-estlbl">${readinessEstLabelHtml(pct,histLen>0)}</span>
+        <span class="readiness-estlbl">${readinessEstLabelHtml(pct,histLen>0,histLen)}</span>
       </div>
       <button type="button" class="btn-sm accent" style="margin-top:14px" onclick="runRecommendedAction()">${esc(act.cta)}</button>
     </div>`;

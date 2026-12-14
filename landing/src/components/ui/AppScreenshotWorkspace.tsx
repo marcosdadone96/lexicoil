@@ -13,7 +13,7 @@ export function AppScreenshotWorkspace() {
         <p className="text-lg font-bold text-[var(--text-primary)]">
           Goethe B1 <span className="ml-1 rounded-md bg-[var(--bg-elevated)] px-2 py-0.5 text-[10px] font-bold text-[var(--text-secondary)]">DE</span>
         </p>
-        <p className="text-xs font-semibold text-[var(--text-muted)]">Exam date: 12 Sep 2026 · 72 days left</p>
+        <p className="text-xs font-semibold text-[var(--text-muted)]">Exam in 72 days</p>
       </div>
 
       <div className="mb-4 flex gap-5 border-b border-[var(--border)]">
