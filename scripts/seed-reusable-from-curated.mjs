@@ -93,7 +93,32 @@ function normPassageId(id) {
     .replace(/^TEXT\s*/i, '');
 }
 
+/**
+ * Cambridge Reading Part 2 (person_text_matching) stores its eight texts as `ads`
+ * [{key,title,text}]. The pool record and publishedExamAdapter only know the inline
+ * shape ("A) Title — text" in passage.text and in every option), so the ads were
+ * dropped and the pool served a Part 2 with no texts (QA 14 dic, #4).
+ */
+function inlineTextMatchingAds(part) {
+  if (Number(part?.teil) !== 2 || !Array.isArray(part?.ads) || !part.ads.length) return part;
+  if (Array.isArray(part.passages) && part.passages.length) return part;
+  const lines = part.ads.map((a, i) => {
+    const key = String(a.key || String.fromCharCode(65 + i)).toUpperCase();
+    const title = String(a.title || '').trim();
+    const body = String(a.text || '').trim();
+    return `${key}) ${title && body && title !== body ? `${title} — ${body}` : title || body}`;
+  });
+  const withOptions = (q) => (q && Array.isArray(q.options) ? { ...q, options: lines.slice() } : q);
+  return {
+    ...part,
+    text: String(part.text || '').trim() || lines.join('\n'),
+    questions: (part.questions || []).map(withOptions),
+    items: (part.items || []).map(withOptions),
+  };
+}
+
 function flattenLesenQuestions(part) {
+  part = inlineTextMatchingAds(part);
   const out = [];
   const push = (q) => {
     if (!q?.question && !q?.signText) return;
@@ -119,6 +144,7 @@ function flattenLesenQuestions(part) {
 }
 
 function lesenPassagePayload(part) {
+  part = inlineTextMatchingAds(part);
   const teil = Number(part.teil);
   if (teil === 2 && Array.isArray(part.passages) && part.passages.length >= 2) {
     return {
