@@ -1449,8 +1449,8 @@ function synthesizeLesenInstruction(part,lang){
     const adLo=String(part.ads?.[0]?.key||'a').toLowerCase();
     const adHi=String(part.ads?.[part.ads.length-1]?.key||'j').toLowerCase();
     return de
-      ?`Lesen Sie die Situationen ${start} bis ${end} und die Anzeigen ${adLo} bis ${adHi}. Welche Anzeige passt zu welcher Situation? Eine Anzeige passt nicht. Wenn es keine passende Anzeige gibt, schreiben Sie 0.`
-      :`Read situations ${start} to ${end} and ads ${adLo} to ${adHi}. Which ad matches each situation? One ad does not match. If no ad fits, write 0.`;
+      ?`Lesen Sie die Situationen ${start} bis ${end} und die Anzeigen ${adLo} bis ${adHi}. Welche Anzeige passt zu welcher Situation? Sie können jede Anzeige nur einmal verwenden. Für eine Situation gibt es keine passende Anzeige. In diesem Fall schreiben Sie 0.`
+      :`Read situations ${start} to ${end} and ads ${adLo} to ${adHi}. Which ad matches each situation? You can use each ad only once. For one situation there is no matching ad; in that case write 0.`;
   }
   if(teil===4){
     return de
@@ -1488,8 +1488,10 @@ function rebuildLesenAdsMatchingInstruction(part,lang){
   const adHi=String(part.ads[part.ads.length-1].key).toLowerCase();
   part.instruction=de
     ?`Lesen Sie die Situationen ${start} bis ${end} und die Anzeigen ${adLo} bis ${adHi}. `+
-     'Welche Anzeige passt zu welcher Situation? Eine Anzeige passt nicht. '+
-     'Wenn es keine passende Anzeige gibt, schreiben Sie 0.'
+     // QA #43: Goethe B1 leaves one SITUATION without an ad (and several ads unused);
+     // "Eine Anzeige passt nicht" described a different task.
+     'Welche Anzeige passt zu welcher Situation? Sie können jede Anzeige nur einmal verwenden. '+
+     'Für eine Situation gibt es keine passende Anzeige. In diesem Fall schreiben Sie 0.'
     :`Read questions ${start} to ${end} and texts ${adLo.toUpperCase()} to ${adHi.toUpperCase()}. `+
      'Decide which text is the most suitable for each person.';
 }

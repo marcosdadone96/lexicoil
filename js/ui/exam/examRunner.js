@@ -562,7 +562,13 @@ function renderGoetheLesenPart(part,pi,isPrac,ui){
     return h+'</section><hr class="section-div">';
   }
   if(isLesenForumOpinionsPart(part)){
-    if(part.textTitle)h+=`<div class="text-display"><h3>${esc(part.textTitle)}</h3></div>`;
+    // QA #44: only the title was shown, so the proposal the comments discuss was missing, and
+    // the comments carried a number while the questions asked about Sophie, Lena, Max…
+    if(part.text&&!lesenTextRepeatsItem(part)){
+      const introId='lesen_'+pi+'_intro';
+      stashPassageMeta(introId,part.text,part.translations);
+      h+=`<div class="text-display"><h3>${esc(part.textTitle||'')}</h3><div class="readable-text">${wrapW(part.text,introId,isPrac)}</div>${passageToolbarHtml(introId,isPrac,ui)}</div>`;
+    }else if(part.textTitle)h+=`<div class="text-display"><h3>${esc(part.textTitle)}</h3></div>`;
     const forumItems=part.items?.length
       ?part.items
       :(part.questions||[]).filter(q=>q&&(q.signText||q.text)).map((q,i)=>({
@@ -581,7 +587,8 @@ function renderGoetheLesenPart(part,pi,isPrac,ui){
     forumItems.forEach((item,idx)=>{
       const num=lesenForumDisplayNum(item,idx,part);
       if(item.signText||item.text){
-        h+=`<div class="off-sign"><div class="off-sign-label">${esc(num)}</div>${wrapW(item.signText||item.text,'lesen_'+pi+'_sit_'+num,isPrac)}</div>`;
+        const who=item.name||item.author||(String(item.question||'').match(/^(?:Ist|Is)\s+([A-ZÄÖÜ][\wäöüß-]+)\s/)||[])[1]||'';
+        h+=`<div class="off-sign"><div class="off-sign-label">${esc(num)}${who?' · '+esc(who):''}</div>${wrapW(item.signText||item.text,'lesen_'+pi+'_sit_'+num,isPrac)}</div>`;
       }
       if(lesenItemIsAnswerable(item,part)){
         const q=lesenItemToAnswerQ(item,part,ui,idx);
