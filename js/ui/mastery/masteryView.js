@@ -251,8 +251,15 @@ const MasteryView = (() => {
         )
         .join('');
     } else {
-      const skills = typeof getSkillPerformance === 'function' ? getSkillPerformance(goal) : [];
-      if (skills.length) {
+      const allSkills = (typeof getSkillPerformance === 'function' ? getSkillPerformance(goal) : []).filter(
+        (s) => Number.isFinite(Number(s?.pct)),
+      );
+      // A skill at 100% is not a weak area (QA 14 dic, #2/#20).
+      const skills = allSkills.filter((s) => Number(s.pct) < 70);
+      if (!skills.length && allSkills.length) {
+        body =
+          '<p style="font-size:12px;font-weight:600;color:var(--text-muted);margin:0">No weak areas yet — all tracked skills are at 70% or more.</p>';
+      } else if (skills.length) {
         body = skills
           .slice(0, opts.limit || 4)
           .map(

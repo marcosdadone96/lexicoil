@@ -278,8 +278,9 @@ const AnalyticsStore = (() => {
   function mergeModuleMaps(profileMap, delta) {
     Object.entries(delta).forEach(([mod, stat]) => {
       if (!profileMap[mod]) profileMap[mod] = { correct: 0, total: 0 };
-      profileMap[mod].correct += stat.correct;
-      profileMap[mod].total += stat.total;
+      // Writing/Speaking deltas can arrive without `correct` → NaN% on the dashboard.
+      profileMap[mod].correct = (Number(profileMap[mod].correct) || 0) + (Number(stat?.correct) || 0);
+      profileMap[mod].total = (Number(profileMap[mod].total) || 0) + (Number(stat?.total) || 0);
     });
   }
 
@@ -441,8 +442,10 @@ const AnalyticsStore = (() => {
   }
 
   function tagAccuracy(stat) {
-    if (!stat?.total) return 100;
-    return Math.round((stat.correct / stat.total) * 100);
+    const total = Number(stat?.total) || 0;
+    if (!total) return 100;
+    const correct = Math.min(total, Math.max(0, Number(stat?.correct) || 0));
+    return Math.round((correct / total) * 100);
   }
 
   function masteryLevel(stat, minAttempts = DEFAULT_MIN_ATTEMPTS) {
@@ -516,7 +519,7 @@ const AnalyticsStore = (() => {
   function getModulePerformance(goal) {
     const profile = getProfile(goal);
     return Object.entries(profile.modules || {})
-      .filter(([, s]) => s.total > 0)
+      .filter(([, s]) => Number(s?.total) > 0 && Number.isFinite(Number(s?.correct)))
       .map(([mod, s]) => ({
         module: mod,
         accuracy: tagAccuracy(s),
