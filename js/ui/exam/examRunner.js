@@ -243,8 +243,16 @@ async function translatePassage(blockId) {
     }
     meta.translations[lang] = translation;
     showTranslation(translation);
-  } catch (_) {
-    panel.textContent = ui.translateFail;
+  } catch (e) {
+    // QA #38: the reason was swallowed, so a server-side failure looked like a UI bug.
+    if (typeof lcDebug !== 'undefined') lcDebug.warn('[translate] passage failed:', e?.code || '', e?.message || e);
+    const de = resolveExamLang(S.examData, S.subject) === 'de';
+    const why =
+      e?.code === 'quota_exceeded' ? (de ? 'Monatskontingent aufgebraucht' : 'monthly limit reached')
+      : e?.code === 'ai_credits_exhausted' ? (de ? 'keine KI-Credits mehr' : 'no AI credits left')
+      : e?.code === 'timeout' ? (de ? 'Zeitüberschreitung' : 'timed out')
+      : (de ? 'KI-Dienst nicht verfügbar' : 'AI service unavailable');
+    panel.textContent = `${ui.translateFail} (${why}${e?.code ? '' : e?.message ? ': ' + String(e.message).slice(0, 80) : ''})`;
   } finally {
     if (btn) btn.disabled = false;
   }
