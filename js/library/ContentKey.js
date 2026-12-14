@@ -57,6 +57,16 @@ const ContentKey = (() => {
   }
 
   /** Collect everything served by a rendered exam: text keys + item/question ids. */
+  // QA #41: positional ids ("20", "seg_1_0") repeat in every exam, so finishing one exam
+  // marked all of them as seen. Only ids that name content are kept; texts cover the rest.
+  function isContentId(id) {
+    const s = String(id || '');
+    if (s.length < 8) return false;
+    if (/^\d+$/.test(s)) return false;
+    if (/^(seg|q|item|gap|teil|part)[_-]?\d+([_-]\d+)*$/i.test(s)) return false;
+    return true;
+  }
+
   function keysForExam(exam) {
     const keys = new Set();
     const ids = new Set();
@@ -77,15 +87,15 @@ const ContentKey = (() => {
         pushKey(keys, part.transcript);
         pushKey(keys, part.passage);
         for (const it of part.items || []) {
-          if (it?.id) ids.add(it.id);
+          if (isContentId(it?.id)) ids.add(it.id);
           pushKey(keys, it.passageText);
         }
         for (const seg of part.segments || []) {
-          if (seg?.id) ids.add(seg.id);
+          if (isContentId(seg?.id)) ids.add(seg.id);
           pushKey(keys, seg.transcript);
-          for (const sq of seg.questions || []) if (sq?.id) ids.add(sq.id);
+          for (const sq of seg.questions || []) if (isContentId(sq?.id)) ids.add(sq.id);
         }
-        for (const qq of part.questions || []) if (qq?.id) ids.add(qq.id);
+        for (const qq of part.questions || []) if (isContentId(qq?.id)) ids.add(qq.id);
       }
     }
     return { keys, ids };
