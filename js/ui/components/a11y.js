@@ -15,6 +15,7 @@
     mistakeReviewScreen: 'Mistake review',
     flashcardScreen: 'Flashcards',
     vocabExamScreen: 'Vocabulary quiz',
+    grammarScreen: 'Grammar reference',
   };
 
   function ensureAnnouncer() {

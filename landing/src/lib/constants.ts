@@ -1,7 +1,7 @@
 export const APP_URL = '/app.html';
 
 /** Static offline demo — no account, no AI quota (`/demo` redirects here on Netlify). */
-export const DEMO_URL = '/demo.html';
+export const DEMO_URL = '/demo';
 
 /** Default combo for the main call to action. */
 export const LAUNCH_LIVE_EXAM = { lang: 'de', level: 'B1' } as const;

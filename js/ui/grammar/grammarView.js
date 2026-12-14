@@ -549,12 +549,18 @@
     }
 
     hideAll();
+    // QA #33: the page opened already scrolled down — a smooth scroll to the top raced the
+    // async load (and the focus of the screen). Jump first, then load.
+    if (!sectionId) window.scrollTo(0, 0);
+    const screen = document.getElementById('grammarScreen');
+    if (screen) screen.setAttribute('aria-busy', 'true');
     show('grammarScreen');
     if (typeof setNavActive === 'function') setNavActive('grammar');
     document.body.classList.add('grammar-active');
 
     await loadReferenceContent();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (screen) screen.removeAttribute('aria-busy');
+    if (!sectionId) window.scrollTo(0, 0);
   }
 
   async function openGrammar(taughtLang, level, metaLang, sectionId, fromRoute) {
