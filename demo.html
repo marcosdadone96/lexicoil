@@ -243,8 +243,9 @@
   function passageHtml(text, markable, lang){
     if (!text) return '';
     var saved = loadVocab();
+    // QA #15: sorted last-first while the scan below walks forward, so only one word was found.
     var marks = (markable || []).slice().sort(function(a, b){
-      return text.indexOf(b.word) - text.indexOf(a.word);
+      return text.indexOf(a.word) - text.indexOf(b.word);
     });
     var chunks = [];
     var pos = 0;
@@ -362,7 +363,7 @@
     var horen = moduleById(exam, 'horen');
     var schreiben = moduleById(exam, 'schreiben');
     var sprechen = moduleById(exam, 'sprechen');
-    var html = stepHeader('B', 'Simulate an official exam') +
+    var html = stepHeader('1', 'Simulate an official exam') +
       '<p class="note demo-sec-sub">Sample tasks from each skill — same layout as the live exam. Tap <em>Reveal answer</em> to check.</p>';
 
     if (lesen && lesen.parts) {
@@ -435,7 +436,8 @@
     var tr = wordTr(meta, state.popTrLang);
     var saved = isWordSaved(meta.word, state.exam.lang);
     return '<div class="demo-pop card" id="demoPop">' +
-      '<p class="demo-pop-word"><b>' + esc(meta.word) + '</b></p>' +
+      // QA #34: the card showed "Gesundheit" without its article.
+      '<p class="demo-pop-word">' + (artFor(state.exam.lang, meta.gender) ? '<span class="demo-art ' + artClass(artFor(state.exam.lang, meta.gender)) + '">' + esc(artFor(state.exam.lang, meta.gender)) + '</span> ' : '') + '<b>' + esc(meta.word) + '</b></p>' +
       '<div class="demo-tr-toggle">' + toggle + '</div>' +
       '<p class="demo-pop-tr">' + esc(tr) + '</p>' +
       '<button type="button" class="btn btn-primary btn-block" id="btnSaveWord"' + (saved ? ' disabled' : '') + '>' +
@@ -447,7 +449,7 @@
   function renderVocabList(exam){
     var vocab = loadVocab().filter(function(v){ return v.lang === exam.lang; });
     if (!vocab.length) {
-      return '<p class="note">Tap highlighted words in the passage below to save them here.</p>';
+      return '<p class="note">Tap highlighted words in the passage above to save them here.</p>';
     }
     return '<div class="demo-vocab-list">' + vocab.map(function(v){
       var art = artFor(v.lang, v.gender);
@@ -460,7 +462,7 @@
   function renderSectionC(exam){
     var part = readingPart(exam);
     if (!part) return '';
-    return stepHeader('C', 'Save your vocabulary') +
+    return stepHeader('2', 'Save your vocabulary') +
       '<p class="note demo-sec-sub">Tap any highlighted word for translations in EN/ES — then save it to your deck.</p>' +
       '<div class="card demo-reading">' +
         '<p class="seclbl">' + esc(moduleById(exam, 'lesen').title) + ' · ' + esc(part.label || 'Teil 1') + '</p>' +
@@ -497,7 +499,7 @@
         return { word: w.word, translations: w.translations, lang: exam.lang };
       }) : [];
     }
-    if (pairs.length < 2) return '<span class="note">Save two words in section C to see a match preview.</span>';
+    if (pairs.length < 2) return '<span class="note">Save two words in step 2 to see a match preview.</span>';
     return pairs.map(function(p){
       return '<span class="demo-match-pair"><b>' + esc(p.word) + '</b> ⇄ ' + esc(wordTr(p, TR_LANG)) + '</span>';
     }).join('<span class="demo-match-sep"> · </span>');
@@ -508,7 +510,7 @@
     var art = artFor(sample.lang, sample.gender);
     var artHtml = art ? '<span class="demo-art ' + artClass(art) + '">' + esc(art) + '</span>' : '';
     var tr = wordTr(sample, TR_LANG);
-    return stepHeader('D', 'Turn your words into practice') +
+    return stepHeader('3', 'Turn your words into practice') +
       '<p class="note demo-sec-sub">From saved vocabulary the app builds these outputs — try the mini previews.</p>' +
       '<div class="demo-practice-grid">' +
         '<div class="demo-practice-card card">' +
@@ -563,7 +565,7 @@
         '<div class="demo-mastery-track"><div class="demo-mastery-fill demo-mastery-fill--' + b.tone + '" style="width:' + b.pct + '%"></div></div>' +
         '<span class="demo-mastery-pct">' + b.pct + '%</span></div>';
     }).join('');
-    return stepHeader('E', 'Spot weaknesses · get a plan') +
+    return stepHeader('4', 'Spot weaknesses · get a plan') +
       '<p class="note demo-sec-sub">Sample dashboard — the app tracks skills &amp; grammar tags from your mistakes.</p>' +
       '<div class="card demo-weakness-panel">' +
         '<p class="seclbl">Skill breakdown</p>' + barsHtml +
@@ -577,7 +579,7 @@
   }
 
   function renderSectionF(exam){
-    return stepHeader('F', 'Unlock the full path') +
+    return stepHeader('5', 'Unlock the full path') +
       '<div class="demo-reg-block">' +
         '<h2 class="h2">Create a free account to unlock the complete loop</h2>' +
         '<p class="demo-reg-lede">Full exams for Goethe A2/B1 and Cambridge B1 · cloud sync · weakness plans · no card required on free tier.</p>' +
