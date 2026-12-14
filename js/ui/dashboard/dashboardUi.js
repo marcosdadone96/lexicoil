@@ -342,7 +342,9 @@ function goalDateBannerHtml(goal,gid){
 function renderGoalCardHtml(goal){
   const gid=esc(goal.id);
   const pct=getReadinessPctForGoal(goal);
-  const histLen=historyForGoal(goal).length;
+  // QA #40: counted quick-module parts too, so a new goal skipped "Getting started" and showed
+  // a readiness computed from exam results only. Same list as the percentage.
+  const histLen=examHistoryForGoal(goal).length;
   const hasData=histLen>0;
   const days=goal.examDate?daysUntilExam(goal.examDate):null;
   const cap=readinessRingCaption(pct,hasData,histLen);

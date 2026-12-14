@@ -80,6 +80,7 @@ function readinessQualLabel(pct,examCount){
 }
 function readinessEstLabelHtml(pct,hasData,examCount){
   if(!hasData)return 'est. <b>—</b>';
+  examCount=Number(examCount)||0;
   const qual=readinessQualLabel(pct,examCount||0);
   if(examCount<2||pct<25)return qual;
   return 'est. <b>'+pct+'% ready</b> · '+qual;

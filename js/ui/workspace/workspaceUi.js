@@ -378,7 +378,7 @@ function renderWsCoachBannerHtml(goal,act,compact){
       </div>
       <div class="readiness-row" style="margin-top:12px">
         <div class="readiness-bar"><div class="readiness-fill" style="width:${histLen?pct:0}%"></div></div>
-        <span class="readiness-estlbl">${readinessEstLabelHtml(pct,histLen>0)}</span>
+        <span class="readiness-estlbl">${readinessEstLabelHtml(pct,histLen>0,histLen)}</span>
       </div>
       <button type="button" class="btn-sm accent" style="margin-top:14px" onclick="runRecommendedAction()">${esc(act.cta)}</button>
     </div>`;
