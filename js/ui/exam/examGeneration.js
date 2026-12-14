@@ -2276,6 +2276,9 @@ async function startQuick(mod){
     lcToast(typeof LevelAvailability!=='undefined'?LevelAvailability.quickModulesUnavailableMessage(S.subject,S.level):'Quick modules are not available for this level yet.','warn',7000);
     return;
   }
+  // QA #7: quick modules followed no plan rule, so a Free account on Goethe B1 could run
+  // Cambridge modules while Cambridge practice asked to upgrade. Same rule for both.
+  if(typeof requireProForCombo==='function'&&!requireProForCombo(S.subject,S.level))return;
   S.quickMod=mod;S.answers={};S.gapAnswers={};
   hideAll();show('loadingScreen');
   document.getElementById('loaderTitle').textContent='Generating quick module…';
