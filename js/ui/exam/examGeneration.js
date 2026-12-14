@@ -2298,6 +2298,7 @@ async function startQuick(mod){
     if(fromPrepared){
       S.examData=fromPrepared;
       S.examData.quickMod=mod;
+      relabelMixedTopicExam(S.examData);
       S.examSource='library';
       renderExam();
       return;
@@ -2306,6 +2307,7 @@ async function startQuick(mod){
       S.examData=await QuestionLibrary.buildExam(S.subject,S.level,{skills});
       S.examData=stripExamToSkills(S.examData,skills);
       S.examData.quickMod=mod;
+      relabelMixedTopicExam(S.examData);
       S.examSource='question-library';
       if(typeof normalizeExam==='function')S.examData=normalizeExam(S.examData);
       renderExam();
@@ -2324,6 +2326,27 @@ async function startQuick(mod){
       void contributeExamToStaging(S.subject,S.level,S.examData.topic||genericPoolTopic(S.subject,S.level),S.examData,{minCoverage:0});
     }
   }catch(e){backToWorkspace('exams');lcToast('Quick module failed: '+e.message,'error');}
+}
+
+/** QA #30/#66: a module assembled from the question bank kept the topic of one of its
+ *  passages ("Verkehr", "English · travel") while the parts were about food, markets,
+ *  dentists… When the parts carry different topic tags, say so instead. */
+function relabelMixedTopicExam(exam){
+  if(!exam||typeof exam!=='object')return exam;
+  if(/\bexam\s*\d+\b/i.test(String(exam.topic||'')))return exam;
+  const tags=new Set();
+  const add=(t)=>{const s=String(t||'').trim().toLowerCase();if(s)tags.add(s);};
+  const scan=(o,depth)=>{
+    if(!o||typeof o!=='object'||depth>6)return;
+    if(Array.isArray(o)){o.forEach((x)=>scan(x,depth+1));return;}
+    if(o.topicTag)add(o.topicTag);
+    if(Array.isArray(o.topicTags)&&o.topicTags.length)add(o.topicTags[0]);
+    for(const k of ['lesenParts','horenParts','parts','segments','questions','items','passages'])if(o[k])scan(o[k],depth+1);
+    if(o.modules&&typeof o.modules==='object')Object.values(o.modules).forEach((m)=>scan(m,depth+1));
+  };
+  scan(exam,0);
+  if(tags.size>1)exam.topic=exam.lang==='de'||exam.lang==='es'?(exam.lang==='de'?'Gemischte Themen':'Temas variados'):'Mixed topics';
+  return exam;
 }
 
 // ═══════════════════════════════════════════
