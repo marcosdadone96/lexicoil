@@ -340,6 +340,13 @@ function migrateSavedExams(){
   S.savedExams.forEach(e=>{
     if(!e||typeof e!=='object')return;
     if(!e.status)e.status=e.score!=null?'completed':'in_progress';
+    // Scores saved before 14 dic 2026 ignored blank answers (QA #36): "Completed 94%".
+    if(e.status==='completed'&&typeof ModuleGrading!=='undefined'&&ModuleGrading.rescoreBlankItems
+      &&ModuleGrading.rescoreBlankItems(e,e.passPercentPerModule||60)){
+      delete e.score;
+      const sc=ModuleGrading.resolveHistoryScore(e);
+      if(sc!=null)e.score=sc;
+    }
     e.mode=normalizeMode(e.mode||'official');
     if(!e.contentKey&&e.data&&typeof getExamContentKey==='function'){
       const key=getExamContentKey(e.data,e.goalId,e.mode);

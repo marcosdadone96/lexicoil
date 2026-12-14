@@ -32,6 +32,17 @@ assert(
   invalidExcluded.scorePct === 56 && invalidExcluded.passed === false,
 );
 
+// QA 14 dic #36: blanks in a started module count as wrong; an untouched module is not scored.
+const oneOf25 = MG.buildObjectiveModuleResult(1, 1, 25, passPct);
+assert('one right answer of 25 shown is 4%, not 100%', oneOf25.scorePct === 4 && oneOf25.passed === false);
+assert('blanks reported', oneOf25.unanswered === 24 && oneOf25.total === 25);
+const lis12 = MG.buildObjectiveModuleResult(12, 12, 25, passPct);
+assert('12/25 answered right is 48% and fails', lis12.scorePct === 48 && !lis12.passed);
+const untouched = MG.buildObjectiveModuleResult(0, 0, 30, passPct);
+assert('untouched module not evaluated', untouched.evaluated === false && untouched.scorePct == null);
+const info = MG.getDisplayScoreInfo({ lesen: lis12 }, MG.summarizeExam({ lesen: lis12 }, { passPercent: passPct }), passPct, false);
+assert('hero says blanks count as wrong', /13 unanswered questions counted as wrong/.test(info.heroSub));
+
 const bpB1 = { examType: 'goethe', passPercentPerModule: 60 };
 assert('blueprint passPercent read', MG.getPassPercent(bpB1, null) === 60);
 assert('B1 goethe is modular', MG.isModularGoetheExam({ goetheFormat: true, lang: 'de', level: 'B1' }, bpB1));
