@@ -107,7 +107,7 @@ function flashcardForWord(word){
 /** Resolve separable / lemma at save time (sentence context from DOM). */
 function resolveVocabForSave(word,context){
   if(typeof SeparableResolve!=='undefined'&&SeparableResolve.resolveForSave){
-    return SeparableResolve.resolveForSave(word,context||'');
+    return SeparableResolve.resolveForSave(word,context||'',typeof S!=='undefined'?S.subject:'');
   }
   return{word,surface:word,reunified:false,lemmaUncertain:false};
 }
@@ -581,7 +581,7 @@ function renderTT(data,word,showSave=true){
   const w=data.word||word;
   const saved=isWordSaved(w);
   const enc=encodeURIComponent(JSON.stringify(data)),lang=S.subject==='de'?'de-DE':'en-GB';
-  const saveBtn=showSave?(isPracticeMode()?`<div class="vt-save saved vt-interactive" id="vtSave">${saved?'\u2713 In your deck \u00b7 click again to remove':'\u2713 Saving\u2026'}</div>`:`<button class="vt-save vt-interactive${saved?' saved':''}" id="vtSave" onmousedown="event.preventDefault();event.stopPropagation()" onclick="event.stopPropagation();saveToFC('${enc}')">${saved?'\u2713 Saved':'\uff0b Save to Deck'}</button>`):'';
+  const saveBtn=showSave?(isPracticeMode()?`<div class="vt-save${saved?' saved':''} vt-interactive" id="vtSave">${saved?'\u2713 In your deck \u00b7 click again to remove':(S.subject==='de'?'\uff0b Wort anklicken, um es zu speichern':'\uff0b Click the word to save it')}</div>`:`<button class="vt-save vt-interactive${saved?' saved':''}" id="vtSave" onmousedown="event.preventDefault();event.stopPropagation()" onclick="event.stopPropagation();saveToFC('${enc}')">${saved?'\u2713 Saved':'\uff0b Save to Deck'}</button>`):'';
   const fcLike={word:data.word||word,gender:data.gender,article:data.article,type:data.type||data.pos,sourceLang:S.subject};
   const wordHead=typeof fcWordDisplayHtml==='function'?fcWordDisplayHtml(fcLike,S.subject):esc(w);
   const safePhon=_ttEsc(data.phonetic||''),safePos=_ttEsc(data.pos||'');

@@ -662,6 +662,16 @@ const VerbConjugation = (() => {
     return { lemma, tense: 'present', forms: table, lang: lg };
   }
 
+  /** Listed (not rule-guessed) verb for EN/ES; DE keeps its own lexicon path. */
+  function isKnownVerb(word, lang) {
+    const lg = normLang(lang);
+    const lemma = toLemma(word, lg);
+    if (!lemma) return false;
+    if (lg === 'en') return !!EN_PRESENT[lemma];
+    if (lg === 'es') return !!ES_PRESENT[lemma];
+    return !!getPresent(word, lg);
+  }
+
   function getPraeteritum(word, lang) {
     const lg = normLang(lang);
     if (lg !== 'de') return null;
@@ -981,6 +991,7 @@ const VerbConjugation = (() => {
   return {
     toLemma,
     getPresent,
+    isKnownVerb,
     getPraeteritum,
     getPerfekt,
     getImperativ,
