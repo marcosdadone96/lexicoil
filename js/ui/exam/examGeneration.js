@@ -2252,6 +2252,22 @@ function showExamError(e){
   }
   lcToast(`Error generating exam: ${msg}`,'error',5000);
 }
+async function pickPreparedQuickExam(subject,level,skills){
+  if(typeof ExamLibrary==='undefined')return null;
+  try{
+    if(typeof ExamLibrary.ensureManifest==='function')await ExamLibrary.ensureManifest();
+    if(!ExamLibrary.hasLibrary(subject,level))return null;
+    let exam=await ExamLibrary.pickExam(subject,level);
+    if(!exam)return null;
+    exam=stripExamToSkills(exam,skills);
+    if(typeof normalizeExam==='function')exam=normalizeExam(exam);
+    if(typeof isExamRenderable==='function'&&!isExamRenderable(exam))return null;
+    return exam;
+  }catch(e){
+    if(typeof lcDebug!=='undefined')lcDebug.warn('[quick] prepared exam unavailable:',e?.message||e);
+    return null;
+  }
+}
 async function startQuick(mod){
   if(!S.subject)S.subject='de';
   if(!S.level)S.level='B1';
@@ -2270,6 +2286,17 @@ async function startQuick(mod){
     if(!engineReady())throw new Error('Content engine not loaded');
     const skillMap={reading:['lesen'],listening:['horen'],writing:['schreiben'],gapfill:['lesen']};
     const skills=skillMap[mod]||['lesen'];
+    // QA #56/#70: the question-bank assembly gives German quick modules a Lesen with no Teil 4
+    // (and Teil 3 without text) and Schreiben tasks with no situation or points. The prepared
+    // exams are complete and reviewed, so take the module from one of them first.
+    const fromPrepared=await pickPreparedQuickExam(S.subject,S.level,skills);
+    if(fromPrepared){
+      S.examData=fromPrepared;
+      S.examData.quickMod=mod;
+      S.examSource='library';
+      renderExam();
+      return;
+    }
     if(typeof QuestionLibrary!=='undefined'&&QuestionLibrary.hasLibrary(S.subject,S.level)){
       S.examData=await QuestionLibrary.buildExam(S.subject,S.level,{skills});
       S.examData=stripExamToSkills(S.examData,skills);
