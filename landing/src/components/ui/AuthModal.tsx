@@ -192,8 +192,8 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login' }: Props) {
                   Goethe B1 — available at launch
                 </div>
                 <p className="text-xs font-semibold text-[var(--text-muted)]">
-                  More Goethe levels, Cambridge, and DELE are coming soon. Pro will unlock them as they
-                  launch.
+                  Goethe A2 and Cambridge B1 are live too — on Free you pick one certification, Pro
+                  unlocks all of them. More levels and DELE are coming soon.
                 </p>
                 <p className="text-xs font-semibold text-[var(--text-muted)]">
                   {PLAN_PRICING.free.examsPerMonth} official mock exams/month ·{' '}

@@ -112,7 +112,7 @@ export function PricingSection() {
         </div>
 
         <p className="mx-auto mt-8 max-w-2xl text-center text-xs font-semibold text-[var(--text-muted)]">
-          AI credits renew monthly. Speaking costs 2 credits · vocab quiz 2 · writing & listening game 1 ·
+          AI credits renew monthly. Speaking costs 2 credits · vocab quiz 2 · listening game 2 · writing 1 ·
           personalized exams 3 (Pro only). Sample demos never use your quota.
         </p>
       </Container>

@@ -27,7 +27,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const live = isExamLiveAtLaunch(page.lang, page.level);
   const title = `${page.title} Practice Test - Adaptive Exam Prep`;
   const description = live
-    ? `Prepare for ${page.cert} with personalized Goethe practice tests. Save vocabulary you miss and generate new exams focused on your weaknesses.`
+    ? `Prepare for ${page.cert} with personalized practice tests. Save vocabulary you miss and generate new exams focused on your weaknesses.`
     : `${page.cert} prep is coming soon on LexiCoil. Try the free Goethe B1 demo now or start Goethe B1 practice while we finish this level.`;
 
   return {

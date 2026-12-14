@@ -15,7 +15,7 @@ const FAQS = [
   },
   {
     q: 'What can I do with free AI credits?',
-    a: `Free accounts get ${PLAN_PRICING.free.aiCreditsPerMonth} AI credits every month — not just the first month. Use them for AI vocab quizzes (2 credits), speaking practice (2), basic writing feedback (1), and the listening game (1). Personalized exams and grammar coaching stay Pro-only.`,
+    a: `Free accounts get ${PLAN_PRICING.free.aiCreditsPerMonth} AI credits every month — not just the first month. Use them for AI vocab quizzes (2 credits), speaking practice (2), basic writing feedback (1), and the listening game (2). Personalized exams and grammar coaching stay Pro-only.`,
   },
   {
     q: 'Can I use LexiCoil for Goethe B2?',
