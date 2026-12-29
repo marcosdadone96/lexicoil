@@ -197,6 +197,22 @@ const ExamLibrary = (() => {
       err.code = 'exam_library_unavailable';
       throw err;
     }
+    // Fail-closed served-content gate (B1 commercial scope): an exam that
+    // fails structure/material/key checks is quarantined, never served.
+    const gate = typeof ServedContentGate !== 'undefined' ? ServedContentGate : null;
+    if (gate && String(level).toUpperCase() === 'B1' && (subject === 'de' || subject === 'en')) {
+      const { servable, quarantined } = gate.filterServableExams(exams, { lang: subject, level });
+      if (quarantined.length && typeof console !== 'undefined') {
+        console.warn('[ExamLibrary] quarantined served exams',
+          quarantined.map((q) => ({ examId: q.examId, codes: q.issues.map((i) => i.code) })));
+      }
+      if (!servable.length) {
+        const err = new Error(`No servable exams for ${subject} ${level}`);
+        err.code = 'exam_library_unavailable';
+        throw err;
+      }
+      exams = servable;
+    }
     CACHE[key] = exams;
     return exams;
   }
