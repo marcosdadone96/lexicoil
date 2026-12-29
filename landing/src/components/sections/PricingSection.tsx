@@ -4,6 +4,8 @@ import { useAuthUi } from '@/context/AuthUiContext';
 import { tryExamAsGuest } from '@/lib/tryExam';
 import { PLAN_PRICING } from '@/lib/constants';
 import { Container } from '@/components/ui/Container';
+import { useEffect, useRef } from 'react';
+import { trackWhenReady } from '@/components/analytics/AnalyticsFunnel';
 
 const PLANS = [
   {
@@ -59,9 +61,25 @@ const PLANS = [
 
 export function PricingSection() {
   const { openAuth } = useAuthUi();
+  const sectionRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = sectionRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          trackWhenReady('trackPricingViewed', { surface: 'landing_pricing' });
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.25 },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   return (
-    <section id="pricing" className="section-pad bg-[var(--bg-elevated)]/50">
+    <section ref={sectionRef} id="pricing" className="section-pad bg-[var(--bg-elevated)]/50">
       <Container>
         <div className="mx-auto max-w-2xl text-center">
           <h2 className="font-display text-3xl tracking-tight text-[var(--text-primary)] md:text-4xl lg:text-5xl">

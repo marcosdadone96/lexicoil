@@ -169,6 +169,7 @@ const ExamLibrary = (() => {
     );
     err.code = 'exam_library_unavailable';
     err.status = st;
+    if (typeof LcAnalytics !== 'undefined') LcAnalytics.trackExamUnavailable({ lang: subject, level: level, surface: 'exam_library' });
     return err;
   }
 
@@ -195,6 +196,7 @@ const ExamLibrary = (() => {
     if (!Array.isArray(exams) || !exams.length) {
       const err = new Error(`Exam library is empty for ${subject} ${level}`);
       err.code = 'exam_library_unavailable';
+      if (typeof LcAnalytics !== 'undefined') LcAnalytics.trackExamUnavailable({ lang: subject, level: level, surface: 'exam_library' });
       throw err;
     }
     CACHE[key] = exams;

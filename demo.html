@@ -26,6 +26,16 @@
   'use strict';
 
   var VOCAB_KEY = 'lexicoil_demo_vocab';
+  var demoCompletedTracked = false;
+  function trackDemoEvent(method, exam) {
+    var tries = 0;
+    (function attempt() {
+      if (window.LcAnalytics && window.LcAnalytics[method]) {
+        if (window.LcAnalytics[method]({ lang: exam.lang, level: exam.level, surface: 'demo' })) return;
+      }
+      if (++tries < 40) setTimeout(attempt, 500);
+    })();
+  }
   var LANGS = {
     de: { name: 'Goethe', flag: '🇩🇪', board: 'Goethe-Institut' },
     en: { name: 'Cambridge', flag: '🇬🇧', board: 'Cambridge English' },
@@ -333,6 +343,8 @@
       state.revealed = {};
       state.taskRevealed = {};
       badge.textContent = 'Demo · ' + LANGS[state.exam.lang].name + ' ' + state.exam.level;
+      demoCompletedTracked = false;
+      trackDemoEvent('trackDemoStarted', state.exam);
       setUrl();
       renderDemo();
     } catch (err) {
@@ -614,6 +626,17 @@
       '<section class="demo-journey-section">' + renderSectionE(exam) + '</section>' +
       '<section class="demo-journey-section">' + renderSectionF(exam) + '</section>';
 
+    var finalSection = root.querySelectorAll('.demo-journey-section')[4];
+    if (finalSection && 'IntersectionObserver' in window) {
+      var demoObserver = new IntersectionObserver(function(entries) {
+        if (!demoCompletedTracked && entries.some(function(e) { return e.isIntersecting; })) {
+          demoCompletedTracked = true;
+          trackDemoEvent('trackDemoCompleted', exam);
+          demoObserver.disconnect();
+        }
+      }, { threshold: 0.35 });
+      demoObserver.observe(finalSection);
+    }
     document.getElementById('btnBack').addEventListener('click', function(){
       state.exam = null;
       renderPick();
@@ -685,6 +708,7 @@
 <script src="/js/i18n/consentLocale.js"></script>
 <script src="/js/ui/consent/analyticsConfig.js"></script>
 <script src="/js/ui/consent/cookieConsent.js"></script>
+<script src="/js/analytics/lcAnalytics.js"></script>
 <script src="/js/ui/consent/googleAnalytics.js"></script>
 </body>
 </html>

@@ -1372,7 +1372,8 @@ async function saveExamToPool(lang, level, topic, exam) {
 async function startStripeCheckout(opts = {}) {
   if (typeof Auth !== "undefined" && Auth.isGuest && Auth.isGuest()) throw new Error("login_required");
   if (typeof LcAnalytics !== "undefined") {
-    LcAnalytics.trackUpgradeClicked(opts && opts.plan ? opts.plan : "pro");
+    LcAnalytics.trackUpgradeClicked(opts && opts.plan ? opts.plan : "pro", { lang: S.subject, level: S.level });
+    LcAnalytics.trackCheckoutStarted({ lang: S.subject, level: S.level, plan: opts && opts.plan ? opts.plan : "pro" });
   }
   const body = opts && opts.plan ? { plan: opts.plan } : {};
   const res = await lcFetch("/.netlify/functions/stripe-checkout", {
@@ -1387,6 +1388,7 @@ async function startStripeCheckout(opts = {}) {
 
 async function startStripePortal() {
   if (typeof Auth !== "undefined" && Auth.isGuest && Auth.isGuest()) throw new Error("login_required");
+  if (typeof LcAnalytics !== "undefined") LcAnalytics.trackBillingPortalOpened({ lang: S.subject, level: S.level });
   const res = await lcFetch("/.netlify/functions/stripe-portal", {
     method: "POST",
   });

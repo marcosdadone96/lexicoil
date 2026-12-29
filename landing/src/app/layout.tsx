@@ -68,6 +68,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script src="/js/i18n/consentLocale.js" defer />
         <script src="/js/ui/consent/analyticsConfig.js" defer />
         <script src="/js/ui/consent/cookieConsent.js" defer />
+        <script src="/js/analytics/lcAnalytics.js" defer />
         <script src="/js/ui/consent/googleAnalytics.js" defer />
       </body>
     </html>

@@ -51,6 +51,7 @@ function updQuotaUI(){
   if(upgradeBtn) upgradeBtn.style.display=isPro()?'none':'inline-flex';
 }
 function showUpgrade(){
+  if(typeof LcAnalytics!=='undefined')LcAnalytics.trackPaywallViewed({lang:S.subject,level:S.level,surface:'upgrade_modal'});
   if(typeof syncAppPlan==='function')syncAppPlan();
   if(typeof PlanPricing!=='undefined'&&PlanPricing.renderUpgradeModal)PlanPricing.renderUpgradeModal();
   document.getElementById('upgradeModal').classList.add('show');

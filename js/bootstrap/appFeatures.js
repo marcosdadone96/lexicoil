@@ -227,6 +227,7 @@
   }
 
   function handleGenerateExamError(e) {
+    if (typeof LcAnalytics !== 'undefined') LcAnalytics.trackAiErrorShown(e && e.code ? e.code : 'ai_unavailable', { lang: S.subject, level: S.level, surface: 'exam_generation' });
     if (typeof showExamError === 'function') {
       showExamError(e);
       return;

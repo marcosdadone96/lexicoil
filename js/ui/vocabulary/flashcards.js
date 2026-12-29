@@ -328,6 +328,7 @@ function saveToFCData(data){
   if(typeof VerbConjugation!=='undefined'&&VerbConjugation.canonicalizeForDeck)VerbConjugation.canonicalizeForDeck(fc,sourceLang);
   if(typeof ExamProfile!=='undefined')ExamProfile.tagItem(fc);
   S.flashcards.push(fc);
+  if(typeof LcAnalytics!=='undefined')LcAnalytics.trackWordSaved({lang:sourceLang,level:sourceLevel,surface:'exam'});
   if(!S.examSavedWords)S.examSavedWords=[];
   if(!S.examSavedWords.includes(fc.word))S.examSavedWords.push(fc.word);
   if(typeof sortFlashcardsByType==='function')S.flashcards=sortFlashcardsByType(S.flashcards);

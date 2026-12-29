@@ -145,6 +145,7 @@
       updQuotaUI();
       if (typeof refreshUserDropdown === 'function') refreshUserDropdown();
       if (activated) {
+        if (typeof LcAnalytics !== 'undefined') LcAnalytics.trackCheckoutCompleted({ lang: S.subject, level: S.level, plan: S.plan || 'pro' }, sessionId || 'subscription');
         notify(
           typeof PlanPricing !== 'undefined' ? PlanPricing.proActivatedToast() : "You're now Pro.",
           'success',
@@ -187,7 +188,7 @@
       return;
     }
     try {
-      if (typeof LcAnalytics !== 'undefined') LcAnalytics.trackUpgradeClicked('credits');
+      if (typeof LcAnalytics !== 'undefined') { LcAnalytics.trackUpgradeClicked('credits', { lang: S.subject, level: S.level }); LcAnalytics.trackCheckoutStarted({ lang: S.subject, level: S.level, plan: 'credits' }); }
       const res = await payFetch('/.netlify/functions/stripe-credit-checkout', {
         method: 'POST',
         body: JSON.stringify({ pack: Number(pack) }),

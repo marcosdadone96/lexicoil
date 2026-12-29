@@ -182,7 +182,9 @@ function runDashboardReview(goalId){
   else openGoalWorkspace(goal.id,'progress');
 }
 function dashQuickPersonalized(goalId){
-  prepGoalContext(S.goals.find(g=>g.id===goalId));
+  const _goal=S.goals.find(g=>g.id===goalId);
+  if(typeof LcAnalytics!=='undefined'&&_goal)LcAnalytics.trackPersonalizedPracticeViewed({lang:_goal.subject,level:_goal.level,surface:'dashboard'});
+  prepGoalContext(_goal);
   openGoalWorkspace(goalId,'exams');
   openExamConfigurator(goalId);
 }
@@ -291,7 +293,12 @@ function submitGoalWizard(){
     updateGoal(_editingGoalId,{subject:_goalWizard.subject,level:_goalWizard.level,examDate:date||null});
     return;
   }
+  const _isFirstGoal = !(S.goals && S.goals.length);
   createGoal({subject:_goalWizard.subject,level:_goalWizard.level,examDate:date||null});
+  if(typeof LcAnalytics!=='undefined'){
+    LcAnalytics.trackCertificationSelected({lang:_goalWizard.subject,level:_goalWizard.level,surface:'goal_wizard'});
+    if(_isFirstGoal) LcAnalytics.trackOnboardingCompleted({lang:_goalWizard.subject,level:_goalWizard.level,surface:'goal_wizard'});
+  }
 }
 function renderGoalWizardHtml(isFirst){
   const w=_goalWizard;

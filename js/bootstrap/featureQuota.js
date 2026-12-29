@@ -662,6 +662,7 @@
   };
 
   window.showAiCreditsExhausted = function (opts) {
+    if (typeof LcAnalytics !== 'undefined') LcAnalytics.trackCreditsExhausted({ lang: S.subject, level: S.level, surface: 'credits_modal' });
     if (opts && opts.autoRechargeFailed) {
       const msg =
         opts.reason === 'authentication_required'
@@ -984,6 +985,7 @@
   };
 
   window.showQuotaExceededModal = function (err) {
+    if (typeof LcAnalytics !== 'undefined') LcAnalytics.trackQuotaExhausted({ lang: S.subject, level: S.level, surface: 'quota_modal' });
     const used = err?.used ?? getQuotaUsed();
     const max = err?.max ?? getQuotaMax();
     const plan = err?.plan || S.plan;

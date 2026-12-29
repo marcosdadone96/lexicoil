@@ -11,10 +11,12 @@ import { PricingSection } from '@/components/sections/PricingSection';
 import { FAQSection } from '@/components/sections/FAQSection';
 import { CTASection } from '@/components/sections/CTASection';
 import { JsonLd } from '@/components/seo/JsonLd';
+import { AnalyticsFunnel } from '@/components/analytics/AnalyticsFunnel';
 export default function HomePage() {
   return (
     <>
       <JsonLd />
+      <AnalyticsFunnel />
       <Header />
       <main>
         <HeroSection />

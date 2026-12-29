@@ -281,7 +281,8 @@
     "test:placeholders-gate": "node scripts/lib/__tests__/contentPlaceholders.test.mjs",
     "test:concurrency": "node scripts/lib/__tests__/mapWithConcurrency.test.mjs",
     "test:blob-strict": "node scripts/lib/__tests__/pushSeedBlobStrict.test.mjs",
-    "test:merge-segments": "node scripts/lib/__tests__/mergeSegments.test.mjs"
+    "test:merge-segments": "node scripts/lib/__tests__/mergeSegments.test.mjs",
+    "test:analytics": "node scripts/test-lc-analytics.mjs && node scripts/test-cookie-consent.mjs"
   },
   "devDependencies": {
     "ajv": "^8.17.1"

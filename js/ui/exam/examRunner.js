@@ -252,6 +252,7 @@ async function translatePassage(blockId) {
       : e?.code === 'ai_credits_exhausted' ? (de ? 'keine KI-Credits mehr' : 'no AI credits left')
       : e?.code === 'timeout' ? (de ? 'Zeitüberschreitung' : 'timed out')
       : (de ? 'KI-Dienst nicht verfügbar' : 'AI service unavailable');
+    if(typeof LcAnalytics!=='undefined')LcAnalytics.trackAiErrorShown(e?.code||'ai_unavailable',{lang:S.subject,level:S.level,surface:'translation'});
     panel.textContent = `${ui.translateFail} (${why}${e?.code ? '' : e?.message ? ': ' + String(e.message).slice(0, 80) : ''})`;
   } finally {
     if (btn) btn.disabled = false;
@@ -859,6 +860,7 @@ async function playListeningPassage(id,ui,opts={}){
   }catch(err){
     console.warn('[TTS] server audio failed, falling back to browser speech:',err);
   }
+  if(played&&typeof LcAnalytics!=='undefined')LcAnalytics.trackAudioPlaySucceeded({lang:examLang,level:S.level,exam_type:'listening'});
   if(!played){
     const finishBrowser=()=>{
       if(id==='legacy'){
@@ -871,6 +873,8 @@ async function playListeningPassage(id,ui,opts={}){
     };
     if(typeof _speakWithBrowser==='function'){
       const ok=_speakWithBrowser(spokenText,examLang,finishBrowser);
+      if(ok&&typeof LcAnalytics!=='undefined')LcAnalytics.trackAudioPlaySucceeded({lang:examLang,level:S.level,exam_type:'listening',step:'browser_fallback'});
+      if(!ok&&typeof LcAnalytics!=='undefined')LcAnalytics.trackAudioPlayFailed({lang:examLang,level:S.level,exam_type:'listening'});
       if(!ok&&typeof notify==='function'){
         notify('Audio unavailable in this browser. Install a German voice or try Chrome/Edge.','warn',7000);
         onDone();

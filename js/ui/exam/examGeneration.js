@@ -3495,7 +3495,7 @@ async function finalizePersonalExam(configWords,configSkills,configGoalId,goalRe
   }else{
     S.personalGenRetry=null;
   }
-  if(typeof LcAnalytics!=='undefined')LcAnalytics.trackPersonalizedExamGenerated(configSkills);
+  if(typeof LcAnalytics!=='undefined')LcAnalytics.trackPersonalizedExamGenerated(configSkills,{lang:S.subject,level:S.level});
   renderExam();
   if(S.examData?.vocabPersonal){
     try{if(typeof autoSaveExam==='function')autoSaveExam();}catch(_){}

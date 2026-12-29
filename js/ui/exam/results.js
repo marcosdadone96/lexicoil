@@ -694,7 +694,7 @@ async function submitExam(){
   const score=MG?MG.computeDisplayScore(summary,moduleResults):(wholeExam?(summary.legacyScore??0):modular?(summary.informativeScorePct??summary.legacyScore):summary.legacyScore);
   const displayScore=Number.isFinite(Number(score))?Math.round(Number(score)):0;
   if(typeof LcAnalytics!=='undefined'&&!isDemo&&!S.quickMod){
-    LcAnalytics.trackExamCompleted(d.lang||S.subject,d.level||S.level,displayScore);
+    LcAnalytics.trackExamCompleted(d.lang||S.subject,d.level||S.level,displayScore,{exam_type:d.vocabPersonal?'personalized':(S.mode||'official')});
   }
   const moduleScores=MG?MG.legacyFlatScores(moduleResults):{};
   const correction=buildCorrection(d,isDE,writeAns,speakAns,passPercent);

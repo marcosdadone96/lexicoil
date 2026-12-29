@@ -5,6 +5,7 @@ import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { Button } from '@/components/ui/Button';
 import { Container } from '@/components/ui/Container';
+import { AnalyticsFunnel } from '@/components/analytics/AnalyticsFunnel';
 import {
   DEMO_URL,
   EXAM_SEO_PAGES,
@@ -49,6 +50,9 @@ export default async function ExamLandingPage({ params }: Props) {
 
   return (
     <>
+      <AnalyticsFunnel
+        certification={page.level === 'B1' && page.lang === 'de' ? 'goethe_b1' : page.level === 'B1' && page.lang === 'en' ? 'cambridge_b1' : undefined}
+      />
       <Header />
       <main>
         <section

@@ -11,6 +11,22 @@ import {
 } from '@/lib/landingAuth';
 import { tryExamAsGuest } from '@/lib/tryExam';
 
+type LcAnalyticsWindow = Window & {
+  LcAnalytics?: {
+    trackSignupStarted: (input: Record<string, string>) => boolean;
+    trackSignupCompleted: (input: Record<string, string>) => boolean;
+  };
+};
+function trackSignup(method: 'trackSignupStarted' | 'trackSignupCompleted') {
+  const input = { lang: LAUNCH_LIVE_EXAM.lang, level: LAUNCH_LIVE_EXAM.level, surface: 'landing' };
+  let tries = 0;
+  const attempt = () => {
+    if ((window as LcAnalyticsWindow).LcAnalytics?.[method]?.(input)) return;
+    if (++tries < 40) window.setTimeout(attempt, 500);
+  };
+  attempt();
+}
+
 export type AuthMode = 'login' | 'register' | 'forgot';
 
 type Props = {
@@ -68,6 +84,7 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login' }: Props) {
       }
 
       if (mode === 'register') {
+        trackSignup('trackSignupStarted');
         const result = await registerWithEmail(name, email, password, {
           lang: LAUNCH_LIVE_EXAM.lang,
           level: LAUNCH_LIVE_EXAM.level,
@@ -78,6 +95,7 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login' }: Props) {
           setLoading(false);
           return;
         }
+        trackSignup('trackSignupCompleted');
         goPortal();
         return;
       }
