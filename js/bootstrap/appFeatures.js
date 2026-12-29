@@ -240,8 +240,11 @@
       notify('Exam generation timed out. Please try again.', 'warn', 5000);
       return;
     }
-    const msg = String(e.message || 'Unknown error');
-    if (/json|parse|unterminated/i.test(msg)) {
+    if (e.code === 'ai_unavailable' || e.code === 'try_again_later' || e.code === 'verify_unavailable' || e.code === 'quota_service_unavailable') {
+      notify('AI is temporarily unavailable. Please try again later.', 'error', 5000);
+      return;
+    }
+    if (/json|parse|unterminated/i.test(String(e.code || ''))) {
       notify('AI returned incomplete data. Please try again.', 'error', 5000);
       return;
     }
@@ -253,7 +256,7 @@
       notify('AI returned invalid answer keys. Please try again.', 'warn', 5000);
       return;
     }
-    notify(msg, 'error', 5000);
+    notify('Exam generation failed. Please try again later.', 'error', 5000);
   }
 
   window.generateExam = async function () {

@@ -6,6 +6,7 @@ const { getQuotaState } = require('./lib/quotaLib.js');
 const { isPaidPlan } = require('./lib/actionAccessLib.js');
 const { checkAiCredits, confirmAiCreditConsumption } = require('./lib/aiCredits.js');
 const { parseRequestId } = require('./lib/requestId.js');
+const { ProviderError, logAiError, publicAiErrorResponse } = require('./lib/aiErrors.js');
 const { corsHeaders, getBearer, parseJsonBody, jsonResponse } = require('./lib/http.js');
 const { synthesize } = require('./lib/ttsProvider.js');
 const { resolveVoiceId } = require('./lib/ttsVoices.js');
@@ -131,15 +132,55 @@ exports.handler = async (event) => {
     const requestId =
       parseRequestId(body.requestId) || `tts_${voice}_${textHash(text)}`.slice(0, 80);
 
-    const audio = await synthesize(text, voice, lang);
+    let audio = null;
+    try {
+      audio = await synthesize(text, voice, lang);
+    } catch (err) {
+      logAiError({ requestId, provider: 'tts', operation: 'tts_synthesis', err, billed: false });
+      return jsonResponse(200, cors, {
+        unavailable: true,
+        error: 'ai_unavailable',
+        message: 'Audio is temporarily unavailable. Please try again later.',
+        requestId,
+        billed: false,
+      });
+    }
     if (!audio || !audio.length || audio.length > AUDIO_MAX_BYTES) {
-      return jsonResponse(200, cors, { unavailable: true });
+      logAiError({
+        requestId,
+        provider: 'tts',
+        operation: 'tts_synthesis',
+        err: new ProviderError('empty_tts_response', { provider: 'tts', category: 'provider_empty_response' }),
+        billed: false,
+      });
+      return jsonResponse(200, cors, {
+        unavailable: true,
+        error: 'ai_unavailable',
+        message: 'Audio is temporarily unavailable. Please try again later.',
+        requestId,
+        billed: false,
+      });
     }
 
-    // Credit confirmed only after a successful synthesis
-    await confirmAiCreditConsumption(event, 'tts', { requestId }).catch((err) => {
-      console.warn('[tts] ai credit confirm failed:', err.message);
-    });
+    // Credit confirmed only after a successful synthesis. If confirmation
+    // fails, withhold (and do not cache) the audio instead of delivering it
+    // with silently inconsistent billing.
+    let aiMeta = null;
+    try {
+      aiMeta = await confirmAiCreditConsumption(event, 'tts', { requestId });
+    } catch (err) {
+      logAiError({ requestId, operation: 'tts_credit_confirm', err, billed: false });
+    }
+    if (!aiMeta || aiMeta.error) {
+      return publicAiErrorResponse(jsonResponse, cors, new Error(aiMeta?.error || 'credit_confirm_failed'), {
+        requestId,
+        operation: 'tts_credit_confirm',
+        code: aiMeta?.error === 'ai_credits_exhausted' ? 'ai_credits_exhausted' : 'quota_service_unavailable',
+        statusCode: aiMeta?.error === 'ai_credits_exhausted' ? 402 : 503,
+        billed: false,
+        extra: { remaining: aiMeta?.remaining, aiUsed: aiMeta?.aiUsed, aiMax: aiMeta?.aiMax },
+      });
+    }
 
     const key = cacheKey(voice, text);
     await store.setJSON(key, {

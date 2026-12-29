@@ -252,7 +252,7 @@ async function translatePassage(blockId) {
       : e?.code === 'ai_credits_exhausted' ? (de ? 'keine KI-Credits mehr' : 'no AI credits left')
       : e?.code === 'timeout' ? (de ? 'Zeitüberschreitung' : 'timed out')
       : (de ? 'KI-Dienst nicht verfügbar' : 'AI service unavailable');
-    panel.textContent = `${ui.translateFail} (${why}${e?.code ? '' : e?.message ? ': ' + String(e.message).slice(0, 80) : ''})`;
+    panel.textContent = `${ui.translateFail} (${why})`;
   } finally {
     if (btn) btn.disabled = false;
   }

@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { ProviderError, publicAiErrorResponse } = require('./aiErrors.js');
 
 function stripQuotes(value) {
   let k = String(value || '').trim();
@@ -92,9 +93,16 @@ function anthropicKeyMisconfigMessage(key) {
 
 function rejectBadAnthropicKey(apiKey, jsonResponse, cors) {
   if (anthropicKeyLooksValid(apiKey)) return null;
-  const msg = anthropicKeyMisconfigMessage(apiKey);
-  console.error('[claude-chat] bad ANTHROPIC_API_KEY:', anthropicKeyFingerprint(apiKey), msg);
-  return jsonResponse(503, cors, { error: msg, code: 'anthropic_key_misconfigured' });
+  const err = new ProviderError(anthropicKeyMisconfigMessage(apiKey), {
+    provider: 'anthropic',
+    upstreamCode: 'anthropic_key_misconfigured',
+    category: 'provider_auth_or_config',
+  });
+  return publicAiErrorResponse(jsonResponse, cors, err, {
+    provider: 'anthropic',
+    operation: 'anthropic_key_check',
+    billed: false,
+  });
 }
 
 module.exports = {

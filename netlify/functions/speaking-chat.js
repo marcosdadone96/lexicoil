@@ -16,6 +16,8 @@ const { resolvePlan } = require('./lib/quotaLib.js');
 const { checkAiCredits, confirmAiCreditConsumption, releaseAiCreditConsumption } = require('./lib/aiCredits.js');
 const { corsHeaders, jsonResponse, parseJsonBody } = require('./lib/http.js');
 const { readAnthropicKey, rejectBadAnthropicKey } = require('./lib/anthropicKey.js');
+const { ProviderError, newAiRequestId, publicAiErrorResponse } = require('./lib/aiErrors.js');
+const { parseRequestId } = require('./lib/requestId.js');
 const {
   PERSONAS,
   decideWhoStarts,
@@ -41,35 +43,58 @@ function newSessionId() {
 }
 
 async function callPartner(apiKey, { system, messages, maxTokens }) {
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-api-key': apiKey,
-      'anthropic-version': '2023-06-01',
-    },
-    body: JSON.stringify({
-      model: MODEL,
-      max_tokens: maxTokens || DEFAULT_MAX_TOKENS,
-      system: [
-        {
-          type: 'text',
-          text: system,
-          cache_control: { type: 'ephemeral' },
-        },
-      ],
-      messages,
-    }),
-  });
+  let res;
+  try {
+    res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+      },
+      body: JSON.stringify({
+        model: MODEL,
+        max_tokens: maxTokens || DEFAULT_MAX_TOKENS,
+        system: [
+          {
+            type: 'text',
+            text: system,
+            cache_control: { type: 'ephemeral' },
+          },
+        ],
+        messages,
+      }),
+      signal: typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+        ? AbortSignal.timeout(35000)
+        : undefined,
+    });
+  } catch (err) {
+    throw new ProviderError(err?.message || 'anthropic_fetch_failed', {
+      provider: 'anthropic',
+      upstreamCode: err?.name || err?.code || 'fetch_failed',
+      category: err?.name === 'TimeoutError' || err?.name === 'AbortError' ? 'provider_timeout' : 'provider_unavailable',
+    });
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const msg =
       data?.error?.message ||
       (typeof data?.error === 'string' ? data.error : '') ||
       `Anthropic API error (${res.status})`;
-    throw new Error(msg);
+    throw new ProviderError(msg, {
+      provider: 'anthropic',
+      status: res.status,
+      upstreamCode: data?.error?.type || data?.error?.code || null,
+    });
   }
   const text = (data.content || []).map((p) => p.text || '').join('').trim();
+  if (!text) {
+    throw new ProviderError('empty_anthropic_response', {
+      provider: 'anthropic',
+      upstreamCode: 'empty_response',
+      category: 'provider_empty_response',
+    });
+  }
   return { text, usage: data.usage || null };
 }
 
@@ -168,10 +193,17 @@ exports.handler = async (event) => {
       });
     }
 
-    const requestId = body.requestId || `speak-chat-${Date.now()}`;
+    const requestId = parseRequestId(body.requestId) || newAiRequestId('speak');
     const meta = await confirmAiCreditConsumption(event, CREDIT_ACTION, { requestId });
-    if (meta?.error) {
-      return jsonResponse(402, cors, { error: meta.error, plan, ...meta });
+    if (!meta || meta.error) {
+      return publicAiErrorResponse(jsonResponse, cors, new Error(meta?.error || 'credit_confirm_failed'), {
+        requestId,
+        operation: 'speaking_start_credit_confirm',
+        code: meta?.error === 'ai_credits_exhausted' ? 'ai_credits_exhausted' : 'quota_service_unavailable',
+        statusCode: meta?.error === 'ai_credits_exhausted' ? 402 : 503,
+        billed: false,
+        extra: { plan, remaining: meta?.remaining, aiUsed: meta?.aiUsed, aiMax: meta?.aiMax },
+      });
     }
 
     const sessionId = newSessionId();
@@ -221,21 +253,38 @@ exports.handler = async (event) => {
           maxTokens: persona.maxTokens,
           messages: [{ role: 'user', content: openerUser }],
         });
-        if (text) {
-          session.turns.push({ role: 'partner', text, at: Date.now() });
-        }
+        session.turns.push({ role: 'partner', text, at: Date.now() });
       } catch (err) {
         await releaseAiCreditConsumption(event, CREDIT_ACTION, { requestId }).catch(() => {});
-        console.error('[speaking-chat] start opener failed:', err.message);
-        return jsonResponse(503, cors, { error: 'partner_unavailable', message: err.message });
+        return publicAiErrorResponse(jsonResponse, cors, err, {
+          requestId,
+          provider: 'anthropic',
+          operation: 'speaking_start_opener',
+          code: 'partner_unavailable',
+          billed: false,
+          refund: 'released',
+        });
       }
     }
 
     session.updatedAt = Date.now();
-    await store.setJSON(sessionKey(userId, sessionId), session);
+    try {
+      await store.setJSON(sessionKey(userId, sessionId), session);
+    } catch (err) {
+      await releaseAiCreditConsumption(event, CREDIT_ACTION, { requestId }).catch(() => {});
+      return publicAiErrorResponse(jsonResponse, cors, err, {
+        requestId,
+        operation: 'speaking_start_store_session',
+        code: 'partner_unavailable',
+        billed: false,
+        refund: 'released',
+      });
+    }
 
     return jsonResponse(200, cors, {
       ok: true,
+      requestId,
+      billed: true,
       mode: 'turn_based',
       whoStarts,
       session: publicSession(session),
@@ -261,11 +310,18 @@ exports.handler = async (event) => {
       return jsonResponse(429, cors, { error: 'max_turns' });
     }
 
+    const hadPartnerTurn = session.turns.some((t) => t.role === 'partner' && String(t.text || '').trim());
     session.turns.push({ role: 'user', text: userText, at: Date.now() });
 
     const apiKey = readAnthropicKey();
     const badKey = rejectBadAnthropicKey(apiKey, jsonResponse, cors);
-    if (badKey) return badKey;
+    if (badKey) {
+      if (!hadPartnerTurn && session.creditRequestId) {
+        await releaseAiCreditConsumption(event, CREDIT_ACTION, { requestId: session.creditRequestId }).catch(() => {});
+        await store.delete(key).catch(() => {});
+      }
+      return badKey;
+    }
 
     const messages = [];
     if (session.situation) {
@@ -299,10 +355,24 @@ exports.handler = async (event) => {
         maxTokens: session.maxTokens || persona.maxTokens,
         messages,
       });
-      session.turns.push({ role: 'partner', text: text || '…', at: Date.now() });
+      session.turns.push({ role: 'partner', text, at: Date.now() });
     } catch (err) {
-      console.error('[speaking-chat] turn failed:', err.message);
-      return jsonResponse(503, cors, { error: 'partner_unavailable', message: err.message });
+      let billed = true;
+      if (!hadPartnerTurn && session.creditRequestId) {
+        // No partner output was ever delivered, so the session charge is refunded
+        // and the unusable session is invalidated.
+        await releaseAiCreditConsumption(event, CREDIT_ACTION, { requestId: session.creditRequestId }).catch(() => {});
+        await store.delete(key).catch(() => {});
+        billed = false;
+      }
+      return publicAiErrorResponse(jsonResponse, cors, err, {
+        requestId: session.creditRequestId || newAiRequestId('speak'),
+        provider: 'anthropic',
+        operation: 'speaking_turn',
+        code: 'partner_unavailable',
+        billed,
+        refund: billed ? null : 'released',
+      });
     }
 
     session.updatedAt = Date.now();

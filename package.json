@@ -198,6 +198,7 @@
     "test:staging-pipeline": "node scripts/test-staging-pipeline.mjs",
     "test:staging-bank-schema": "node scripts/test-staging-bank-schema.mjs",
     "test:release-generation": "node scripts/test-release-generation.mjs",
+    "test:ai-error-billing": "node scripts/test-ai-error-billing.mjs",
     "pretts:bank": "node scripts/pretts-bank.mjs",
     "pretts:bank:b1": "node scripts/pretts-bank.mjs --lang de --level B1",
     "pregenerate:tts": "node scripts/pregenerate-tts.mjs",

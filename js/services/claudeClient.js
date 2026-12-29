@@ -19,6 +19,50 @@ function lcFetch(url, options = {}) {
   });
 }
 
+
+const AI_PUBLIC_ERROR_MESSAGES = {
+  ai_unavailable: 'AI is temporarily unavailable. Please try again later.',
+  try_again_later: 'AI is busy right now. Please try again in a moment.',
+  ai_credits_exhausted: 'ai_credits_exhausted',
+  quota_exceeded: 'quota_exceeded',
+  invalid_request: 'That request could not be processed. Please check it and try again.',
+  parse_failed: 'AI returned an unusable result. No credits were used.',
+  eval_unavailable: 'AI evaluation is temporarily unavailable. Please try again later.',
+  partner_unavailable: 'The speaking partner is temporarily unavailable. Please try again later.',
+  verify_unavailable: 'Exam verification is temporarily unavailable. Please try again later.',
+  live_gen_disabled: 'live_gen_disabled',
+  quota_service_unavailable: 'Billing could not be confirmed, so the result was not delivered. Please try again.',
+  exam_chunk_unparseable: 'exam_chunk_unparseable',
+  exam_low_quality: 'exam_low_quality',
+  exam_invalid: 'exam_invalid',
+  hybrid_execute_timeout: 'Exam generation timed out. Please try again.',
+  ticket_released: 'That generation session has ended. Please start again.',
+  ticket_delivered: 'That generation session has already been delivered.',
+  chunks_exceeded: 'That generation session cannot generate more content.',
+  pro_only: 'pro_only',
+  login_required: 'login_required',
+  token_revoked: 'token_revoked',
+};
+
+function publicAiClientError(data = {}, status = 0, fallbackCode = 'ai_unavailable') {
+  const rawCode = typeof data.error === 'string' ? data.error : '';
+  const code = AI_PUBLIC_ERROR_MESSAGES[rawCode] ? rawCode : fallbackCode;
+  const e = new Error(AI_PUBLIC_ERROR_MESSAGES[code] || AI_PUBLIC_ERROR_MESSAGES.ai_unavailable);
+  e.code = code;
+  e.status = status;
+  e.requestId = data.requestId || null;
+  e.billed = data.billed;
+  e.used = data.used;
+  e.max = data.max;
+  e.plan = data.plan;
+  e.remaining = data.remaining;
+  e.aiUsed = data.aiUsed;
+  e.aiMax = data.aiMax;
+  e.teil = data.teil;
+  e.phase = data.phase;
+  return e;
+}
+
 function handleAiAuthError(res, data) {
   if (res.status === 401 && data.error === "token_revoked") {
     if (typeof Auth !== "undefined" && typeof Auth.handleTokenRevoked === "function") {
@@ -62,7 +106,7 @@ async function startExamGeneration(scope = 'exam_generation', maxChunks = 4) {
       e.aiMax = data.aiMax;
       throw e;
     }
-    throw new Error(data.error || 'ticket_failed');
+    throw publicAiClientError(data, res.status);
   }
   if (typeof window !== 'undefined' && typeof window.applyServerQuota === 'function') {
     window.applyServerQuota({
@@ -93,7 +137,7 @@ async function releaseExamGeneration(genTicket, opts = {}) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     handleAiAuthError(res, data);
-    return { released: false, error: data.error || 'release_failed' };
+    return { released: false, error: AI_PUBLIC_ERROR_MESSAGES[data.error] ? data.error : 'ai_unavailable', requestId: data.requestId || null };
   }
   if (typeof window !== 'undefined' && typeof window.applyServerQuota === 'function' && data.released) {
     window.applyServerQuota({
@@ -114,7 +158,7 @@ async function deliverExamGeneration(genTicket) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     handleAiAuthError(res, data);
-    return { delivered: false, error: data.error || 'deliver_failed' };
+    return { delivered: false, error: AI_PUBLIC_ERROR_MESSAGES[data.error] ? data.error : 'ai_unavailable', requestId: data.requestId || null };
   }
   if (typeof window !== 'undefined' && typeof window.applyServerQuota === 'function' && data.delivered) {
     window.applyServerQuota({
@@ -135,7 +179,7 @@ async function renewExamGeneration(genTicket) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     handleAiAuthError(res, data);
-    throw new Error(data.error || 'renew_failed');
+    throw publicAiClientError(data, res.status);
   }
   return data.ticket;
 }
@@ -153,7 +197,7 @@ async function fetchHybridExamPlan(params) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     handleAiAuthError(res, data);
-    throw new Error(data.error || 'exam_plan_failed');
+    throw publicAiClientError(data, res.status);
   }
   return { plan: data.plan, meta: data.meta };
 }
@@ -225,13 +269,10 @@ async function executeHybridLesenExam({
   try {
     data = raw ? JSON.parse(raw) : {};
   } catch {
-    data = { error: raw ? raw.slice(0, 200) : `hybrid_execute_${res.status}` };
+    data = { error: res.status === 504 ? 'hybrid_execute_timeout' : 'ai_unavailable' };
   }
   if (!res.ok) {
-    console.error('[hybrid-execute] HTTP', res.status, data);
-    if (data.errorLog) {
-      console.error('[hybrid-execute] server error log:', data.errorLog, data.phase || '', data.errorAt || '');
-    }
+    console.error('[hybrid-execute] HTTP', res.status, data.error || 'ai_unavailable', data.requestId || '');
     handleAiAuthError(res, data);
     if (res.status === 402 && data.error === 'ai_credits_exhausted') {
       const e = new Error('ai_credits_exhausted');
@@ -244,20 +285,11 @@ async function executeHybridLesenExam({
       throw e;
     }
     if (res.status === 504 || data.error === 'hybrid_execute_timeout') {
-      const e = new Error(
-        data.details?.hint ||
-          'Hybrid generation timed out (~55s per Teil). Retry or use fewer words.',
-      );
+      const e = publicAiClientError({ ...data, error: 'hybrid_execute_timeout' }, res.status);
       e.code = 'gateway_timeout';
-      e.phase = data.phase;
       throw e;
     }
-    const e = new Error(data.error || data.message || `hybrid_execute_${res.status}`);
-    e.code = data.error;
-    e.details = data.details;
-    e.phase = data.phase;
-    e.status = res.status;
-    throw e;
+    throw publicAiClientError(data, res.status);
   }
   return data;
 }
@@ -308,12 +340,7 @@ async function callAI(prompt, maxTokens = 6000, options = {}) {
       e.code = "gateway_timeout";
       throw e;
     }
-    const snippet = raw ? raw.slice(0, 120).replace(/\s+/g, " ") : "";
-    throw new Error(
-      res.ok
-        ? "Invalid AI response"
-        : `AI service error (${res.status})${snippet ? ": " + snippet : ""}`,
-    );
+    throw publicAiClientError({}, res.status);
   }
 
   if (!res.ok) {
@@ -357,26 +384,11 @@ async function callAI(prompt, maxTokens = 6000, options = {}) {
       e.code = 'exam_low_quality';
       throw e;
     }
-    if (res.status === 422 && data.error === 'exam_invalid') {
-      const e = new Error(data.message || 'exam_invalid');
-      e.code = 'exam_invalid';
-      throw e;
-    }
-    if (res.status === 502 || res.status === 503) {
-      const e = new Error('AI service temporarily unavailable. Please try again in a moment.');
-      e.code = 'ai_unavailable';
-      throw e;
-    }
-    if (res.status === 400 && (data.error || '').toLowerCase().includes('model')) {
-      const e = new Error('AI model configuration error. Please contact support.');
-      e.code = 'model_error';
-      throw e;
-    }
-    throw new Error(data.error || data.message || `AI service error (${res.status})`);
+    throw publicAiClientError(data, res.status);
   }
 
   if (!data.text) {
-    throw new Error(data.error || "Empty AI response");
+    throw publicAiClientError(data, res.status);
   }
 
   if (examGeneration && data.model) {
@@ -442,12 +454,7 @@ async function postClaudeFeature(body, timeoutMs = 35000) {
       e.code = "pro_only";
       throw e;
     }
-    if (res.status === 502 || res.status === 503) {
-      const e = new Error("ai_unavailable");
-      e.code = "ai_unavailable";
-      throw e;
-    }
-    throw new Error(data.error || `AI service error (${res.status})`);
+    throw publicAiClientError(data, res.status);
   }
   return data;
 }
@@ -596,8 +603,7 @@ async function generateVocabQuizWithAI(words, opts = {}) {
   if (!data.ok || !Array.isArray(data.questions) || !data.questions.length) {
     const fbOut = await finishWithFallback('AI quiz failed — offline quiz (no credits used).');
     if (fbOut) return fbOut;
-    const e = new Error(data.error || 'vocab_quiz_failed');
-    e.code = data.error || 'vocab_quiz_failed';
+    const e = publicAiClientError(data, 200);
     throw e;
   }
   if (data.billed === true) applyAiCreditsFromResponse(data);
@@ -640,11 +646,9 @@ async function generateListeningGameWithAI(words, opts = {}) {
   const hasLegacy = data.passage && data.ok;
   if (!data.ok || (!hasRounds && !hasLegacy)) {
     await releaseAiCreditsForAction('listening_game', requestId);
-    const e = new Error(
-      data.userMessage ||
-        'We could not prepare the listening game. No credits were used.',
-    );
-    e.code = data.error || 'listening_game_failed';
+    const e = new Error('We could not prepare the listening game. No credits were used.');
+    e.code = AI_PUBLIC_ERROR_MESSAGES[data.error] ? data.error : 'ai_unavailable';
+    e.requestId = data.requestId || null;
     throw e;
   }
   if (data.billed === true) applyAiCreditsFromResponse(data);
@@ -704,8 +708,7 @@ async function generateVocabPhrasesWithAI(words, opts = {}) {
   );
   applyAiCreditsFromResponse(data);
   if (!data.ok || !Array.isArray(data.phrases) || !data.phrases.length) {
-    const e = new Error(data.error || 'vocab_phrases_failed');
-    e.code = data.error || 'vocab_phrases_failed';
+    const e = publicAiClientError(data, 200);
     throw e;
   }
   return data.phrases;
@@ -729,8 +732,7 @@ async function generateGrammarDrillWithAI(opts = {}) {
   );
   applyAiCreditsFromResponse(data);
   if (!data.ok || !Array.isArray(data.exercises) || !data.exercises.length) {
-    const e = new Error(data.error || 'grammar_drill_failed');
-    e.code = data.error || 'grammar_drill_failed';
+    const e = publicAiClientError(data, 200);
     throw e;
   }
   return data.exercises;

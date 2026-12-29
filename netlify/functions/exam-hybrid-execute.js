@@ -24,6 +24,8 @@ const { verifyGenTicketOrNull } = require('./lib/genTicketLib.js');
 const { resolveFromRoot } = require('./lib/projectRoot.js');
 const { writeHybridError } = require('./lib/hybridErrorLog.js');
 const { executeHybridLesenExamWeb, logHybridTraceReport } = require('./lib/hybridExamWebExecute.js');
+const { ProviderError, newAiRequestId, logAiError, publicAiErrorResponse } = require('./lib/aiErrors.js');
+const { releaseGenerationQuota } = require('./lib/releaseGeneration.js');
 
 let normalizeB1Topic;
 try {
@@ -105,10 +107,12 @@ function safeJsonResponse(statusCode, headers, body, extraHeaders = {}) {
       statusCode,
     });
     return jsonResponse(statusCode, headers, {
-      error: 'response_serialization_failed',
-      message: stringifyErr.message,
+      ok: false,
+      error: 'ai_unavailable',
+      message: 'AI is temporarily unavailable. Please try again later.',
+      requestId: newAiRequestId(),
+      billed: false,
       phase: 'respond',
-      errorLog: 'last-hybrid-error.json',
     });
   }
 }
@@ -132,6 +136,8 @@ exports.handler = async (event) => {
   const cors = corsHeaders(event, 'POST, OPTIONS');
   const noCache = { ...cors, 'Cache-Control': 'no-store' };
   let requestContext = { phase: 'init' };
+  const requestId = newAiRequestId();
+  let genTicketForRelease = null;
 
   if (event.httpMethod === 'OPTIONS') return { statusCode: 204, headers: cors };
   if (event.httpMethod !== 'POST') return jsonResponse(405, cors, { error: 'method_not_allowed' });
@@ -149,7 +155,7 @@ exports.handler = async (event) => {
     requestContext.phase = 'validate_body';
     const parsed = validateBody(body);
     if (parsed.errors?.length) {
-      return jsonResponse(400, cors, { error: 'invalid_fields', details: parsed.errors });
+      return jsonResponse(400, cors, { ok: false, error: 'invalid_request', message: 'That exam request could not be processed.', requestId, billed: false, details: parsed.errors.map((e) => String(e).split(':')[0]) });
     }
     requestContext = {
       phase: 'access_check',
@@ -170,6 +176,7 @@ exports.handler = async (event) => {
       });
     }
 
+    genTicketForRelease = parsed.genTicket;
     requestContext.phase = 'verify_ticket';
     const ticketPayload = verifyGenTicketOrNull(parsed.genTicket);
     if (!ticketPayload) {
@@ -187,10 +194,16 @@ exports.handler = async (event) => {
 
     if (needsLive && !skipLive) {
       if (!isAllowLiveGenEnabled()) {
+        await releaseGenerationQuota(event, { genTicket: parsed.genTicket }).catch(() => {});
         return liveGenDisabledResponse(jsonResponse, cors);
       }
       if (!process.env.GEMINI_API_KEY && !process.env.GOOGLE_API_KEY) {
-        return jsonResponse(503, cors, { error: 'gemini_misconfigured' });
+        await releaseGenerationQuota(event, { genTicket: parsed.genTicket }).catch(() => {});
+        return publicAiErrorResponse(jsonResponse, cors, new ProviderError('gemini_key_missing', {
+          provider: 'gemini',
+          upstreamCode: 'gemini_key_missing',
+          category: 'provider_auth_or_config',
+        }), { requestId, provider: 'gemini', operation: 'hybrid_exam_execute', billed: false, refund: 'released' });
       }
     }
 
@@ -244,23 +257,24 @@ exports.handler = async (event) => {
       releaseEligible: !result.validation?.valid && liveStats.failed > 0,
     });
   } catch (err) {
-    if (/timed out after/i.test(String(err.message || ''))) {
-      err.status = 504;
-      err.message = 'hybrid_execute_timeout';
-      err.details = {
-        hint: 'Netlify sync limit ~60s per call — client uses 55s; run one Teil per request',
-        original: err.message,
-      };
+    const timedOut = /timed out after/i.test(String(err.message || '')) || err?.name === 'TimeoutError' || err?.name === 'AbortError';
+    writeHybridError('exam-hybrid-execute', err, requestContext);
+    if (genTicketForRelease) {
+      await releaseGenerationQuota(event, { genTicket: genTicketForRelease }).catch((releaseErr) => {
+        logAiError({ requestId, operation: 'hybrid_generation_release', err: releaseErr, billed: true, refund: 'pending' });
+      });
     }
-    const status = Number(err.status) || 500;
-    const logged = writeHybridError('exam-hybrid-execute', err, requestContext);
-    return safeJsonResponse(status, cors, {
-      error: err.message || 'hybrid_execute_failed',
-      details: err.data || err.details || undefined,
-      phase: requestContext.phase || null,
-      errorLog: 'last-hybrid-error.json',
-      errorAt: logged.at,
-      errorWrittenTo: logged.writtenTo || null,
+    return publicAiErrorResponse(jsonResponse, cors, err, {
+      requestId,
+      provider: err?.provider || 'gemini',
+      operation: 'hybrid_exam_execute',
+      code: timedOut ? 'hybrid_execute_timeout' : undefined,
+      message: timedOut ? 'Exam generation timed out. No quota was used; please try again.' : undefined,
+      statusCode: timedOut ? 504 : 503,
+      category: timedOut ? 'provider_timeout' : undefined,
+      billed: false,
+      refund: 'released',
+      extra: { phase: requestContext.phase || null },
     });
   }
 };

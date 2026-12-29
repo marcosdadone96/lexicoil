@@ -17,14 +17,40 @@ function ticketSubForQuotaState(qState) {
  * so releaseGeneration can refund idempotently via decrementQuota({ requestId: nonce }).
  */
 async function linkTicketQuotaCharge(event, qState, nonce, quotaMeta) {
-  if (!nonce || !quotaMeta || quotaMeta.error) return;
+  if (!nonce || !quotaMeta || quotaMeta.error) return false;
   try {
     const store = getStoreForEvent(event);
     const scopeKey = qState.authenticated ? qState.qKey : qState.gKey;
     await writeIdempotentResult(store, quotaIdemKey(scopeKey, nonce), quotaMeta);
+    return true;
   } catch (err) {
     console.error('[releaseGeneration] link ticket quota charge failed:', err.message);
+    return false;
   }
+}
+
+async function markTicketReleased(store, ticketKey, ticketPayload, chunksUsed) {
+  return casWriteJson(
+    store,
+    ticketKey,
+    (current) => {
+      if (current?.delivered) {
+        return { skip: true, result: { released: false, reason: 'already_delivered' } };
+      }
+      return {
+        payload: {
+          ...(current || {}),
+          chunksUsed: current?.chunksUsed || chunksUsed || 0,
+          maxChunks: current?.maxChunks || ticketPayload.maxChunks,
+          released: true,
+          releaseState: 'completed',
+          releasedAt: current?.releasedAt || Date.now(),
+        },
+        result: { released: true },
+      };
+    },
+    { logTag: '[gentk-release-complete]' },
+  );
 }
 
 /**
@@ -61,19 +87,23 @@ async function releaseGenerationQuota(event, { genTicket } = {}) {
     store,
     ticketKey,
     (current) => {
-      if (current?.released) {
+      if (current?.released || current?.releaseState === 'completed') {
         return { skip: true, result: { released: false, reason: 'already_released' } };
       }
       if (current?.delivered) {
         return { skip: true, result: { released: false, reason: 'already_delivered' } };
       }
       const chunksUsed = current?.chunksUsed || 0;
+      // Pending blocks further chunks/delivery but remains retryable if the
+      // refund itself fails. Only mark released after refund succeeds.
       return {
         payload: {
+          ...(current || {}),
           chunksUsed,
           maxChunks: current?.maxChunks || ticketPayload.maxChunks,
-          released: true,
-          releasedAt: Date.now(),
+          released: false,
+          releaseState: 'pending',
+          releaseStartedAt: current?.releaseStartedAt || Date.now(),
         },
         result: { released: true, doRefund: true, chunksUsed },
       };
@@ -102,9 +132,12 @@ async function releaseGenerationQuota(event, { genTicket } = {}) {
       console.error('[releaseGeneration] releaseAiCreditConsumption failed:', err.message);
       return { released: false, reason: 'refund_failed' };
     }
-    if (refundMeta?.skipped && refundMeta.reason === 'no_charge') {
-      return { released: false, reason: 'no_increment' };
+    if (!refundMeta || (refundMeta.skipped && refundMeta.reason === 'no_charge')) {
+      console.error('[releaseGeneration] personal refund not confirmed', { scope: ticketPayload.scope, reason: refundMeta?.reason || 'empty_result' });
+      return { released: false, reason: 'refund_failed', retryable: true };
     }
+    const marked = await markTicketReleased(store, ticketKey, ticketPayload, casResult.chunksUsed).catch(() => null);
+    if (!marked?.released) return { released: false, reason: marked?.reason || 'refund_failed', retryable: true };
     const aiAfter = await getAiCredits(event).catch(() => ({}));
     return {
       released: true,
@@ -125,9 +158,12 @@ async function releaseGenerationQuota(event, { genTicket } = {}) {
     return { released: false, reason: 'refund_failed' };
   }
 
-  if (refundMeta?.skipped && refundMeta.reason === 'no_increment') {
-    return { released: false, reason: 'no_increment' };
+  if (!refundMeta || (refundMeta.skipped && refundMeta.reason === 'no_increment')) {
+    console.error('[releaseGeneration] quota refund not confirmed', { scope: ticketPayload.scope, reason: refundMeta?.reason || 'empty_result' });
+    return { released: false, reason: 'refund_failed', retryable: true };
   }
+  const marked = await markTicketReleased(store, ticketKey, ticketPayload, casResult.chunksUsed).catch(() => null);
+  if (!marked?.released) return { released: false, reason: marked?.reason || 'refund_failed', retryable: true };
 
   return {
     released: true,
@@ -168,7 +204,7 @@ async function deliverGenerationQuota(event, { genTicket } = {}) {
     store,
     ticketKey,
     (current) => {
-      if (current?.released) {
+      if (current?.released || current?.releaseState === 'pending' || current?.releaseState === 'completed') {
         return { skip: true, result: { delivered: false, reason: 'already_released' } };
       }
       if (current?.delivered) {
@@ -176,6 +212,7 @@ async function deliverGenerationQuota(event, { genTicket } = {}) {
       }
       return {
         payload: {
+          ...(current || {}),
           chunksUsed: current?.chunksUsed || 0,
           maxChunks: current?.maxChunks || ticketPayload.maxChunks,
           delivered: true,
@@ -241,7 +278,7 @@ async function renewGenerationTicket(event, { genTicket } = {}) {
   const store = getStoreForEvent(event);
   const ticketKey = `gentk:${payload.nonce}`;
   const row = await store.get(ticketKey, { type: 'json' }).catch(() => null);
-  if (row?.released || row?.delivered) {
+  if (row?.released || row?.releaseState === 'pending' || row?.releaseState === 'completed' || row?.delivered) {
     return { renewed: false, reason: row?.delivered ? 'already_delivered' : 'already_released' };
   }
 
