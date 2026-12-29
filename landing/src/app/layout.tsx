@@ -18,21 +18,21 @@ export const metadata: Metadata = {
     template: '%s | LexiCoil',
   },
   description:
-    'Every mistake becomes your next lesson. Practice official-style Goethe A2, Goethe B1 and Cambridge B1 exams today — save vocabulary and generate personalized tests. More certifications coming soon.',
+    'Every mistake becomes your next lesson. Practice official-style Goethe B1 and Cambridge B1 exams — save vocabulary and generate personalized tests.',
   openGraph: {
     type: 'website',
     url: 'https://lexicoil.com',
     siteName: 'LexiCoil',
     title: 'LexiCoil — Adaptive Language Exam Preparation',
     description:
-      'Turn exam mistakes into personalized practice. Goethe A2, Goethe B1 and Cambridge B1 available now; DELE and more CEFR levels coming soon.',
+      'Turn exam mistakes into personalized practice. Goethe B1 and Cambridge B1 available now.',
     images: [{ url: '/assets/brand/icon.png', width: 512, height: 512 }],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'LexiCoil — Adaptive Language Exam Preparation',
     description:
-      'Turn exam mistakes into personalized practice — Goethe B1 live now; more languages and levels on the roadmap.',
+      'Turn exam mistakes into personalized practice — Goethe B1 and Cambridge B1 available now.',
     images: ['/assets/brand/icon.png'],
   },
   alternates: { canonical: 'https://lexicoil.com' },

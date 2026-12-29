@@ -303,7 +303,6 @@ function renderGoalWizardHtml(isFirst){
     <div class="goal-tiles">
       <div class="goal-tile${w.subject==='de'?' sel':''}" onclick="selectWizSubject('de')"><span class="goal-pill">German</span><h3>Goethe-Institut</h3><span>${wizLevelRangeLabel('de')}</span></div>
       <div class="goal-tile${w.subject==='en'?' sel':''}" onclick="selectWizSubject('en')"><span class="goal-pill">English</span><h3>Cambridge English</h3><span>${wizLevelRangeLabel('en')}</span></div>
-      <div class="goal-tile${w.subject==='es'?' sel':''}" onclick="selectWizSubject('es')"><span class="goal-pill">Spanish</span><h3>DELE · Cervantes</h3><span>${wizLevelRangeLabel('es')}</span></div>
     </div>
     <p class="goal-step">Step 2 · Which level?</p>
     <div class="goal-levels">${wizLevelsFor(w.subject).map(l=>{const st=wizLevelStatus(w.subject,l);const soon=st==='soon';return`<span class="goal-lvl${w.level===l&&!soon?' sel':''}${soon?' goal-lvl--soon':''}" onclick="${soon?`openLevelSoonNotify('${w.subject}','${l}')`:`selectWizLevel('${l}')`}">${l}${soon?'<small class="goal-lvl-soon">Coming soon</small>':''}</span>`;}).join('')}</div>

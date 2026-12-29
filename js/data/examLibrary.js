@@ -232,7 +232,8 @@ const ExamLibrary = (() => {
   }
 
   function advertisedLevels(subject) {
-    return [...CANDIDATE_LEVELS];
+    if (showBetaLevels()) return [...CANDIDATE_LEVELS];
+    return subject === 'de' || subject === 'en' ? ['B1'] : [];
   }
 
   function getLevelUiStatus(subject, level) {

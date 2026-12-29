@@ -27,7 +27,7 @@ gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personali
 <meta property="og:url" content="https://lexicoil.com/">
 <meta property="og:site_name" content="LexiCoil">
 <meta property="og:title" content="LexiCoil — Language Exam Practice">
-<meta property="og:description" content="Practice official exams and turn your mistakes into a personalized study plan. Goethe & Cambridge A1–C2.">
+<meta property="og:description" content="Practice official-style Goethe B1 and Cambridge B1 exams and turn your mistakes into a personalized study plan.">
 <meta property="og:image" content="https://lexicoil.com/og-image.svg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -208,15 +208,12 @@ gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personali
         <select class="auth-field" id="rCert" style="flex:1;margin-bottom:0">
           <option value="de">🇩🇪 Goethe</option>
           <option value="en">🇬🇧 Cambridge</option>
-          <option value="es">🇪🇸 DELE</option>
         </select>
-        <select class="auth-field" id="rLevel" style="width:96px;margin-bottom:0;flex-shrink:0">
+        <select class="auth-field" id="rLevel" style="width:96px;margin-bottom:0;flex-shrink:0" aria-label="Level">
           <option value="B1">B1</option>
-          <option value="B2">B2</option>
-          <option value="C1">C1</option>
         </select>
       </div>
-      <p class="auth-guest-note" style="margin:0 0 12px;text-align:left">5 official mock exams/month on this level. Pro unlocks all languages &amp; levels.</p>
+      <p class="auth-guest-note" style="margin:0 0 12px;text-align:left">5 official mock exams/month and 6 AI credits/month on your chosen B1 certification. Pro includes both Goethe B1 and Cambridge B1.</p>
       <button class="btn-auth" id="btnRegister" type="submit">Create Account →</button>
       <p class="u-auth-legal">By registering you agree to our <a href="/terms" class="u-auth-link">Terms</a> and <a href="/privacy" class="u-auth-link">Privacy Policy</a>.</p>
     </form>
@@ -302,9 +299,8 @@ gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personali
   <p class="screen-sub">All vocabulary, progress, and exams stay inside this certification profile.</p>
   <div class="u-section-label">Certification</div>
   <div class="setup-grid" id="profileCertGrid">
-    <div class="setup-card" data-subject="de" onclick="selectProfileCert('de',this)"><h3>🇩🇪 Goethe</h3><p>Goethe-Institut · A1–C2</p></div>
-    <div class="setup-card" data-subject="en" onclick="selectProfileCert('en',this)"><h3>🇬🇧 Cambridge</h3><p>Cambridge English · A1–C2</p></div>
-    <div class="setup-card" data-subject="es" onclick="selectProfileCert('es',this)"><h3>🇪🇸 DELE</h3><p>Instituto Cervantes · A1–C2</p></div>
+    <div class="setup-card" data-subject="de" onclick="selectProfileCert('de',this)"><h3>🇩🇪 Goethe B1</h3><p>Goethe-Institut · B1</p></div>
+    <div class="setup-card" data-subject="en" onclick="selectProfileCert('en',this)"><h3>🇬🇧 Cambridge B1</h3><p>Cambridge English · B1 Preliminary</p></div>
   </div>
   <div class="u-section-label">Level</div>
   <div id="profileSwitcher" style="display:none;margin-bottom:18px"></div>

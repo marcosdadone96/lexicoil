@@ -2,7 +2,7 @@
 
 import { useAuthUi } from '@/context/AuthUiContext';
 import { tryExamAsGuest } from '@/lib/tryExam';
-import { PLAN_PRICING } from '@/lib/constants';
+import { AI_CREDIT_COSTS, PLAN_PRICING } from '@/lib/constants';
 import { Container } from '@/components/ui/Container';
 
 const PLANS = [
@@ -15,7 +15,7 @@ const PLANS = [
       `${PLAN_PRICING.free.examsPerMonth} official mock exams per month`,
       `${PLAN_PRICING.free.aiCreditsPerMonth} AI credits/month (quiz, speaking, writing, listening game)`,
       `${PLAN_PRICING.free.poolPreview} curated pool exams as a preview`,
-      'One language & level (e.g. Goethe B1)',
+      'One certification: Goethe B1 or Cambridge B1',
       'Vocabulary deck & flashcards',
       'Retake saved exams (free)',
     ],
@@ -30,11 +30,11 @@ const PLANS = [
     desc: 'Billed monthly. Cancel anytime.',
     features: [
       `${PLAN_PRICING.pro.examsPerMonth} exam generations per month`,
-      `${PLAN_PRICING.pro.aiCreditsPerMonth} AI credits/month (roll over unused)`,
+      `${PLAN_PRICING.pro.aiCreditsPerMonth} AI credits/month (roll over up to ${PLAN_PRICING.pro.aiCreditsRolloverMax} unused)`,
       'Personalized exams from your vocabulary',
-      'Full exam pool · grammar coaching · TTS',
+      'Exam pool access within monthly limits · grammar coaching · TTS',
       'Full AI writing & speaking feedback',
-      'Roadmap: all languages & levels · cloud sync',
+      'Both Goethe B1 and Cambridge B1 · cloud sync',
     ],
     cta: 'Create account',
     popular: true,
@@ -44,7 +44,7 @@ const PLANS = [
     name: 'Pro Max',
     price: PLAN_PRICING.proMax.priceLabel,
     period: 'month',
-    desc: 'For intensive prep — same Pro access, larger AI pool.',
+    desc: 'For intensive prep — same Pro access, more AI credits.',
     features: [
       `${PLAN_PRICING.proMax.examsPerMonth} exam generations per month`,
       `${PLAN_PRICING.proMax.aiCreditsPerMonth} AI credits/month`,
@@ -69,7 +69,7 @@ export function PricingSection() {
           </h2>
           <p className="mt-4 text-lg font-semibold text-[var(--text-secondary)]">
             Free includes {PLAN_PRICING.free.aiCreditsPerMonth} AI credits every month. Upgrade for personalized
-            exams and unlimited pool access.
+            exams and higher monthly limits.
           </p>
         </div>
 
@@ -112,8 +112,10 @@ export function PricingSection() {
         </div>
 
         <p className="mx-auto mt-8 max-w-2xl text-center text-xs font-semibold text-[var(--text-muted)]">
-          AI credits renew monthly. Speaking costs 2 credits · vocab quiz 2 · listening game 2 · writing 1 ·
-          personalized exams 3 (Pro only). Sample demos never use your quota.
+          AI credits renew monthly. Speaking costs {AI_CREDIT_COSTS.speaking} credits · vocab quiz{' '}
+          {AI_CREDIT_COSTS.vocabQuiz} · listening game {AI_CREDIT_COSTS.listeningGame} · writing{' '}
+          {AI_CREDIT_COSTS.writing} · personalized exams {AI_CREDIT_COSTS.personalizedExam} (Pro only).
+          Sample demos never use your quota.
         </p>
       </Container>
     </section>

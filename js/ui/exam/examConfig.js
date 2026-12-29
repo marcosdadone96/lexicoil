@@ -640,7 +640,7 @@ function showProfileSetup(){
     const h2=document.querySelector('#profileSetupScreen .screen-h1');
     const sub=document.querySelector('#profileSetupScreen .screen-sub');
     if(h2)h2.textContent='Your Free plan exam';
-    if(sub)sub.innerHTML=`Free includes one certification: <b>${esc(label)}</b>. You get <b>5 official mock exams</b> per month on this level, plus flashcards and free retakes. Upgrade to Pro for all languages, levels, and personalized practice.`;
+    if(sub)sub.innerHTML=`Free includes one certification: <b>${esc(label)}</b>. You get <b>5 official mock exams</b> per month on this level, plus flashcards and free retakes. Upgrade to Pro for both Goethe B1 and Cambridge B1 plus personalized practice.`;
     const btn=document.getElementById('btnProfileSave');
     if(btn){btn.disabled=false;btn.textContent='Continue →';btn.onclick=function(){goHome();};}
     const sw=document.getElementById('profileSwitcher');if(sw){sw.style.display='none';sw.innerHTML='';}

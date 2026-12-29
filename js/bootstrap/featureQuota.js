@@ -186,7 +186,7 @@
           : 'Personalized exams';
     const msg =
       (opts && opts.message) ||
-      `${label} requires Pro. Upgrade for full AI practice and unlimited pool access.`;
+      `${label} requires Pro. Upgrade for full AI practice and higher monthly limits.`;
     if (typeof notify === 'function') notify(msg, 'warn', 6000);
     else if (typeof lcToast === 'function') lcToast(msg, 'warn', 6000);
     if (typeof showUpgrade === 'function') showUpgrade();
@@ -949,7 +949,7 @@
       if (isPaidPlan()) {
         homeHint.textContent = `${rem} / ${max} exams remaining this month (${S.plan === 'pro_max' ? 'Pro Max' : 'Pro'}).${aiLine} ${quotaNote}`;
       } else if (!canGenerate()) {
-        homeHint.textContent = `You've used your ${max} exams this month.${aiLine} Upgrade to Pro for ${PRO_QUOTA}/month plus full pool access.`;
+        homeHint.textContent = `You've used your ${max} exams this month.${aiLine} Upgrade to Pro for ${PRO_QUOTA}/month plus higher AI limits.`;
       } else {
         const poolHint = !canUsePoolExam(S.subject, S.level)
           ? ` Pool preview limit reached (${poolPreviewLimit(S.subject, S.level)} exams).`
@@ -994,7 +994,7 @@
           ? `You've used all <b>${max}</b> guest exam generations on this device.<br>Register free for <b>${FREE_QUOTA}</b> standard exams/month synced across devices.`
           : plan === 'pro' || plan === 'pro_max'
             ? `You've used <b>${used}/${max}</b> exam generations this month.<br>Retake a saved exam without using quota, or wait until next month.`
-            : `You've used <b>${used}/${max}</b> official mocks this month.<br>Upgrade to Pro for all languages & levels plus full pool access, or retake a saved exam without using quota.`;
+            : `You've used <b>${used}/${max}</b> official mocks this month.<br>Upgrade to Pro for both Goethe B1 and Cambridge B1 plus higher monthly limits, or retake a saved exam without using quota.`;
     }
     document.getElementById('quotaExceededModal')?.classList.add('show');
   };

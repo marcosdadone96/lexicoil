@@ -4,10 +4,9 @@
   var VOCAB_KEY = 'lexicoil_demo_vocab';
   var LANGS = {
     de: { name: 'Goethe', flag: '🇩🇪', board: 'Goethe-Institut' },
-    en: { name: 'Cambridge', flag: '🇬🇧', board: 'Cambridge English' },
-    es: { name: 'DELE', flag: '🇪🇸', board: 'Instituto Cervantes' }
+    en: { name: 'Cambridge', flag: '🇬🇧', board: 'Cambridge English' }
   };
-  var LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+  var LEVELS = ['B1'];
   var TR_LANG = 'en';
 
   var BRUSH = {
@@ -15,11 +14,6 @@
       cert: 'Cambridge B1 Preliminary',
       q: 'Which activity does the writer enjoy most on weekends?',
       answer: 'B) Walking in the park with friends'
-    },
-    es: {
-      cert: 'DELE B1',
-      q: '¿Qué recomienda el artículo sobre el transporte urbano?',
-      answer: 'C) Usar la bicicleta para trayectos cortos'
     }
   };
 
@@ -51,18 +45,6 @@
         { day: 'Tue', text: 'Vocab review — saved words', tag: 'review' },
         { day: 'Wed', text: 'Use of English — weak tags', tag: 'weak' }
       ]
-    },
-    es: {
-      bars: [
-        { label: 'Comprensión lectora', pct: 82, tone: 'good' },
-        { label: 'Comprensión auditiva', pct: 54, tone: 'weak' },
-        { label: 'Vocabulario', pct: 61, tone: 'mid' },
-        { label: 'Gramática', pct: 48, tone: 'weak' }
-      ],
-      plan: [
-        { day: 'Lun', text: 'Audición — diálogos cortos', tag: 'weak' },
-        { day: 'Mar', text: 'Repaso de vocabulario guardado', tag: 'review' }
-      ]
     }
   };
 
@@ -76,11 +58,6 @@
       { label: 'Passive', pct: 68, tone: 'good' },
       { label: 'Conditionals', pct: 52, tone: 'mid' },
       { label: 'Reported speech', pct: 43, tone: 'weak' }
-    ],
-    es: [
-      { label: 'Voz pasiva', pct: 68, tone: 'good' },
-      { label: 'Condicional', pct: 52, tone: 'mid' },
-      { label: 'Subjuntivo', pct: 43, tone: 'weak' }
     ]
   };
 
@@ -251,19 +228,19 @@
     var langChips = Object.keys(LANGS).map(function(code){
       var avail = code === 'de';
       return '<button type="button" class="chip' + (state.lang === code ? ' on' : '') + '" data-lang="' + code + '">' +
-        LANGS[code].flag + ' ' + esc(LANGS[code].name) + (avail ? '' : ' <span class="chip-soon">Soon</span>') + '</button>';
+        LANGS[code].flag + ' ' + esc(LANGS[code].name) + (avail ? '' : ' <span class="chip-soon">In app</span>') + '</button>';
     }).join('');
     var lvlBtns = LEVELS.map(function(lv){
       var open = isOpenCell(state.lang, lv);
       var cls = 'chip' + (state.level === lv ? ' on' : '') + (open ? '' : ' chip--locked');
-      var soon = open ? '' : ' <span class="chip-soon">Soon</span>';
+      var soon = '';
       return '<button type="button" class="' + cls + '" data-level="' + lv + '"' + (open ? '' : ' disabled aria-disabled="true"') + '>' + lv + soon + '</button>';
     }).join('');
     var canStart = isOpenCell(state.lang, state.level);
     root.innerHTML =
       '<div class="demo-intro">' +
         '<h1 class="h1">Try LexiCoil — the full learning loop</h1>' +
-        '<p class="lede">Simulate official exams (Goethe, Cambridge, DELE), save vocabulary from real texts, turn your words into personalised practice, and get a weakness plan — preview it all offline, no account.</p>' +
+        '<p class="lede">Try a Goethe B1 sample exam, save vocabulary from real texts, turn your words into personalised practice, and get a weakness plan — preview it all offline, no account. Cambridge B1 is available in the full app.</p>' +
         '<ol class="demo-loop-outline">' +
           '<li>Take an official-format exam</li>' +
           '<li>Save words to your vocabulary</li>' +
@@ -277,7 +254,7 @@
         '<p class="seclbl" style="margin-top:14px">Level</p>' +
         '<div class="level-grid">' + lvlBtns + '</div>' +
         '<button type="button" class="btn btn-primary btn-block" id="btnStart"' + (canStart ? '' : ' disabled') + '>Start demo →</button>' +
-        (canStart ? '' : '<p class="note" style="margin-top:10px">Full interactive preview: <strong>German B1 (Goethe)</strong>. Other certifications and levels coming soon.</p>') +
+        (canStart ? '' : '<p class="note" style="margin-top:10px">This offline demo uses a <strong>Goethe B1</strong> sample. <strong>Cambridge B1</strong> is available in the full app.</p>') +
       '</div>' +
       '<p class="note">100% offline preview · sample content only · the live app syncs progress to your account.</p>';
     root.querySelectorAll('[data-lang]').forEach(function(btn){
@@ -384,12 +361,11 @@
       '<b>Sample structure:</b> Ziel nennen → Transport → Highlight → Empfehlung (ca. 1–2 Minuten).');
 
     html += '<div class="demo-brush card">' +
-      '<p class="seclbl">Also in English &amp; Spanish</p>' +
+      '<p class="seclbl">Also available: Cambridge B1</p>' +
       '<p class="demo-brush-row"><span class="demo-brush-flag">🇬🇧</span> <b>' + esc(BRUSH.en.cert) + '</b> — ' + esc(BRUSH.en.q) +
       ' <span class="demo-brush-ans">→ ' + esc(BRUSH.en.answer) + '</span></p>' +
-      '<p class="demo-brush-row"><span class="demo-brush-flag">🇪🇸</span> <b>' + esc(BRUSH.es.cert) + '</b> — ' + esc(BRUSH.es.q) +
       ' <span class="demo-brush-ans">→ ' + esc(BRUSH.es.answer) + '</span></p>' +
-      '<p class="note" style="margin:8px 0 0">Same loop in the full app for Cambridge and DELE.</p></div>';
+      '<p class="note" style="margin:8px 0 0">Same loop in the full app for Cambridge B1.</p></div>';
 
     return html;
   }
@@ -556,7 +532,7 @@
     return stepHeader('F', 'Unlock the full path') +
       '<div class="demo-reg-block">' +
         '<h2 class="h2">Create a free account to unlock the complete loop</h2>' +
-        '<p class="demo-reg-lede">Full exams for Goethe, Cambridge and DELE · cloud sync · weakness plans · no card required on free tier.</p>' +
+        '<p class="demo-reg-lede">Full exams for Goethe B1 and Cambridge B1 · cloud sync · weakness plans · no card required on free tier.</p>' +
         '<div class="demo-mode-pair">' +
           '<div class="demo-mode-card">' +
             '<p class="demo-mode-name">Exam mode</p>' +

@@ -102,16 +102,7 @@ function publishDemo() {
 }
 
 function writeSitemap() {
-  const examUrls = [
-    'goethe-a1',
-    'goethe-a2',
-    'goethe-b1',
-    'goethe-b2',
-    'goethe-c1',
-    'cambridge-b1',
-    'cambridge-b2',
-    'cambridge-c1',
-  ]
+  const examUrls = ['goethe-b1', 'cambridge-b1']
     .map(
       (slug) => `  <url>
     <loc>https://www.lexicoil.com/exams/${slug}</loc>
