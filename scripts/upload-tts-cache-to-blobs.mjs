@@ -70,7 +70,7 @@ if (!fs.existsSync(dir)) {
 }
 
 const targets = args.all
-  ? [['de', 'A2'], ['de', 'B1'], ['en', 'B1']]
+  ? [['de', 'B1'], ['en', 'B1']]
   : [[args.lang, args.level]];
 
 const planned = [];

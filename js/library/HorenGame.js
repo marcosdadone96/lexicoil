@@ -115,9 +115,11 @@ const HorenGame = (() => {
           audio.setAttribute('playsinline', '');
           audio.setAttribute('webkit-playsinline', '');
         }
-        audio.onended = () => resolve(true);
+        let started = false;
+        audio.onplaying = () => { started = true; };
+        audio.onended = () => resolve(started);
         audio.onerror = () => resolve(false);
-        audio.play().catch(() => resolve(false));
+        audio.play().then(() => { started = true; }).catch(() => resolve(false));
       } catch (_) {
         resolve(false);
       }
@@ -128,10 +130,15 @@ const HorenGame = (() => {
     return new Promise((resolve) => {
       try {
         if (typeof window === 'undefined' || !window.speechSynthesis) return resolve(false);
+        const voice = typeof bestBrowserVoice === 'function' ? bestBrowserVoice(lang) : null;
+        if (!voice) return resolve(false);
         const u = new SpeechSynthesisUtterance(String(text));
         u.lang = voiceFor(lang);
+        u.voice = voice;
         u.rate = 0.95;
-        u.onend = () => resolve(true);
+        let started = false;
+        u.onstart = () => { started = true; };
+        u.onend = () => resolve(started);
         u.onerror = () => resolve(false);
         window.speechSynthesis.speak(u);
       } catch (_) {

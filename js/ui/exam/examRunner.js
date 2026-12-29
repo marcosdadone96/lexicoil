@@ -800,89 +800,80 @@ function resolveListeningContext(id){
   }
   return{key,text,ttsVoice,examLang:d?.lang||S.subject||'en'};
 }
+const _listeningInFlight=new Set();
 async function playListeningPassage(id,ui,opts={}){
   if(typeof unlockWebAudio==='function')unlockWebAudio();
-  const d=S.examData;if(!d)return;
+  const d=S.examData;if(!d)return false;
   const ctx=resolveListeningContext(id);
   const{key,ttsVoice,examLang}=ctx;
   const rawText=String(ctx.text||'').trim();
-  if(!rawText)return;
-  // Lo que se sintetiza, sin la etiqueta de hablante: tiene que coincidir con
-  // pregenerate-tts.mjs o la cache no acierta.
+  if(!rawText)return false;
   const spokenText=typeof ListeningScript!=='undefined'?ListeningScript.singleVoiceText(rawText):rawText;
   const cacheText=typeof normalizeTtsQueryText==='function'?normalizeTtsQueryText(spokenText):spokenText;
   const playsKey=opts.playsKey||(id==='legacy'?'listenPlays':'listenPlays_'+key);
   if(S[playsKey]===undefined)S[playsKey]=2;
-  if(S[playsKey]<=0)return;
-  S[playsKey]--;
-  const rem=S[playsKey];
+  if(S[playsKey]<=0||_listeningInFlight.has(playsKey))return false;
+  _listeningInFlight.add(playsKey);
   const waveId=opts.waveId||(id==='legacy'?'listenWave':'listenWave_'+key);
   const btnId=opts.btnId||(id==='legacy'?'listenBtn':'listenBtn_'+key);
   const infoId=opts.infoId||(id==='legacy'?'listenInfo':'listenInfo_'+key);
   const wave=document.getElementById(waveId);
   const btn=document.getElementById(btnId);
   const info=document.getElementById(infoId);
-  const speechLang=ui?.speechLang||(examLang==='de'?'de-DE':examLang==='es'?'es-ES':'en-GB');
   const localeVoice=ttsVoice||(typeof ttsVoiceForLang==='function'?ttsVoiceForLang(examLang):examLang);
-  // Un turno único con hablante ("Man: …") lleva voz de su género; mismo cálculo que pregenerate-tts.
   const voice=typeof ListeningScript!=='undefined'&&ListeningScript.singleVoiceFor?ListeningScript.singleVoiceFor(rawText,examLang,localeVoice):localeVoice;
+  const level=String(d.level||S.level||'').toUpperCase();
+  const ttsOptions=(level==='B1'&&(examLang==='de'||examLang==='en'))?{purpose:'exam',level:'B1'}:{};
+  let committed=false;
+  const commitPlay=()=>{
+    if(committed)return;
+    committed=true;
+    S[playsKey]=Math.max(0,S[playsKey]-1);
+    if(typeof autosaveSession==='function')autosaveSession();
+  };
+  const remaining=()=>S[playsKey];
   const startWave=()=>{if(wave)wave.querySelectorAll('.wb').forEach(b=>b.classList.remove('paused'));};
   const stopWave=()=>{if(wave)wave.querySelectorAll('.wb').forEach(b=>b.classList.add('paused'));};
   const updateControls=(playing)=>{
     if(!btn)return;
+    btn.disabled=!!playing||remaining()<=0;
     if(playing){btn.textContent='■ Playing…';return;}
-    if(rem<=0){btn.disabled=true;btn.textContent=ui?.noPlays||'No plays left';}
-    else btn.textContent=`${ui?.play||'Play'} (${rem})`;
+    if(remaining()<=0)btn.textContent=ui?.noPlays||'No plays left';
+    else btn.textContent=`${ui?.play||'Play'} (${remaining()})`;
   };
-  const onDone=()=>{stopWave();updateControls(false);if(opts.onDone)opts.onDone(rem);};
+  const finish=(ok)=>{
+    _listeningInFlight.delete(playsKey);
+    stopWave();updateControls(false);
+    if(!ok&&info)info.textContent='Audio could not start. Your play was not used — please try again.';
+    if(!ok&&typeof notify==='function')notify('Audio could not start. Your play was not used.','warn',6000);
+    if(opts.onDone)opts.onDone(remaining(),ok);
+    return ok;
+  };
   startWave();updateControls(true);
   let played=false;
   const useMulti=typeof ListeningScript!=='undefined'&&ListeningScript.isMultiVoice(rawText);
   try{
     if(useMulti){
       const segments=ListeningScript.prepare(rawText,examLang);
-      await playMultiVoiceSegments(segments,examLang,()=>onDone());
-      played=true;
-    }
-    if(!played&&typeof fetchTtsAudio==='function'){
-      const hit=await fetchTtsAudio(cacheText,voice,examLang);
-      if(hit&&typeof playTtsHit==='function'){
-        played=await playTtsHit(hit,onDone);
-      }
-    }
-    if(!played&&typeof isPro==='function'&&isPro()&&typeof generateTtsAudio==='function'){
-      const gen=await generateTtsAudio(cacheText,voice,examLang);
-      if(gen&&typeof playTtsHit==='function'){
-        played=await playTtsHit(gen,onDone);
-      }
-    }
-  }catch(err){
-    console.warn('[TTS] server audio failed, falling back to browser speech:',err);
-  }
-  if(!played){
-    const finishBrowser=()=>{
-      if(id==='legacy'){
-        const ck=setInterval(()=>{
-          if(!window.speechSynthesis?.speaking){clearInterval(ck);onDone();}
-        },500);
-      }else{
-        setTimeout(onDone,Math.min(120000,rawText.length*55));
-      }
-    };
-    if(typeof _speakWithBrowser==='function'){
-      const ok=_speakWithBrowser(spokenText,examLang,finishBrowser);
-      if(!ok&&typeof notify==='function'){
-        notify('Audio unavailable in this browser. Install a German voice or try Chrome/Edge.','warn',7000);
-        onDone();
-      }
-    }else if(typeof speak==='function'){
-      speak(rawText,examLang);
-      finishBrowser();
+      // Commit only after every segment has sounded: partial failure is free.
+      played=await playMultiVoiceSegments(segments,examLang,null,{ttsOptions,onCommit:commitPlay});
     }else{
-      if(typeof notify==='function')notify('Audio playback is not available in this browser.','warn',6000);
-      onDone();
+      if(typeof fetchTtsAudio==='function'){
+        const hit=await fetchTtsAudio(cacheText,voice,examLang,ttsOptions);
+        if(hit&&typeof playTtsHit==='function')played=await playTtsHit(hit,null,commitPlay);
+      }
+      if(!played&&typeof isPro==='function'&&isPro()&&typeof generateTtsAudio==='function'){
+        const gen=await generateTtsAudio(cacheText,voice,examLang,ttsOptions);
+        if(gen&&typeof playTtsHit==='function')played=await playTtsHit(gen,null,commitPlay);
+      }
+      if(!played&&typeof _speakWithBrowser==='function'){
+        played=await new Promise((res)=>_speakWithBrowser(spokenText,examLang,(ok)=>res(ok===true),commitPlay));
+      }
     }
+  }catch(_){
+    played=false;
   }
+  return finish(played===true);
 }
 async function playHorenPart(id){
   const d=S.examData;if(!d?.horenParts)return;
@@ -1104,8 +1095,9 @@ async function playListening(){
   const isDE=S.examData.lang==='de';
   const ui=typeof examUiStrings==='function'?examUiStrings(resolveExamLang(S.examData,S.subject)):examUiStrings('en');
   await playListeningPassage('legacy',ui,{
-    onDone(rem){
+    onDone(rem,ok){
       const btn=document.getElementById('listenBtn'),info=document.getElementById('listenInfo');
+      if(!ok){if(btn){btn.disabled=false;btn.textContent=(isDE?'▶ Audio abspielen':'▶ Play Audio')+` (${rem})`;}if(info)info.textContent=isDE?'Audio konnte nicht starten. Die Wiedergabe wurde nicht verbraucht.':'Audio could not start. Your play was not used.';return;}
       if(rem>0){
         if(btn){btn.textContent=isDE?'▶ Erneut abspielen (1 übrig)':'▶ Play Again (1 left)';btn.disabled=false;}
         if(info)info.innerHTML=isDE?'<b>1 Wiedergabe übrig</b>':'<b>1 play remaining</b>';

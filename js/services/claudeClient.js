@@ -1262,7 +1262,7 @@ async function fetchStaticTtsUrl(text, voice, lang) {
   return null;
 }
 
-async function fetchTtsAudio(text, voice, lang) {
+async function fetchTtsAudio(text, voice, lang, opts = {}) {
   const normalized = normalizeTtsQueryText(text);
   const staticUrl = await fetchStaticTtsUrl(normalized, voice, lang);
   if (staticUrl) return { found: true, url: staticUrl, source: "static" };
@@ -1274,21 +1274,16 @@ async function fetchTtsAudio(text, voice, lang) {
       text: normalized,
       voice: voice || ttsVoiceForLang(lang),
       lang: lang || "",
+      purpose: opts.purpose || "",
+      level: opts.level || "",
     }),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    console.warn("[TTS] API lookup failed:", res.status, data.error || data);
-    return null;
-  }
-  if (!data.found || !data.audioBase64) {
-    console.warn("[TTS] cache miss for", normalized.length, "chars");
-    return null;
-  }
+  if (!res.ok || !data.found || !data.audioBase64) return null;
   return { ...data, source: "api" };
 }
 
-async function generateTtsAudio(text, voice, lang) {
+async function generateTtsAudio(text, voice, lang, opts = {}) {
   if (localStorage.getItem("lc_guest") === "1") return { unavailable: true, error: "guest" };
   const normalized = normalizeTtsQueryText(text);
   const res = await lcFetch(TTS_ENDPOINT, {
@@ -1298,6 +1293,8 @@ async function generateTtsAudio(text, voice, lang) {
       text: normalized,
       voice: voice || ttsVoiceForLang(lang),
       lang: lang || "",
+      purpose: opts.purpose || "",
+      level: opts.level || "",
     }),
   });
   const data = await res.json().catch(() => ({}));

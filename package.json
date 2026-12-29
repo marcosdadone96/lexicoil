@@ -233,7 +233,7 @@
     "test:duplicate-options-gate": "node scripts/lib/__tests__/duplicateOptionsGate.test.mjs",
     "audit:open-cloze:en": "node scripts/audit-en-open-cloze-gaps.mjs --lang en --level B1 --strict",
     "test:open-cloze-gate": "node scripts/lib/__tests__/openClozeGate.test.mjs",
-    "ci:content": "npm run build:availability && npm run validate:fidelity:all",
+    "ci:content": "npm run build:availability && npm run validate:exam-audio-manifest && npm run validate:fidelity:all",
     "ci:content:audit": "node scripts/audit-stored-exams.mjs",
     "pre-build-guard": "node scripts/pre-build-guard.mjs",
     "precommit:content": "npm run ci:content",
@@ -281,7 +281,11 @@
     "test:placeholders-gate": "node scripts/lib/__tests__/contentPlaceholders.test.mjs",
     "test:concurrency": "node scripts/lib/__tests__/mapWithConcurrency.test.mjs",
     "test:blob-strict": "node scripts/lib/__tests__/pushSeedBlobStrict.test.mjs",
-    "test:merge-segments": "node scripts/lib/__tests__/mergeSegments.test.mjs"
+    "test:merge-segments": "node scripts/lib/__tests__/mergeSegments.test.mjs",
+    "build:exam-audio-manifest": "node scripts/exam-audio-manifest.mjs --write",
+    "validate:exam-audio-manifest": "node scripts/exam-audio-manifest.mjs --check",
+    "verify:tts:b1": "node scripts/exam-audio-manifest.mjs --coverage",
+    "test:listening-guaranteed": "node scripts/test-listening-guaranteed.mjs"
   },
   "devDependencies": {
     "ajv": "^8.17.1"
