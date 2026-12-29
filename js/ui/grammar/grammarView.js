@@ -509,8 +509,12 @@
 
     bindNavClicks(host);
     bindScrollSpy(sections);
-    if (_state.sectionId) {
-      requestAnimationFrame(() => scrollToGrammarSection(_state.sectionId, false));
+    // QA #33: the scroll spy of a previous visit sets _state.sectionId on any scroll, so the page
+    // jumped to the first section when the route asked for none. Only honour the route's section.
+    if (_state.requestedSection) {
+      const target = _state.requestedSection;
+      _state.requestedSection = null;
+      requestAnimationFrame(() => scrollToGrammarSection(target, false));
     }
   }
 
@@ -537,6 +541,7 @@
     _state.level = String(level || 'A1').toUpperCase();
     _state.metaLang = metaLang || null;
     _state.sectionId = sectionId || null;
+    _state.requestedSection = sectionId || null;
     _state.query = '';
 
     const cfg = contentTypeConfig(_state.contentType);
