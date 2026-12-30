@@ -13,7 +13,7 @@ type SupabaseAuthClient = {
       password: string;
       options?: { data?: Record<string, string>; emailRedirectTo?: string };
     }) => Promise<{
-      data: { session?: { access_token?: string } | null };
+      data: { session?: { access_token?: string } | null; user?: { identities?: unknown[] } | null };
       error: { message?: string } | null;
     }>;
     signOut: (opts?: { scope?: 'local' | 'global' | 'others' }) => Promise<unknown>;
@@ -164,7 +164,7 @@ async function getSupabase(): Promise<SupabaseAuthClient | null> {
 
 function mapAuthError(code?: string) {
   const map: Record<string, string> = {
-    email_taken: 'Email already registered.',
+    email_taken: 'You already have an account with this email. Sign in, or use "Forgot password?".',
     bad_credentials: 'Invalid email or password.',
     email_not_confirmed: 'Please confirm your email before signing in.',
     too_many_registrations: 'Too many accounts created from this network. Try again tomorrow.',
@@ -172,11 +172,31 @@ function mapAuthError(code?: string) {
     auth_not_configured: 'Accounts are not configured on the server yet.',
     supabase_not_configured: 'Supabase is not configured on the server yet.',
     invalid_supabase_session: 'Session expired. Please sign in again.',
-    beta_invite_required: 'This beta is invite-only. Check your invite code.',
+    too_many_attempts: 'Too many attempts. Wait 15 minutes.',
+    beta_invite_required: 'This beta is invite-only. Check your invite code and try again.',
     beta_full: 'The beta is full (50 places). Thanks for your interest.',
     beta_not_configured: 'Beta registration is not open yet. Try again later.',
   };
   return (code && map[code]) || 'Authentication failed.';
+}
+
+/** Keeps the server code so the form can react to it, not only print it. */
+export class AuthError extends Error {
+  code: string;
+  constructor(code?: string) {
+    super(mapAuthError(code));
+    this.code = code || '';
+  }
+}
+
+const INVITE_KEY = 'lc_beta_invite'; // read by the app after the Google round trip
+
+export function rememberInviteCode(code: string) {
+  try {
+    if (code.trim()) localStorage.setItem(INVITE_KEY, code.trim());
+  } catch {
+    /* ignore */
+  }
 }
 
 function mapSupabaseError(err: { message?: string } | null) {
@@ -290,11 +310,11 @@ export async function exchangeSupabaseSession(
       access_token: accessToken,
       lang: combo?.lang,
       level: combo?.level,
-      inviteCode: (() => { try { return localStorage.getItem('lc_beta_invite') || ''; } catch { return ''; } })(),
+      inviteCode: (() => { try { return localStorage.getItem(INVITE_KEY) || ''; } catch { return ''; } })(),
     }),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(mapAuthError(data.error));
+  if (!res.ok) throw new AuthError(data.error);
   if (!data.user) throw new Error('No user received');
   persistSession(null, data.user);
   return data;
@@ -357,17 +377,17 @@ export async function logoutSession() {
   clearSessionStorage();
 }
 
-export async function loginWithEmail(email: string, password: string) {
+export async function loginWithEmail(email: string, password: string, inviteCode?: string) {
   const em = email.trim().toLowerCase();
 
   // Server-side login (Netlify Blobs + Supabase grant) — same path as the app shell.
   // Avoids direct browser → Supabase calls that fail on some mobile networks / ITP.
   const res = await apiFetch('/.netlify/functions/auth-login', {
     method: 'POST',
-    body: JSON.stringify({ email: em, password }),
+    body: JSON.stringify({ email: em, password, inviteCode: inviteCode || '' }),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(mapAuthError(data.error));
+  if (!res.ok) throw new AuthError(data.error);
   if (!data.user) throw new Error('Authentication failed.');
   persistSession(null, data.user);
   return data;
@@ -394,6 +414,15 @@ export async function registerWithEmail(
   if (cfg.supabase) {
     const sb = await getSupabase();
     if (!sb) throw new Error('Could not connect to authentication service.');
+    // Supabase sign-up does not know the code: check it before creating the identity.
+    const check = await apiFetch('/.netlify/functions/auth-invite-check', {
+      method: 'POST',
+      body: JSON.stringify({ email: em, inviteCode: inviteCode || '' }),
+    });
+    if (!check.ok) {
+      const failed = await check.json().catch(() => ({}));
+      throw new AuthError(failed.error);
+    }
     const { data, error } = await sb.auth.signUp({
       email: em,
       password,
@@ -408,6 +437,10 @@ export async function registerWithEmail(
       },
     });
     if (error) throw new Error(mapSupabaseError(error));
+    // Confirmed address: Supabase answers 200 with no identities and sends no email.
+    if (!data.session && Array.isArray(data.user?.identities) && !data.user.identities.length) {
+      throw new AuthError('email_taken');
+    }
     if (data.session?.access_token) {
       await exchangeSupabaseSession(data.session.access_token);
       return {};
@@ -425,7 +458,7 @@ export async function registerWithEmail(
     body: JSON.stringify({ name: name.trim(), email: em, password, lang, level, inviteCode: inviteCode || '' }),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(mapAuthError(data.error));
+  if (!res.ok) throw new AuthError(data.error);
   if (data.pendingConfirmation) {
     return { pendingConfirmation: true, email: data.email || em };
   }
@@ -471,6 +504,6 @@ export async function forgotPassword(email: string) {
   });
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
-    throw new Error(mapAuthError(data.error));
+    throw new AuthError(data.error);
   }
 }

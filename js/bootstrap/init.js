@@ -48,7 +48,7 @@ async function runInit(){
     if(lt)lt.textContent='Opening…';if(ls)ls.textContent='';
   }else paintDashboard();
   const oauthReturn=/[?&]code=/.test(location.search)||/access_token|refresh_token/i.test(location.hash||'');
-  let oauthMsg=null;
+  let oauthErr=null;
 
   let ok=await bootstrapAuth(8000);
   if(!ok&&oauthReturn&&typeof Auth!=='undefined'){
@@ -56,7 +56,7 @@ async function runInit(){
       await Auth.completeOAuthCallback();
       ok=await bootstrapAuth(8000);
     }catch(e){
-      oauthMsg=e.message||'Could not sign in.';
+      oauthErr=e;
     }
   }
   if(typeof Auth!=='undefined'&&Auth.isGuest&&Auth.isGuest()){
@@ -76,13 +76,25 @@ async function runInit(){
       if(ManualVocab.reclassifyStoredFlashcards()&&typeof saveFC==='function')saveFC();
     }
   }catch(e){lcDebug.warn('[post-sync fix]',e);}
-  if(oauthMsg){
-    lcDebug.warn('[auth] OAuth on load:',oauthMsg);
+  // bootstrapAuth swallows the beta rejection; without this the page just asked to sign in again.
+  if(!oauthErr&&!ok){
+    const le=typeof Auth!=='undefined'&&Auth.getLastExchangeError?Auth.getLastExchangeError():null;
+    if(le&&/^beta_/.test(le.code||''))oauthErr=le;
   }
+  if(oauthErr)lcDebug.warn('[auth] OAuth on load:',oauthErr.message);
   updBadges();updQuotaUI();
   const lp=new URLSearchParams(location.search);
   if(lp.get('demo')==='1'||lp.get('try')==='1'){
     location.replace('/demo');
+    return;
+  }
+  if(oauthErr&&!isAppAuthenticated()){
+    history.replaceState({},'',location.pathname);
+    switchTab('login');
+    showAuthOverlay();
+    show('homeScreen');
+    renderHomeScreen();
+    showAuthError(oauthErr.message?oauthErr:new Error('Could not sign in.'));
     return;
   }
   const authMode=lp.get('auth');

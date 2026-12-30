@@ -9,6 +9,18 @@ function switchTab(t){
   document.getElementById('registerForm').style.display=t==='register'?'':'none';
   document.getElementById('authMsg').textContent='';
 }
+function showLoginInvite(){const el=document.getElementById('lInvite');if(el)el.style.display='';}
+// A rejected sign-in must leave the person where they can fix it.
+function showAuthError(e){
+  if(e.code==='email_taken'){
+    const em=document.getElementById('rEmail').value.trim();
+    switchTab('login');
+    document.getElementById('lEmail').value=em;
+  }else if(e.code==='beta_invite_required'){
+    showLoginInvite();
+  }
+  setAMsg(e.message);
+}
 function setAMsg(m,ok){const el=document.getElementById('authMsg');el.textContent=m;el.className='auth-msg'+(ok?' ok':'');}
 function setAuthLoading(on,btnId,labelBusy,labelIdle){
   authBusy=on;
@@ -66,7 +78,7 @@ async function doRegister(){
     updUserBtn();
     setAMsg('Account created!',true);
     setTimeout(()=>{closeAuth();if(typeof ExamProfile!=='undefined'&&ExamProfile.needsOnboarding()&&!(typeof isFreeAccount==='function'&&isFreeAccount()))showProfileSetup();},600);
-  }catch(e){setAMsg(e.message);}
+  }catch(e){showAuthError(e);}
   finally{setAuthLoading(false,'btnRegister','Creating account…','Create Account →');}
 }
 async function doLogin(){
@@ -80,7 +92,7 @@ async function doLogin(){
     updUserBtn();
     setAMsg('Welcome back!',true);
     setTimeout(()=>{if(typeof restoreAppShellAfterAuth==='function')restoreAppShellAfterAuth();else closeAuth();},600);
-  }catch(e){setAMsg(e.message);}
+  }catch(e){showAuthError(e);}
   finally{setAuthLoading(false,'btnLogin','Signing in…','Sign In →');}
 }
 async function doForgotPassword(){

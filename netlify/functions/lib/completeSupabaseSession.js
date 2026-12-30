@@ -84,9 +84,12 @@ async function completeSupabaseSession(event, cors, accessToken, body = {}) {
     // First app session for a new Supabase/Google account: same beta invite
     // gate as email registration. The code arrives in the exchange body or in
     // the sign-up metadata; existing blob users are never gated.
-    const reservation = await reserveBetaPlace(
-      store, email, body.inviteCode || body.betaInviteCode || meta.beta_invite_code,
-    );
+    // Try both: either one can be stale (mistyped at sign-up, or cached in the browser).
+    const typed = body.inviteCode || body.betaInviteCode;
+    let reservation = await reserveBetaPlace(store, email, typed || meta.beta_invite_code);
+    if (reservation.error === 'beta_invite_required' && typed && meta.beta_invite_code) {
+      reservation = await reserveBetaPlace(store, email, meta.beta_invite_code);
+    }
     if (!reservation.ok) {
       return jsonResponse(reservation.status || 403, cors, { error: reservation.error });
     }

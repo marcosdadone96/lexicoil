@@ -28,9 +28,10 @@ function emailHash(email) {
 }
 
 function inviteCodeOk(code) {
-  const expected = String(process.env.BETA_INVITE_CODE || '').trim();
+  // Case-insensitive: the code is dictated and typed on phones.
+  const expected = String(process.env.BETA_INVITE_CODE || '').trim().toUpperCase();
   if (!expected) return null; // not configured: caller fails closed
-  const given = String(code || '').trim();
+  const given = String(code || '').trim().toUpperCase();
   if (!given || given.length !== expected.length) return false;
   try {
     return crypto.timingSafeEqual(Buffer.from(given), Buffer.from(expected));
@@ -73,6 +74,25 @@ async function reserveBetaPlace(store, email, inviteCode) {
   }
 }
 
+/** Same answer reserveBetaPlace would give, without taking a place. */
+async function checkBetaInvite(store, email, inviteCode) {
+  if (!betaGateEnabled()) return { ok: true, gated: false };
+  const codeOk = inviteCodeOk(inviteCode);
+  if (codeOk === null || !store) return { ok: false, status: 503, error: 'beta_not_configured' };
+  if (!codeOk) return { ok: false, status: 403, error: 'beta_invite_required' };
+  try {
+    const current = await store.get(COUNT_KEY, { type: 'json' });
+    const admitted = Array.isArray(current?.admitted) ? current.admitted : [];
+    if (admitted.length >= betaMaxUsers() && !admitted.includes(emailHash(email))) {
+      return { ok: false, status: 403, error: 'beta_full' };
+    }
+    return { ok: true, gated: true };
+  } catch (err) {
+    console.error('[beta-invite] check failed:', err.message);
+    return { ok: false, status: 503, error: 'beta_not_configured' };
+  }
+}
+
 /** Release a reservation when account creation then fails (e.g. email taken). */
 async function releaseBetaPlace(store, email) {
   if (!betaGateEnabled() || !store) return;
@@ -91,4 +111,4 @@ async function releaseBetaPlace(store, email) {
   }
 }
 
-module.exports = { betaGateEnabled, betaMaxUsers, reserveBetaPlace, releaseBetaPlace, COUNT_KEY };
+module.exports = { betaGateEnabled, betaMaxUsers, checkBetaInvite, reserveBetaPlace, releaseBetaPlace, COUNT_KEY };

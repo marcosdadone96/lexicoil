@@ -171,8 +171,46 @@ const Auth = (() => {
     if (typeof applyFreeCombo === 'function') applyFreeCombo(user);
   }
 
+  const INVITE_KEY = 'lc_beta_invite'; // shared with the landing sign-up form
+  let lastExchangeError = null;
+
+  /** Typed code first; the stored one survives the round trip to Google. */
   function readInviteCode() {
-    return String(document.getElementById('rInvite')?.value || '').trim();
+    const val = (id) => String(document.getElementById(id)?.value || '').trim();
+    const onLogin = document.getElementById('registerForm')?.style.display === 'none';
+    const typed = onLogin ? val('lInvite') || val('rInvite') : val('rInvite') || val('lInvite');
+    if (typed) return typed;
+    try {
+      return localStorage.getItem(INVITE_KEY) || '';
+    } catch {
+      return '';
+    }
+  }
+
+  function rememberInviteCode() {
+    const code = readInviteCode();
+    try {
+      if (code) localStorage.setItem(INVITE_KEY, code);
+    } catch {
+      /* private mode: the typed field still works */
+    }
+    return code;
+  }
+
+  function authError(code) {
+    const err = new Error(mapAuthError(code));
+    err.code = code || '';
+    return err;
+  }
+
+  /** Supabase sign-up does not know the code: check it before creating the identity. */
+  async function assertInviteCode(email) {
+    const { res, data } = await api('auth-invite-check', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, inviteCode: rememberInviteCode() }),
+    });
+    if (!res.ok) throw authError(data.error);
   }
 
   function pendingComboPayload() {
@@ -188,7 +226,16 @@ const Auth = (() => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ access_token: accessToken, inviteCode: readInviteCode(), ...combo }),
     });
-    if (!res.ok) throw new Error(mapAuthError(data.error));
+    if (!res.ok) {
+      lastExchangeError = authError(data.error);
+      throw lastExchangeError;
+    }
+    lastExchangeError = null;
+    try {
+      localStorage.removeItem(INVITE_KEY);
+    } catch {
+      /* ignore */
+    }
     clearGuest();
     clearLegacyToken();
     applyUser(data.user);
@@ -554,6 +601,7 @@ const Auth = (() => {
       if (!(await ensureSupabaseReady())) {
         throw new Error('Supabase auth is unavailable. Refresh the page and try again.');
       }
+      await assertInviteCode(em);
       const sb = SupabaseAuth.getClient();
       const { data, error } = await sb.auth.signUp({
         email: em,
@@ -569,6 +617,10 @@ const Auth = (() => {
         },
       });
       if (error) throw new Error(mapSupabaseError(error));
+      // Confirmed address: Supabase answers 200 with no identities and sends no email.
+      if (!data.session && Array.isArray(data.user?.identities) && !data.user.identities.length) {
+        throw authError('email_taken');
+      }
       if (data.session?.access_token) {
         await exchangeSupabaseSession(data.session.access_token);
         if (typeof LcAnalytics !== 'undefined') LcAnalytics.trackSignupCompleted({ lang: combo?.lang, level: combo?.level, surface: 'app' });
@@ -596,7 +648,7 @@ const Auth = (() => {
         inviteCode: readInviteCode(),
       }),
     });
-    if (!res.ok) throw new Error(mapAuthError(data.error));
+    if (!res.ok) throw authError(data.error);
     if (data.pendingConfirmation) {
       return { pendingConfirmation: true, email: data.email || em };
     }
@@ -621,9 +673,9 @@ const Auth = (() => {
     const { res, data } = await api('auth-login', {
       method: 'POST',
       headers: authHeaders(),
-      body: JSON.stringify({ email: em, password }),
+      body: JSON.stringify({ email: em, password, inviteCode: readInviteCode() }),
     });
-    if (!res.ok) throw new Error(mapAuthError(data.error));
+    if (!res.ok) throw authError(data.error);
     clearGuest();
     clearLegacyToken();
     applyUser(data.user);
@@ -641,6 +693,7 @@ const Auth = (() => {
     if (!(await ensureSupabaseReady())) {
       throw new Error('Could not connect to Supabase. Check your connection and try again.');
     }
+    rememberInviteCode();
     const { error } = await SupabaseAuth.getClient().auth.signInWithOAuth({
       provider: 'google',
       options: {
@@ -846,7 +899,7 @@ const Auth = (() => {
 
   function mapAuthError(code) {
     const map = {
-      email_taken: 'Email already registered.',
+      email_taken: 'You already have an account with this email. Sign in, or use "Forgot password?".',
       bad_credentials: 'Invalid email or password.',
       email_not_confirmed: 'Please confirm your email before signing in.',
       too_many_registrations: 'Too many accounts created from this network. Try again tomorrow.',
@@ -857,7 +910,7 @@ const Auth = (() => {
       supabase_not_configured: 'Supabase is not configured on the server yet.',
       invalid_supabase_session: 'Session expired. Please sign in again.',
       token_revoked: 'Session expired. Please sign in again.',
-      beta_invite_required: 'This beta is invite-only. Check your invite code.',
+      beta_invite_required: 'This beta is invite-only. Check your invite code and try again.',
       beta_full: 'The beta is full (50 places). Thanks for your interest.',
       beta_not_configured: 'Beta registration is not open yet. Try again later.',
     };
@@ -905,6 +958,7 @@ const Auth = (() => {
     login,
     signInWithGoogle,
     completeOAuthCallback,
+    getLastExchangeError: () => lastExchangeError,
     resendConfirmationEmail,
     forgotPassword,
     bootstrap,
