@@ -22,7 +22,7 @@ const test = async (name, fn) => { await fn(); n++; console.log('  ok', name); }
 await test('server override wins; the barrier throws only when off', () => {
   process.env.LC_AI_MODE = 'on'; assert.equal(mode.aiLive(), true); mode.assertAiLive('x');
   process.env.LC_AI_MODE = 'off'; assert.equal(mode.aiLive(), false);
-  assert.throws(() => mode.assertAiLive('x'), { code: 'ai_paused' });
+  assert.throws(() => mode.assertAiLive('x'), { code: 'beta_no_ai' });
 });
 
 await test('every server file that knows a provider host has the barrier', () => {
@@ -43,7 +43,7 @@ await test('paid requests are answered before any fetch or credit reservation', 
   for (const body of [{ correctWriting: true }, { generateVocabQuiz: true }, { startGeneration: true }, { prompt: 'x' }, { spellCheckWord: true, word: 'x' }]) {
     const r = await handler({ httpMethod: 'POST', headers: {}, body: JSON.stringify(body) });
     const d = JSON.parse(r.body);
-    assert.equal(d.error, 'ai_unavailable', JSON.stringify(body));
+    assert.equal(d.error, 'beta_no_ai', JSON.stringify(body));
     assert.equal(d.billed, false);
   }
   globalThis.fetch = real;

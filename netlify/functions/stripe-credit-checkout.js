@@ -21,7 +21,7 @@ exports.handler = async (event) => {
   }
 
   // Nobody should pay for AI credits while there is no AI to spend them on.
-  if (!aiLive()) return jsonResponse(503, cors, { error: 'credits_unavailable_in_beta' });
+  if (!aiLive()) return jsonResponse(503, cors, { error: 'beta_no_ai', code: 'beta_no_ai' });
 
   const secret = process.env.STRIPE_SECRET_KEY;
   if (!secret) {

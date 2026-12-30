@@ -263,7 +263,7 @@ exports.handler = async function handler(event) {
 
   // Beta without AI: answer before any credit is reserved or any provider is contacted.
   if (!aiLive() && isPaidAiRequest(body)) {
-    return jsonResponse(200, cors, { ok: false, error: 'ai_unavailable', message: 'AI features are switched off in this beta.', billed: false, correct: true, suggestion: null, skipped: true });
+    return jsonResponse(200, cors, { ok: false, error: 'beta_no_ai', code: 'beta_no_ai', message: 'AI features are switched off in this beta.', billed: false, correct: true, suggestion: null, skipped: true });
   }
 
   // ── spellCheckWord (lightweight Haiku hint — no credits) ─────────────────

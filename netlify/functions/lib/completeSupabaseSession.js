@@ -11,6 +11,7 @@ const {
   freeComboForResponse,
 } = require('./freeComboLib.js');
 const { mergeSupabasePlanIntoBlob } = require('./planSync.js');
+const { reserveBetaPlace } = require('./betaInvite.js');
 const sb = require('./supabaseAdmin.js');
 const { fetchSupabaseUser, readSupabaseEnv } = require('./supabaseAuthRest.js');
 
@@ -80,6 +81,15 @@ async function completeSupabaseSession(event, cors, accessToken, body = {}) {
   const comboFromMeta = parseFreeComboFromMeta(meta);
 
   if (!user) {
+    // First app session for a new Supabase/Google account: same beta invite
+    // gate as email registration. The code arrives in the exchange body or in
+    // the sign-up metadata; existing blob users are never gated.
+    const reservation = await reserveBetaPlace(
+      store, email, body.inviteCode || body.betaInviteCode || meta.beta_invite_code,
+    );
+    if (!reservation.ok) {
+      return jsonResponse(reservation.status || 403, cors, { error: reservation.error });
+    }
     user = ensureUserFreeCombo({
       name,
       email,

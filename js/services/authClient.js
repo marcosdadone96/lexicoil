@@ -171,6 +171,10 @@ const Auth = (() => {
     if (typeof applyFreeCombo === 'function') applyFreeCombo(user);
   }
 
+  function readInviteCode() {
+    return String(document.getElementById('rInvite')?.value || '').trim();
+  }
+
   function pendingComboPayload() {
     if (typeof readRegisterComboFromForm !== 'function') return {};
     const combo = readRegisterComboFromForm();
@@ -182,7 +186,7 @@ const Auth = (() => {
     const { res, data } = await api('auth-supabase-session', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ access_token: accessToken, ...combo }),
+      body: JSON.stringify({ access_token: accessToken, inviteCode: readInviteCode(), ...combo }),
     });
     if (!res.ok) throw new Error(mapAuthError(data.error));
     clearGuest();
@@ -559,6 +563,7 @@ const Auth = (() => {
             full_name: String(name || '').trim(),
             free_combo_lang: combo?.lang || 'de',
             free_combo_level: combo?.level || 'B1',
+            beta_invite_code: readInviteCode(),
           },
           emailRedirectTo: SupabaseAuth.getEmailRedirectUrl(),
         },
@@ -588,6 +593,7 @@ const Auth = (() => {
         password,
         lang: combo?.lang,
         level: combo?.level,
+        inviteCode: readInviteCode(),
       }),
     });
     if (!res.ok) throw new Error(mapAuthError(data.error));
@@ -851,6 +857,9 @@ const Auth = (() => {
       supabase_not_configured: 'Supabase is not configured on the server yet.',
       invalid_supabase_session: 'Session expired. Please sign in again.',
       token_revoked: 'Session expired. Please sign in again.',
+      beta_invite_required: 'This beta is invite-only. Check your invite code.',
+      beta_full: 'The beta is full (50 places). Thanks for your interest.',
+      beta_not_configured: 'Beta registration is not open yet. Try again later.',
     };
     return map[code] || 'Authentication failed.';
   }

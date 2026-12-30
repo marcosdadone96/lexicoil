@@ -185,7 +185,7 @@
     bar.id = 'lcBetaBar';
     bar.setAttribute('role', 'note');
     bar.style.cssText = 'text-align:center;font-size:12px;line-height:1.5;padding:7px 14px;background:rgba(255,180,60,.14);color:var(--text)';
-    bar.innerHTML = '<b>Beta</b> · Corrections are automatic, without AI, and only a guide. No credits are used.';
+    bar.innerHTML = '<b>Free beta</b> · Goethe B1 and Cambridge B1 included · Corrections are automatic, without AI, and only a guide. Pro is not on sale yet.';
     document.querySelector('.app')?.prepend(bar);
     const buy = document.getElementById('udBuyCredits');
     if (buy) buy.style.display = 'none';

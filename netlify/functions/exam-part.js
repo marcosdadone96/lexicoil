@@ -400,7 +400,7 @@ exports.handler = async (event) => {
       return jsonResponse(auth.status || 401, cors, { error: auth.error || 'login_required' });
     }
     // The quality gate for contributed parts needs AI review.
-    if (!aiLive()) return jsonResponse(503, cors, { error: 'ai_unavailable', saved: false });
+    if (!aiLive()) return jsonResponse(503, cors, { error: 'beta_no_ai', code: 'beta_no_ai', saved: false, billed: false });
 
     let body;
     try {

@@ -292,7 +292,8 @@
     "test:served-content-gate": "node scripts/test-served-content-gate.mjs",
     "test:analytics": "node scripts/test-lc-analytics.mjs && node scripts/test-cookie-consent.mjs",
     "test:demo-start": "node scripts/test-demo-start.mjs",
-    "test:vocab-quality-b1": "node scripts/test-vocab-quality-b1.mjs"
+    "test:vocab-quality-b1": "node scripts/test-vocab-quality-b1.mjs",
+    "test:beta-invite-50": "node scripts/test-beta-invite-50.mjs"
   },
   "devDependencies": {
     "ajv": "^8.17.1"

@@ -72,7 +72,15 @@ for (const rel of publicFiles) {
 }
 
 const terms = read('terms.html');
-for (const expected of [
+const aiLive = /const AI_LIVE = true;/.test(read('js/config/aiMode.js'));
+if (!aiLive) {
+  // Free invite beta: terms must not sell plans that checkout blocks.
+  for (const expected of ['invite-only beta for the first 50', 'both Goethe B1 and Cambridge B1', 'Pro is not on sale']) {
+    assert.ok(terms.includes(expected), `terms.html must include: ${expected}`);
+  }
+  assert.doesNotMatch(terms, /EUR 13\/month|EUR 24\/month|AI credits per month/);
+}
+for (const expected of aiLive ? [
   'Goethe B1',
   'Cambridge B1 Preliminary',
   'EUR 0/month',
@@ -89,7 +97,7 @@ for (const expected of [
   'renew monthly',
   'Manage subscription',
   'within 14 days of purchase',
-]) {
+] : []) {
   assert.ok(terms.includes(expected), `terms.html must include: ${expected}`);
 }
 assert.doesNotMatch(terms, /2 new exam generations|20 new exam generations/);

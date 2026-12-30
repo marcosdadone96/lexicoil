@@ -172,6 +172,9 @@ function mapAuthError(code?: string) {
     auth_not_configured: 'Accounts are not configured on the server yet.',
     supabase_not_configured: 'Supabase is not configured on the server yet.',
     invalid_supabase_session: 'Session expired. Please sign in again.',
+    beta_invite_required: 'This beta is invite-only. Check your invite code.',
+    beta_full: 'The beta is full (50 places). Thanks for your interest.',
+    beta_not_configured: 'Beta registration is not open yet. Try again later.',
   };
   return (code && map[code]) || 'Authentication failed.';
 }
@@ -287,6 +290,7 @@ export async function exchangeSupabaseSession(
       access_token: accessToken,
       lang: combo?.lang,
       level: combo?.level,
+      inviteCode: (() => { try { return localStorage.getItem('lc_beta_invite') || ''; } catch { return ''; } })(),
     }),
   });
   const data = await res.json().catch(() => ({}));
@@ -380,6 +384,7 @@ export async function registerWithEmail(
   email: string,
   password: string,
   combo?: RegisterCombo,
+  inviteCode?: string,
 ): Promise<RegisterResult> {
   const em = email.trim().toLowerCase();
   const lang = combo?.lang || 'de';
@@ -397,6 +402,7 @@ export async function registerWithEmail(
           full_name: name.trim(),
           free_combo_lang: lang,
           free_combo_level: level,
+          beta_invite_code: inviteCode || '',
         },
         emailRedirectTo: emailRedirectUrl(),
       },
@@ -416,7 +422,7 @@ export async function registerWithEmail(
 
   const res = await apiFetch('/.netlify/functions/auth-register', {
     method: 'POST',
-    body: JSON.stringify({ name: name.trim(), email: em, password, lang, level }),
+    body: JSON.stringify({ name: name.trim(), email: em, password, lang, level, inviteCode: inviteCode || '' }),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(mapAuthError(data.error));

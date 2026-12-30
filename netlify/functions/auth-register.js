@@ -12,6 +12,7 @@ const {
 const { corsHeaders, parseJsonBody, authSessionResponse, jsonResponse } = require('./lib/http.js');
 const { parseFreeComboFromBody, ensureUserFreeCombo, freeComboForResponse } = require('./lib/freeComboLib.js');
 const { checkIpRateLimit, recordIpRateLimitHit } = require('./lib/ipRateLimit.js');
+const { reserveBetaPlace, releaseBetaPlace } = require('./lib/betaInvite.js');
 const {
   skipEmailVerify,
   createEmailVerifyToken,
@@ -56,6 +57,17 @@ exports.handler = async (event) => {
 
   const key = userKey(email);
 
+  // Beta gate: new accounts need an invite code and a free place (max 50).
+  // Existing emails keep the normal email_taken path without consuming a place.
+  let betaReservation = null;
+  const existingUser = store ? await store.get(key, { type: 'json' }).catch(() => null) : null;
+  if (!existingUser) {
+    betaReservation = await reserveBetaPlace(store, email, body.inviteCode || body.betaInviteCode);
+    if (!betaReservation.ok) {
+      return jsonResponse(betaReservation.status || 403, cors, { error: betaReservation.error });
+    }
+  }
+
   const requireVerify = !skipEmailVerify();
   const user = ensureUserFreeCombo({
     name,
@@ -72,6 +84,7 @@ exports.handler = async (event) => {
   // B-3 fix: atomic write with onlyIfNew — prevents race-condition account overwrite
   const writeResult = await store.setJSON(key, user, { onlyIfNew: true });
   if (writeResult && writeResult.modified === false) {
+    if (betaReservation?.gated && !betaReservation.already) await releaseBetaPlace(store, email);
     return jsonResponse(409, cors, { error: 'email_taken' });
   }
 
