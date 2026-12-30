@@ -1034,8 +1034,8 @@ function renderExam(){
   if(d.sprechen&&!isQ){
     const lang=isDE?'de-DE':'en-GB';
     const teil=d.sprechen.teil||(isDE?'Sprechen':'Speaking');
-    const speakFmt=isDE?`Ihre Antwort (mind. ${d.sprechen.minExchanges} Wechsel, Format <b>Ich:</b>):`:`Your response (min ${d.sprechen.minExchanges} exchanges, format <b>Me:</b>):`;
-    const micHtml=typeof renderSpeakingMicHtml==='function'?renderSpeakingMicHtml('speakAns',S.subject):`<textarea class="write-field" id="speakAns" style="min-height:180px" placeholder="${isDE?'Ich:':'Me:'}" oninput="updProg()"></textarea>`;
+    const speakFmt=isDE?'Ihre Antwort: Sprechen oder schreiben Sie <b>nur Ihre eigenen Sätze</b>.':'Your response: say or write <b>only your own sentences</b>.';
+    const micHtml=typeof renderSpeakingMicHtml==='function'?renderSpeakingMicHtml('speakAns',S.subject):`<textarea class="write-field" id="speakAns" style="min-height:180px" placeholder="${isDE?'Ihre Antwort…':'Your answer…'}" oninput="updProg()"></textarea>`;
     secs+=`<section class="module-wrap"><div class="module-tag tag-sprechen">${esc(teil)}</div><h2 class="module-title">${isDE?'Sprechen':'Speaking'}</h2><p class="module-desc">${esc(d.sprechen.situation||'')}</p><div class="speak-points">${(d.sprechen.points||[]).map(p=>`<div class="speak-point">${esc(p)}</div>`).join('')}</div><div class="starter-msg"><div class="starter-av">${isDE?'P':'E'}</div><div><div class="starter-who">${esc(d.sprechen.roleB||'')}</div><div class="starter-line">${esc(d.sprechen.starterLine||'')}</div></div></div><button class="btn-sm blue" onclick="speak(${jsLit(d.sprechen.starterLine||'')},${jsLit(lang)})" style="margin-bottom:10px">${isDE?'Anfangssatz anhören':'Hear starter line'}</button><div style="font-size:12px;color:var(--text-muted);margin-bottom:7px">${speakFmt}</div>${micHtml}</section>`;
   }
   const isDemo=!!d.demo||!!S.isDemo;

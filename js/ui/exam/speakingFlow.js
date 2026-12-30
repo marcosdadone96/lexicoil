@@ -150,8 +150,8 @@ const SpeakingFlow = (() => {
     // The real task is done in pairs: tell a learner on their own what to do.
     if (!isSoloPresentationTeil(part) && [1, 3].includes(teil)) {
       hint += (hint ? '<br>' : '') + (de
-        ? 'In der Prüfung sprechen Sie zu zweit. Allein üben Sie so: Übernehmen Sie beide Rollen oder schreiben Sie nur Ihre eigenen Sätze.'
-        : 'In the exam you speak with a partner. On your own, play both roles or write only your own lines.');
+        ? 'In der Prüfung sprechen Sie zu zweit. Allein üben Sie Ihre eigene Rolle: Machen Sie Vorschläge, begründen Sie sie und stellen Sie Fragen.'
+        : 'In the exam you speak with a partner. On your own, practise your part: make suggestions, give reasons and ask questions.');
     }
     return `
       <div class="speak-path speak-path--solo speak-path--only">

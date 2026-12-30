@@ -35,7 +35,7 @@ function examUiStrings(lang) {
       card: 'Karte:',
       me: 'Ich:',
       examiner: 'Prüfer:',
-      speakFmt: 'Ihre Antwort: Beginnen Sie jede eigene Zeile mit <b>Ich:</b> und Zeilen der Prüferin / des Prüfers mit <b>Prüfer:</b>.',
+      speakFmt: 'Ihre Antwort: Sprechen oder schreiben Sie <b>nur Ihre eigenen Sätze</b>. Die Fragen müssen Sie nicht vorlesen.',
       modHint:
         'Das Modul besteht aus mehreren Teilen. Für jede Aufgabe gibt es nur eine richtige Lösung.',
       modHintOpen:
@@ -80,7 +80,7 @@ function examUiStrings(lang) {
       card: 'Tarjeta:',
       me: 'Yo:',
       examiner: 'Examinador:',
-      speakFmt: 'Su respuesta: empiece cada línea suya con <b>Yo:</b> y las del examinador con <b>Examinador:</b>.',
+      speakFmt: 'Su respuesta: diga o escriba <b>solo sus propias frases</b>. No hace falta leer las preguntas en voz alta.',
       modHint: 'Esta prueba tiene varias partes. Solo hay una respuesta correcta por tarea.',
       modHintOpen: 'Esta prueba tiene varias partes. No hay una única respuesta correcta: se evalúan el contenido y la lengua.',
       partial: '⚠ Esta parte no se pudo generar por completo.',
@@ -121,7 +121,7 @@ function examUiStrings(lang) {
     card: 'Card:',
     me: 'Me:',
     examiner: 'Examiner:',
-    speakFmt: 'Your response: start each of your lines with <b>Me:</b> and the examiner’s lines with <b>Examiner:</b>.',
+    speakFmt: 'Your response: say or write <b>only your own sentences</b>. You do not need to read the questions aloud.',
     modHint: 'This paper has several parts. There is only one correct answer for each task.',
     modHintOpen: 'This paper has several parts. There is no single correct answer — content and language are assessed.',
     partial: '⚠ This section could not be fully generated.',
