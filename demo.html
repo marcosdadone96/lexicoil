@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500});</script>
 <title>LexiCoil — Product demo</title>
-<meta name="description" content="Explore the full LexiCoil loop offline: official exam simulation, vocabulary capture, personalised practice, weakness tracking, and spaced review. No account required.">
+<meta name="description" content="Explore the full LexiCoil loop: official exam simulation, vocabulary capture, personalised practice, weakness tracking, and spaced review. No account required.">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/css/app-screens.css">
@@ -289,9 +289,9 @@
         '<p class="seclbl" style="margin-top:14px">Level</p>' +
         '<div class="level-grid">' + lvlBtns + '</div>' +
         '<button type="button" class="btn btn-primary btn-block" id="btnStart"' + (canStart ? '' : ' disabled') + '>Start demo →</button>' +
-        (canStart ? '' : '<p class="note" style="margin-top:10px">This offline demo uses a <strong>Goethe B1</strong> sample. <strong>Cambridge B1</strong> is available in the full app.</p>') +
+        (canStart ? '' : '<p class="note" style="margin-top:10px">This demo uses a <strong>Goethe B1</strong> sample. <strong>Cambridge B1</strong> is available in the full app.</p>') +
       '</div>' +
-      '<p class="note">100% offline preview · sample content only · the live app syncs progress to your account.</p>';
+      '<p class="note">Sample content only · the live app syncs progress to your account.</p>';
     root.querySelectorAll('[data-lang]').forEach(function(btn){
       btn.addEventListener('click', function(){
         state.lang = btn.dataset.lang;

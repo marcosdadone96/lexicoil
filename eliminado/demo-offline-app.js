@@ -234,7 +234,7 @@
 
   function renderPick(){
     state.view = 'pick';
-    badge.textContent = 'Demo · offline · no account';
+    badge.textContent = 'Demo · no account needed';
     setUrl();
     var langChips = Object.keys(LANGS).map(function(code){
       var avail = code === 'de';
@@ -265,9 +265,9 @@
         '<p class="seclbl" style="margin-top:14px">Level</p>' +
         '<div class="level-grid">' + lvlBtns + '</div>' +
         '<button type="button" class="btn btn-primary btn-block" id="btnStart"' + (canStart ? '' : ' disabled') + '>Start demo →</button>' +
-        (canStart ? '' : '<p class="note" style="margin-top:10px">This offline demo uses a <strong>Goethe B1</strong> sample. <strong>Cambridge B1</strong> is available in the full app.</p>') +
+        (canStart ? '' : '<p class="note" style="margin-top:10px">This demo uses a <strong>Goethe B1</strong> sample. <strong>Cambridge B1</strong> is available in the full app.</p>') +
       '</div>' +
-      '<p class="note">100% offline preview · sample content only · the live app syncs progress to your account.</p>';
+      '<p class="note">Sample content only · the live app syncs progress to your account.</p>';
     root.querySelectorAll('[data-lang]').forEach(function(btn){
       btn.addEventListener('click', function(){
         state.lang = btn.dataset.lang;
