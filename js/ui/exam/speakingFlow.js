@@ -73,6 +73,11 @@ const SpeakingFlow = (() => {
     return `<textarea class="write-field" id="${fid}" style="min-height:160px" placeholder="${ph}" oninput="typeof updProg==='function'&&updProg()"></textarea>`;
   }
 
+  /** Cambridge Part 2 says "Look at the photograph", but no exam has a picture file yet. */
+  function needsPhotoNote(part, ui, intro) {
+    return !isDe(ui) && Number(part?.teil) === 2 && !part?.photoDescriptions?.length && /\bphoto(graph)?\b/i.test(intro);
+  }
+
   /** Shared Aufgabe chrome for all Sprechen Teile / levels (A2 cards, B1 bullets, T2 slides, A2 T3 agendas). */
   function renderSprechenBriefing(briefing, part, ui) {
     const de = isDe(ui);
@@ -125,8 +130,13 @@ const SpeakingFlow = (() => {
         )
         .join('')}</div>`;
     } else if (bullets.length) {
-      const ptsLabel = de ? 'Punkte zum Besprechen' : 'Points to cover';
+      const asks = bullets.filter((p) => /\?\s*$/.test(p)).length > bullets.length / 2;
+      const ptsLabel = de ? 'Punkte zum Besprechen' : asks ? 'Questions' : 'Points to cover';
       h += `<div class="speak-points-label">${esc(ptsLabel)}</div><div class="speak-points speak-brief-slides speak-brief-bullets">${bullets.map((p) => `<div class="speak-brief-item speak-point">${esc(p)}</div>`).join('')}</div>`;
+    }
+
+    if (needsPhotoNote(part, ui, intro)) {
+      h += '<div class="speak-brief-item speak-point">There is no photo in this beta yet. Imagine the scene in the text and describe it in your own words.</div>';
     }
 
     if (briefing.outro) {
@@ -143,12 +153,13 @@ const SpeakingFlow = (() => {
     if (isSoloPresentationTeil(part)) {
       hint = de
         ? 'Einzelpräsentation — sprechen Sie ins Mikrofon oder schreiben Sie Ihren Text (ohne Übungspartner).'
-        : 'Individual presentation — speak or type your transcript (no AI partner).';
+        : 'You do this part on your own: speak or type your answer.';
     } else if (de && examLevel(part) === 'B2' && Number(part?.teil) === 2) {
       hint = 'Diskussion — sprechen Sie ins Mikrofon oder schreiben Sie Ihren Text (Free). Pro: Gespräch mit Partner/in.';
     }
     // The real task is done in pairs: tell a learner on their own what to do.
-    if (!isSoloPresentationTeil(part) && [1, 3].includes(teil)) {
+    // Cambridge Part 1 is with the examiner; the pair work is in Parts 3 and 4.
+    if (!isSoloPresentationTeil(part) && (de ? [1, 3] : [3, 4]).includes(teil)) {
       hint += (hint ? '<br>' : '') + (de
         ? 'In der Prüfung sprechen Sie zu zweit. Allein üben Sie Ihre eigene Rolle: Machen Sie Vorschläge, begründen Sie sie und stellen Sie Fragen.'
         : 'In the exam you speak with a partner. On your own, practise your part: make suggestions, give reasons and ask questions.');

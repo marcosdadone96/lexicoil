@@ -248,7 +248,8 @@
     const slides = Array.isArray(part?.slides) ? part.slides : [];
     const explicit = (part?.points || part?.prompts || [])
       .map((p) => String(p || '').trim())
-      .filter(Boolean);
+      // Cambridge parts carry the task type here ("photo_description", "interview"): ours, not the learner's.
+      .filter((p) => p && !/^[a-z]+(_[a-z]+)*$/.test(p));
 
     if (slides.length) {
       return {

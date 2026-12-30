@@ -99,4 +99,18 @@ test('English writing feedback has no German labels', () => {
   assert.equal(r.grammarPoints[0].tag, 'verb forms');
 });
 
+test('no Cambridge exam shows internal task names as points to cover', () => {
+  const B = require('../js/engine/sprechenBriefing.js');
+  const brief = B.briefingForPart || B.SprechenBriefing?.briefingForPart || globalThis.SprechenBriefing.briefingForPart;
+  const raw = JSON.parse(read('data/exams/en_B1.json'));
+  let parts = 0;
+  for (const e of Array.isArray(raw) ? raw : raw.exams) for (const p of e.sprechenParts || e.speakingParts) {
+    parts++;
+    const b = brief(p);
+    assert.ok(b.intro, `${e.id} part ${p.teil}: no task text`);
+    for (const x of b.bullets) assert.doesNotMatch(x, /^[a-z]+(_[a-z]+)*$/, `${e.id} part ${p.teil}`);
+  }
+  assert.equal(parts, 64);
+});
+
 console.log(`\ntest-speaking-mic-cambridge: ${n} OK`);
