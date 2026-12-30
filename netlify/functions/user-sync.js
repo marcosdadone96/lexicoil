@@ -12,6 +12,7 @@
  */
 
 const { getStoreForEvent }    = require('./lib/blobStore.js');
+const { aiLive } = require('../../js/config/aiMode.js');
 const { getJwtSecret, requireAuth, syncKey, userKey } = require('./lib/authLib.js');
 const { corsHeaders, parseJsonBody, jsonResponse } = require('./lib/http.js');
 const sb = require('./lib/supabaseAdmin.js');
@@ -454,6 +455,7 @@ function vocabBgSecret() {
 }
 
 async function fireVocabBgTrigger(event, email, requestId) {
+  if (!aiLive()) return;
   const secret = vocabBgSecret();
   if (!secret) return;
   const base =

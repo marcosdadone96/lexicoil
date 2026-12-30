@@ -10,6 +10,7 @@
  * before save. Auto-approve requires verified:true when EXAM_ANSWER_KEY_VERIFY=1.
  */
 const { randomUUID } = require('crypto');
+const { aiLive } = require('../../js/config/aiMode.js');
 const { getStoreForEvent } = require('./lib/blobStore.js');
 const { verifyAuthToken } = require('./lib/authLib.js');
 const { corsHeaders, getBearer, parseJsonBody, jsonResponse } = require('./lib/http.js');
@@ -31,6 +32,7 @@ exports.handler = async (event) => {
     return jsonResponse(405, cors, { error: 'method_not_allowed' });
   }
 
+  if (!aiLive()) return jsonResponse(503, cors, { error: 'beta_no_ai', code: 'beta_no_ai', billed: false });
   const auth = verifyAuthToken(getBearer(event));
   if (!auth.ok) {
     return jsonResponse(401, cors, { error: 'login_required' });

@@ -1,10 +1,18 @@
-/** Free plan — one certification combo, 5 official mocks/month. */
+/** Free plan — one certification combo, 5 official mocks/month.
+ * Beta exception: while the no-AI beta is on (LcAiMode.aiLive() === false),
+ * every beta account can practise BOTH Goethe B1 and Cambridge B1 so reviewers
+ * can complete both certifications. Turning AI live restores Free = one
+ * certification, Pro = both, with no data migration (freeCombo is kept). */
 (function (global) {
   const LS_COMBO = 'lc_pending_combo';
   const DEFAULT = { lang: 'de', level: 'B1' };
 
   function isGuest() {
     return typeof Auth !== 'undefined' && Auth.isGuest && Auth.isGuest();
+  }
+
+  function betaBothCertifications() {
+    return typeof LcAiMode !== 'undefined' && !LcAiMode.aiLive();
   }
 
   function isFreeAccount() {
@@ -85,6 +93,26 @@
     if (typeof renderProfileBar === 'function') renderProfileBar();
   }
 
+  function lockProfilesToBothCertifications(activeCombo) {
+    if (typeof ExamProfile === 'undefined') return;
+    const active = normalizeCombo(activeCombo);
+    const profiles = ['de', 'en'].map((lang) => ({
+      id: `${lang}_B1`,
+      subject: lang,
+      level: 'B1',
+      label: comboLabel({ lang, level: 'B1' }),
+      createdAt: Date.now(),
+    }));
+    localStorage.setItem('lc_profiles', JSON.stringify(profiles));
+    localStorage.setItem('lc_active_profile', `${active.lang}_B1`);
+    localStorage.setItem('lc_goal', JSON.stringify({ subject: active.lang, level: 'B1' }));
+    if (typeof S !== 'undefined') {
+      S.subject = active.lang;
+      S.level = 'B1';
+    }
+    if (typeof renderProfileBar === 'function') renderProfileBar();
+  }
+
   function applyFreeCombo(user) {
     if (!user || user.guest || user.pro || user.plan === 'pro') {
       if (typeof S !== 'undefined') S.freeCombo = null;
@@ -92,11 +120,13 @@
     }
     const combo = normalizeCombo(user.freeCombo || readPendingCombo() || DEFAULT);
     if (typeof S !== 'undefined') S.freeCombo = combo;
-    lockProfilesToCombo(combo);
+    if (betaBothCertifications()) lockProfilesToBothCertifications(combo);
+    else lockProfilesToCombo(combo);
     clearPendingCombo();
   }
 
   function canAccessCombo(lang, level) {
+    if (betaBothCertifications() && ['de', 'en'].includes(lang) && level === 'B1') return true;
     if (!isFreeAccount()) return true;
     const fc = getFreeCombo() || DEFAULT;
     return fc.lang === lang && fc.level === level;
@@ -123,4 +153,5 @@
   global.canAccessCombo = canAccessCombo;
   global.requireProForCombo = requireProForCombo;
   global.freeComboLabel = comboLabel;
+  global.betaBothCertifications = betaBothCertifications;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -124,6 +124,9 @@ exports.handler = async (event) => {
     return jsonResponse(405, cors, { error: 'method_not_allowed' });
   }
 
+  if (!aiLive() && event.httpMethod === 'POST') {
+    return jsonResponse(503, cors, { error: 'beta_no_ai', code: 'beta_no_ai', billed: false });
+  }
   const store = getStoreForEvent(event);
   if (!store) return jsonResponse(503, cors, { error: 'store_unavailable' });
 
@@ -178,7 +181,7 @@ exports.handler = async (event) => {
   }
 
   if (!aiLive() && (action === 'start' || action === 'turn')) {
-    return jsonResponse(503, cors, { error: 'ai_unavailable', billed: false });
+    return jsonResponse(503, cors, { error: 'beta_no_ai', code: 'beta_no_ai', billed: false });
   }
 
   // ── start ────────────────────────────────────────────────────────────────

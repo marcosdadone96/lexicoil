@@ -203,7 +203,8 @@ gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personali
       <input class="auth-field" type="text" id="rName" placeholder="Your name" autocomplete="name" required>
       <input class="auth-field" type="email" id="rEmail" placeholder="Email address" autocomplete="email" required>
       <input class="auth-field" type="password" id="rPass" placeholder="Password (min 6 chars)" autocomplete="new-password" minlength="6" required>
-      <p class="u-section-label" style="font-size:11px;margin:12px 0 6px;text-align:left">Your exam (Free: 1 certification)</p>
+      <input class="auth-field" type="text" id="rInvite" placeholder="Beta invite code" autocomplete="off">
+      <p class="u-section-label" style="font-size:11px;margin:12px 0 6px;text-align:left">Start with (beta includes Goethe B1 and Cambridge B1)</p>
       <div style="display:flex;gap:8px;margin-bottom:8px">
         <select class="auth-field" id="rCert" style="flex:1;margin-bottom:0">
           <option value="de">🇩🇪 Goethe</option>
@@ -213,7 +214,7 @@ gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personali
           <option value="B1">B1</option>
         </select>
       </div>
-      <p class="auth-guest-note" style="margin:0 0 12px;text-align:left">5 official mock exams/month and 6 AI credits/month on your chosen B1 certification. Pro includes both Goethe B1 and Cambridge B1.</p>
+      <p class="auth-guest-note" style="margin:0 0 12px;text-align:left">Free beta for the first 50 invited users: Goethe B1 and Cambridge B1 in the same account, without AI. Pro is not on sale yet.</p>
       <button class="btn-auth" id="btnRegister" type="submit">Create Account →</button>
       <p class="u-auth-legal">By registering you agree to our <a href="/terms" class="u-auth-link">Terms</a> and <a href="/privacy" class="u-auth-link">Privacy Policy</a>.</p>
     </form>

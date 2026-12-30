@@ -133,7 +133,7 @@ exports.handler = async (event) => {
     // Cached / bundled audio is free — no auth required (POST body avoids URL length limits)
     if (existing) return audioResponse(cors, existing);
 
-    if (!aiLive()) return jsonResponse(200, cors, { found: false, unavailable: true, error: 'ai_unavailable', billed: false });
+    if (!aiLive()) return jsonResponse(200, cors, { found: false, unavailable: true, error: 'beta_no_ai', code: 'beta_no_ai', billed: false });
 
     // Official B1 exam listening is not a Pro feature. The committed manifest
     // allowlists exact served voice+transcript hashes; arbitrary text cannot

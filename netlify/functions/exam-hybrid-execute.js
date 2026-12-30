@@ -154,6 +154,9 @@ exports.handler = async (event) => {
       return jsonResponse(400, cors, { error: 'invalid_json' });
     }
 
+    if (!aiLive()) {
+      return jsonResponse(503, cors, { ok: false, error: 'beta_no_ai', code: 'beta_no_ai', message: 'AI features are switched off in this beta.', requestId, billed: false });
+    }
     requestContext.phase = 'validate_body';
     const parsed = validateBody(body);
     if (parsed.errors?.length) {
@@ -169,10 +172,6 @@ exports.handler = async (event) => {
       skipLive: parsed.skipLive,
       planTeils: parsed.plan?.toGenerate?.map((c) => c.teil),
     };
-
-    if (!aiLive()) {
-      return jsonResponse(503, cors, { ok: false, error: 'ai_unavailable', message: 'AI features are switched off in this beta.', requestId, billed: false });
-    }
 
     const access = await requireActionAccess(event, 'personal_exam');
     if (!access.ok) {

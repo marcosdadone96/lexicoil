@@ -40,6 +40,7 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login' }: Props) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
+  const [inviteCode, setInviteCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -86,7 +87,8 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login' }: Props) {
 
       if (mode === 'register') {
         trackSignup('trackSignupStarted', registerCombo);
-        const result = await registerWithEmail(name, email, password, registerCombo);
+        try { localStorage.setItem('lc_beta_invite', inviteCode.trim()); } catch {}
+        const result = await registerWithEmail(name, email, password, registerCombo, inviteCode.trim());
         if (result.pendingConfirmation) {
           setPendingEmail(result.email);
           setMessage(`We sent a confirmation link to ${result.email}. Check your inbox and spam folder.`);
@@ -198,8 +200,18 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login' }: Props) {
                   onChange={(e) => setName(e.target.value)}
                   autoComplete="name"
                 />
+                {!AI_LIVE && (
+                  <input
+                    className="auth-input"
+                    type="text"
+                    placeholder="Beta invite code"
+                    value={inviteCode}
+                    onChange={(e) => setInviteCode(e.target.value)}
+                    autoComplete="off"
+                  />
+                )}
                 <p className="text-xs font-semibold text-[var(--text-muted)]">
-                  Your exam (Free: one certification)
+                  {AI_LIVE ? 'Your exam (Free: one certification)' : 'Start with (beta includes Goethe B1 and Cambridge B1)'}
                 </p>
                 <select
                   className="auth-input"
@@ -214,8 +226,9 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login' }: Props) {
                   <option value="en:B1">Cambridge B1</option>
                 </select>
                 <p className="text-xs font-semibold text-[var(--text-muted)]">
-                  Free includes one certification: Goethe B1 or Cambridge B1. Pro and Pro Max include
-                  both.
+                  {AI_LIVE
+                    ? 'Free includes one certification: Goethe B1 or Cambridge B1. Pro and Pro Max include both.'
+                    : 'Free beta for the first 50 invited users: both certifications in the same account, without AI. Pro is not on sale yet.'}
                 </p>
                 <p className="text-xs font-semibold text-[var(--text-muted)]">
                   {PLAN_PRICING.free.examsPerMonth} official mock exams/month ·{' '}
