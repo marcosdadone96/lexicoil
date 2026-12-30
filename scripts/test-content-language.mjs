@@ -49,7 +49,7 @@ for (const [lang, level] of [['de', 'A2'], ['de', 'B1'], ['en', 'B1']]) {
 }
 // Lesen Teil 4: a forum opinion must let the reader work out the stance. A closing
 // "Ich bin dafür" / "Deshalb sage ich Nein" gives the ja/nein answer away.
-const VERDICT = /\b(ich bin|bin ich)\b[^.!?]{0,20}\b(dafür|dagegen)\b|\b(ich sage|sage ich|und sage) (Ja|Nein)\b|\b(ich lehne|lehne ich)\b|\b(ich unterstütze|unterstütze ich) (den|diesen) (Vorschlag|Plan)\b/i;
+const VERDICT = /\b(ich bin|bin ich)\b[^.!?]{0,20}\b(dafür|dagegen)\b|\b(ich sage|sage ich|und sage) (Ja|Nein)\b|\b(ich lehne|lehne ich)\b|\b(ich unterstütze|unterstütze ich) (den|diesen) (Vorschlag|Plan)\b|\bfinde ich den Vorschlag (nicht )?gut\b|\bVorschlag nicht gut\b/i;
 let opinions = 0;
 const catalogue = JSON.parse(fs.readFileSync('data/exams/de_B1.json', 'utf8'));
 for (const exam of Array.isArray(catalogue) ? catalogue : catalogue.exams) {
