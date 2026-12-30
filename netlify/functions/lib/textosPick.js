@@ -57,13 +57,22 @@ async function pickTextosReading(store, {
     return { status: 503, body: { error: 'official_index_stale', ok: false } };
   }
 
-  const result = await pickReusablePartByTopic(store, normLang, normLevel, normModule, {
-    excludeIds,
-    teil,
-    topicTag: wantTopic,
-    assembleMode: 'practice',
-    excludeOfficialReserved: true,
-  });
+  // Goethe B1 Teil 3 (ads) and Teil 4 (short opinions) carry no continuous text: picking one of
+  // them showed "no texts" or the exam instructions. Only Teile 1, 2 and 5 are readable alone.
+  const teile = teil != null || normLang !== 'de' || normLevel !== 'B1'
+    ? [teil]
+    : [1, 2, 5].sort(() => Math.random() - 0.5);
+  let result = null;
+  for (const t of teile) {
+    result = await pickReusablePartByTopic(store, normLang, normLevel, normModule, {
+      excludeIds,
+      teil: t,
+      topicTag: wantTopic,
+      assembleMode: 'practice',
+      excludeOfficialReserved: true,
+    });
+    if (result?.part) break;
+  }
 
   if (!result?.part) {
     return { status: 404, body: { error: 'textos_no_match', ok: false, topicTag: wantTopic } };

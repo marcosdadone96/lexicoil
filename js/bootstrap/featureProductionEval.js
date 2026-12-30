@@ -30,7 +30,7 @@
     const hintFn = typeof buildOrientativeSpeakingHint === 'function' ? buildOrientativeSpeakingHint : null;
     const hint = hintFn
       ? hintFn(part, txt, isDE)
-      : { note: isDE ? 'Nicht evaluiert (orientativ)' : 'Not evaluated (orientative)' };
+      : { note: isDE ? 'Nicht bewertet' : 'Not scored' };
     return {
       part,
       ai: false,

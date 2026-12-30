@@ -457,8 +457,11 @@ const ManualVocab = (() => {
   }
 
   function entryToFlashcard(entry, subject, targetLang, manualTrans, level) {
-    const canonical = entry.word;
     const meta = entry.meta || {};
+    // "Gemeinsam": only German nouns keep the capital the text gave them at the start of a sentence.
+    const canonical = subject === 'de' && /^(adj|adv|verb)/i.test(String(meta.type || meta.pos || '')) && /^[A-ZÄÖÜ][a-zäöüß]+$/.test(entry.word)
+      ? entry.word.charAt(0).toLowerCase() + entry.word.slice(1)
+      : entry.word;
     const tr = buildTranslations(entry, subject, targetLang);
     if (!Object.values(tr).some(Boolean) && manualTrans) {
       tr[targetLang] = manualTrans;

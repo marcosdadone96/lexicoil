@@ -27,8 +27,18 @@ function getSkillPerformance(goal){
   if(typeof AnalyticsStore!=='undefined'){
     const perf=AnalyticsStore.getModulePerformance(goal);
     if(perf.length){
+      // Writing and speaking have no question counters, so they never appeared here (reviewer 1).
+      const has=new Set(perf.map(m=>({reading:'lesen',listening:'horen',writing:'schreiben',speaking:'sprechen'})[m.module]||m.module));
+      examHistoryForGoal(goal).length&&['schreiben','sprechen'].forEach(mod=>{
+        if(has.has(mod))return;
+        const vals=examHistoryForGoal(goal).map(h=>{
+          const mr=typeof ModuleGrading!=='undefined'?ModuleGrading.normalizeModuleResults(h,h.passPercentPerModule??60):null;
+          return mr?.[mod]?.scorePct??h.moduleScores?.[mod];
+        }).filter(v=>v!=null&&Number.isFinite(Number(v))).map(Number);
+        if(vals.length)perf.push({module:mod,accuracy:Math.round(vals.reduce((s,v)=>s+v,0)/vals.length),mastery:null});
+      });
       const isDE=goal.subject==='de';
-      const labels={lesen:isDE?'Leseverstehen':'Reading',horen:isDE?'Hörverstehen':'Listening',schreiben:isDE?'Schreiben':'Writing',sprechen:isDE?'Sprechen':'Speaking',reading:'Reading',listening:'Listening',writing:'Writing',speaking:'Speaking'};
+      const labels={lesen:isDE?'Lesen':'Reading',horen:isDE?'Hören':'Listening',schreiben:isDE?'Schreiben':'Writing',sprechen:isDE?'Sprechen':'Speaking',reading:'Reading',listening:'Listening',writing:'Writing',speaking:'Speaking'};
       const icons={lesen:'📖',horen:'🎧',schreiben:'✍',sprechen:'🎤',reading:'📖',listening:'🎧',writing:'✍',speaking:'🎤'};
       return perf.map(m=>({key:m.module,label:labels[m.module]||m.module,icon:icons[m.module]||'📊',pct:m.accuracy,mastery:m.mastery}));
     }
@@ -51,7 +61,7 @@ function getSkillPerformance(goal){
   });
   const avg=a=>a.length?Math.round(a.reduce((s,v)=>s+v,0)/a.length):null;
   const labels={listening:isDE?'Listening':'Listening',reading:isDE?'Reading':'Reading',writing:isDE?'Writing':'Writing',speaking:isDE?'Speaking':'Speaking'};
-  if(isDE){labels.listening='Hörverstehen';labels.reading='Leseverstehen';labels.writing='Schreiben';labels.speaking='Sprechen';}
+  if(isDE){labels.listening='Hören';labels.reading='Lesen';labels.writing='Schreiben';labels.speaking='Sprechen';}
   const icons={listening:'🎧',reading:'📖',writing:'✍',speaking:'🎤'};
   return['listening','reading','writing','speaking'].map(k=>({key:k,label:labels[k],icon:icons[k],pct:avg(sums[k])})).filter(x=>x.pct!=null);
 }
@@ -185,7 +195,7 @@ function renderWsExamsHtml(goal){
   const resumeModeLbl=resumeMode==='official'?'official (timed)':'practice';
   const resumeTimerNote=resumeMode==='official'?' The timer continues from where you left off.':'';
   const resumeHtml=resume?`<div class="ws-resume"><div class="ws-resume-ic">⏸️</div><h3>Resume exam · ${esc(resume.examData?.level||level)}</h3><p>You have ${/^[aeiou]/i.test(String(resumeModeLbl||""))?"an":"a"} ${esc(resumeModeLbl)} exam in progress.${resumeTimerNote} Pick up where you left off, or discard it and start a new one.</p><div class="ws-resume-actions"><button type="button" class="btn-sm accent" onclick="resumeExamSession()">Resume exam</button><button type="button" class="btn-sm" onclick="discardActiveSession()">Start new</button></div></div>`:'';
-  const persDesc=due>0?'Built around '+due+' due word'+(due===1?'':'s')+'.':deck>0?deck+' word'+(deck===1?'':'s')+' in your deck.':'Save words during practice to unlock.';
+  const persDesc=due>0?'Built around '+due+' due word'+(due===1?'':'s')+'.':deck>=4?deck+' words in your deck.':deck>0?deck+' word'+(deck===1?'':'s')+' saved. You need at least 4.':'Save at least 4 words during practice to unlock.';
   const persAllowed=typeof isPersonalizedAllowed!=='function'||isPersonalizedAllowed(goal.subject,level);
   const persCard=persAllowed
     ?`<button type="button" class="ws-exam-card ws-exam-card--personal" onclick="openExamConfigurator('${gid}')"><span class="ws-exam-card-ic">✦</span><span class="ws-exam-card-title">Personalized</span><span class="ws-exam-card-desc">${esc(persDesc)}</span></button>`
@@ -283,8 +293,8 @@ function renderGoalHistoryHtml(goal){
         <p class="ws-seclbl" style="margin:0 0 10px;width:100%">Exam readiness</p>
         <div class="ws-prog-readiness-ring">${ring}<span class="ws-prog-readiness-pct">${readinessRingCaption(pct,hist.length>0,hist.length)}</span></div>
         <div style="flex:1;min-width:180px">
-          <p style="font-size:13px;font-weight:700;color:var(--text);margin:0 0 4px">${readinessEstLabelHtml(pct,hist.length>0,hist.length)}</p>
-          <p style="font-size:12px;font-weight:600;color:var(--text-secondary);margin:0;line-height:1.55">${hist.length?'Based on recent exams and mastered vocabulary.':'Complete a practice exam to see readiness.'}</p>
+          ${readinessEstLabelHtml(pct,hist.length>0,hist.length)===readinessRingCaption(pct,hist.length>0,hist.length)?"":`<p style="font-size:13px;font-weight:700;color:var(--text);margin:0 0 4px">${readinessEstLabelHtml(pct,hist.length>0,hist.length)}</p>`}
+          <p style="font-size:12px;font-weight:600;color:var(--text-secondary);margin:0;line-height:1.55">${hist.length?'An estimate: 85% of the average of your last five exams, plus up to 15 points for mastered words.':'Complete a practice exam to see readiness.'}</p>
         </div>
       </div>
       <div class="ws-panel">
@@ -296,7 +306,7 @@ function renderGoalHistoryHtml(goal){
       <div class="stat-tile"><div class="stat-tile__val">${hist.length}</div><div class="stat-tile__lbl">Exams${practiceDelta?' · '+practiceDelta:''}</div></div>
       <div class="stat-tile"><div class="stat-tile__val">${deck}</div><div class="stat-tile__lbl">Words${wordsDelta?' · '+wordsDelta:''}</div></div>
       <div class="stat-tile"><div class="stat-tile__val">${avg!==null?avg+'%':'—'}</div><div class="stat-tile__lbl">Avg score</div></div>
-      <div class="stat-tile"><div class="stat-tile__val">${esc(formatStudyDuration(studySecForGoal(goal)))}</div><div class="stat-tile__lbl">Study time</div></div>
+      <div class="stat-tile"><div class="stat-tile__val">${esc(formatStudyDuration(studySecForGoal(goal)))}</div><div class="stat-tile__lbl">Study time, this goal</div></div>
     </div>
     ${chartHtml}
     ${typeof MasteryView!=='undefined'?MasteryView.renderMasteryPanelHtml(goal):('<p class="ws-seclbl">Weak areas</p><div class="ws-panel" style="margin-bottom:16px">'+weakHtml+'</div>')}
@@ -403,7 +413,7 @@ async function launchGoalExam(mode,options){
     if(!opts.forceNew&&existing&&normalizeMode(existing.mode)===m){
       const hasProgress=Object.keys(existing.answers||{}).length>0
         ||Object.keys(existing.gapAnswers||{}).some(k=>existing.gapAnswers[k]?.trim())
-        ||(existing.fieldValues&&Object.values(existing.fieldValues).some(v=>String(v||'').trim()));
+        ||(existing.fieldValues&&Object.entries(existing.fieldValues).some(([k,v])=>k!=='__sec'&&String(v||'').trim()));
       if(hasProgress){
         if(confirm('You have an exam in progress for this goal.\n\nOK — Resume where you left off\nCancel — Start a new exam (current progress will be discarded)')){
           resumeExamSession();

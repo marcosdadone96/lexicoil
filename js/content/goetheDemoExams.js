@@ -58,7 +58,7 @@ const GoetheDemoExams = (() => {
         lesen: { title: 'Lesen', time: level === 'A1' || level === 'A2' ? '45 Minuten' : '65 Minuten' },
         horen: { title: 'Hören', time: level === 'A1' ? '25 Minuten' : '40 Minuten' },
         schreiben: { title: 'Schreiben', time: level === 'A1' ? '30 Minuten' : '60 Minuten' },
-        sprechen: { title: 'Sprechen', time: '15 Minuten (zwei Teilnehmende)' },
+        sprechen: { title: 'Sprechen', time: 'ca. 15 Minuten (in der Prüfung zu zweit)' },
       },
       lesenParts: buildLesen(level, cfg),
       horenParts: buildHoren(level, cfg),
@@ -298,7 +298,7 @@ const GoetheDemoExams = (() => {
         lesen: { title: 'Lesen', time: '30 Minuten' },
         horen: { title: 'Hören', time: 'ca. 30 Minuten' },
         schreiben: { title: 'Schreiben', time: '30 Minuten' },
-        sprechen: { title: 'Sprechen', time: '15 Minuten (zwei Teilnehmende)' },
+        sprechen: { title: 'Sprechen', time: 'ca. 15 Minuten (in der Prüfung zu zweit)' },
       },
       lesenParts: [
         {
@@ -510,7 +510,7 @@ const GoetheDemoExams = (() => {
         lesen: { title: 'Lesen', time: '65 Minuten' },
         horen: { title: 'Hören', time: '40 Minuten' },
         schreiben: { title: 'Schreiben', time: '60 Minuten' },
-        sprechen: { title: 'Sprechen', time: '15 Minuten (zwei Teilnehmende)' },
+        sprechen: { title: 'Sprechen', time: 'ca. 15 Minuten (in der Prüfung zu zweit)' },
       },
       lesenParts: [
         {
@@ -838,7 +838,7 @@ const GoetheDemoExams = (() => {
         lesen: { title: 'Lesen', time: '80 Minuten' },
         horen: { title: 'Hören', time: '40 Minuten' },
         schreiben: { title: 'Schreiben', time: '80 Minuten' },
-        sprechen: { title: 'Sprechen', time: '15 Minuten (zwei Teilnehmende)' },
+        sprechen: { title: 'Sprechen', time: 'ca. 15 Minuten (in der Prüfung zu zweit)' },
       },
       lesenParts: [
         {
@@ -1166,7 +1166,7 @@ const GoetheDemoExams = (() => {
         lesen: { title: 'Lesen', time: '70 Minuten' },
         horen: { title: 'Hören', time: '40 Minuten' },
         schreiben: { title: 'Schreiben', time: '80 Minuten' },
-        sprechen: { title: 'Sprechen', time: '15 Minuten (zwei Teilnehmende)' },
+        sprechen: { title: 'Sprechen', time: 'ca. 15 Minuten (in der Prüfung zu zweit)' },
       },
       lesenParts: [
         {
@@ -1494,7 +1494,7 @@ const GoetheDemoExams = (() => {
         lesen: { title: 'Lesen', time: '80 Minuten' },
         horen: { title: 'Hören', time: '35 Minuten' },
         schreiben: { title: 'Schreiben', time: '80 Minuten' },
-        sprechen: { title: 'Sprechen', time: '15 Minuten (zwei Teilnehmende)' },
+        sprechen: { title: 'Sprechen', time: 'ca. 15 Minuten (in der Prüfung zu zweit)' },
       },
       lesenParts: [
         {

@@ -1,11 +1,13 @@
 'use client';
 
 import { useAuthUi } from '@/context/AuthUiContext';
-import { DEMO_URL } from '@/lib/constants';
+import { useAuth } from '@/hooks/useAuth';
+import { APP_URL, DEMO_URL } from '@/lib/constants';
 import { Container } from '@/components/ui/Container';
 
 export function CTASection() {
   const { openAuth } = useAuthUi();
+  const { isLoggedIn } = useAuth();
 
   return (
     <section className="section-pad">
@@ -33,10 +35,10 @@ export function CTASection() {
             </a>
             <button
               type="button"
-              onClick={() => openAuth('register')}
+              onClick={() => (isLoggedIn ? window.location.assign(APP_URL) : openAuth('register'))}
               className="inline-flex items-center justify-center rounded-xl border border-white/30 bg-white/10 px-8 py-4 text-base font-bold text-white hover:bg-white/15"
             >
-              Create free account
+              {isLoggedIn ? 'Go to my dashboard' : 'Create free account'}
             </button>
           </div>
         </div>

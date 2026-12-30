@@ -39,6 +39,7 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login' }: Props) {
   const [mode, setMode] = useState<AuthMode>(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [password2, setPassword2] = useState('');
   const [name, setName] = useState('');
   const [inviteCode, setInviteCode] = useState('');
   const [loading, setLoading] = useState(false);
@@ -53,6 +54,7 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login' }: Props) {
       setError('');
       setMessage('');
       setPendingEmail('');
+      setPassword2('');
     }
   }, [isOpen, initialMode]);
 
@@ -76,6 +78,10 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login' }: Props) {
     e.preventDefault();
     setError('');
     setMessage('');
+    if (mode === 'register' && password !== password2) {
+      setError('The two passwords are not the same.');
+      return;
+    }
     setLoading(true);
     try {
       if (mode === 'forgot') {
@@ -130,7 +136,7 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login' }: Props) {
       className="fixed inset-0 z-[100] flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="Sign in to LexiCoil"
+      aria-label={mode === 'forgot' ? 'Reset your password' : mode === 'register' ? 'Create your LexiCoil account' : 'Sign in to LexiCoil'}
     >
       <button
         type="button"
@@ -146,6 +152,15 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login' }: Props) {
             EVERY MISTAKE BECOMES YOUR NEXT LESSON.
           </p>
         </div>
+
+        {mode === 'forgot' && !pendingEmail && (
+          <div className="mb-5 text-center">
+            <h3 className="text-lg font-bold text-[var(--text-primary)]">Reset your password</h3>
+            <p className="mt-1 text-sm font-semibold leading-relaxed text-[var(--text-secondary)]">
+              Write the email of your account. We will send you a link to choose a new password.
+            </p>
+          </div>
+        )}
 
         {mode !== 'forgot' && !pendingEmail && (
           <div className="mb-5 flex rounded-xl bg-[var(--bg-elevated)] p-1">
@@ -230,11 +245,13 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login' }: Props) {
                     ? 'Free includes one certification: Goethe B1 or Cambridge B1. Pro and Pro Max include both.'
                     : 'Free beta for the first 50 invited users: both certifications in the same account, without AI. Pro is not on sale yet.'}
                 </p>
-                <p className="text-xs font-semibold text-[var(--text-muted)]">
-                  {PLAN_PRICING.free.examsPerMonth} official mock exams/month ·{' '}
-                  {AI_LIVE && <>{PLAN_PRICING.free.aiCreditsPerMonth} AI credits/month ·{' '}</>}
-                  {PLAN_PRICING.free.poolPreview} curated pool exams as a preview.
-                </p>
+                {AI_LIVE && (
+                  <p className="text-xs font-semibold text-[var(--text-muted)]">
+                    {PLAN_PRICING.free.examsPerMonth} official mock exams/month ·{' '}
+                    {PLAN_PRICING.free.aiCreditsPerMonth} AI credits/month ·{' '}
+                    {PLAN_PRICING.free.poolPreview} curated pool exams as a preview.
+                  </p>
+                )}
               </>
             )}
             <input
@@ -257,6 +274,27 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login' }: Props) {
                 minLength={6}
                 autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
               />
+            )}
+
+            {mode === 'register' && (
+              <>
+                <input
+                  className="auth-input"
+                  type="password"
+                  placeholder="Repeat password"
+                  aria-label="Repeat password"
+                  value={password2}
+                  onChange={(e) => setPassword2(e.target.value)}
+                  required
+                  minLength={6}
+                  autoComplete="new-password"
+                />
+                <p className="text-xs font-semibold text-[var(--text-muted)]">
+                  By creating an account you accept the{' '}
+                  <a href="/terms" target="_blank" className="underline">Terms</a> and the{' '}
+                  <a href="/privacy" target="_blank" className="underline">Privacy Policy</a>.
+                </p>
+              </>
             )}
 
             {error && <p className="text-sm text-red-500">{error}</p>}
@@ -337,7 +375,7 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login' }: Props) {
               Try 5-minute product demo
             </button>
             <p className="mt-3 text-center text-xs font-semibold text-[var(--text-muted)]">
-              No account needed. Experience every capability in under 5 minutes.
+              No account needed. A short sample of the exam, about 5 minutes.
             </p>
           </>
         )}

@@ -140,6 +140,8 @@
     if (idx >= 0) return { entry: S.savedExams[idx], index: idx, source: 'saved' };
     const hist = (S.history || []).find((h) => String(h.id) === sid);
     if (hist?.data) return { entry: { ...hist, data: hist.data || hist.examData }, index: -1, source: 'history' };
+    // Quick modules are not kept as saved exams, but their corrected result is in the history.
+    if (hist?.correction) return { entry: hist, index: -1, source: 'history', reviewOnly: true };
     if (S.examData && String(S.examData._savedId || S.examData._flightId) === sid) {
       return { entry: { id: sid, data: S.examData, lang: S.subject, level: S.level, mode: S.mode }, index: -1, source: 'active' };
     }
@@ -240,7 +242,7 @@
           return;
         }
         if (typeof gateAppRoute === 'function' && !gateAppRoute()) return;
-        if (entry.screen === 'examResults' || (found.entry.status === 'completed' && found.entry.score != null && found.entry.correction)) {
+        if (entry.screen === 'examResults' || found.reviewOnly || (found.entry.status === 'completed' && found.entry.score != null && found.entry.correction)) {
           if (found.index >= 0) reviewSavedExam(found.index);
           else if (typeof openMistakeReview === 'function' && found.source === 'history') openMistakeReview(found.entry.id);
           return;

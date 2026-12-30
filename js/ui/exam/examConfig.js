@@ -236,8 +236,8 @@ function examConfigSkillPoolReady(skill,goal){
 function examConfigSkillGridHtml(ui,goal){
   const isDE=goal.subject==='de';
   const items=[
-    {key:'lesen',title:ui.reading,sub:isDE?'Leseverstehen mit deinem Wortschatz':'Reading with your vocabulary'},
-    {key:'horen',title:ui.listening,sub:isDE?'Hörverstehen mit deinem Wortschatz':'Listening with your vocabulary'},
+    {key:'lesen',title:ui.reading,sub:isDE?'Lesen mit Ihrem Wortschatz':'Reading with your vocabulary'},
+    {key:'horen',title:ui.listening,sub:isDE?'Hören mit Ihrem Wortschatz':'Listening with your vocabulary'},
     {key:'schreiben',title:ui.writing,sub:isDE?'Schreibaufgaben mit KI (2 Credits)':'Writing tasks with AI (2 credits)'},
     {key:'sprechen',title:ui.speaking,sub:isDE?'Mündliche Aufgaben mit KI (2 Credits)':'Speaking tasks with AI (2 credits)'},
   ];
@@ -289,11 +289,11 @@ function examConfigVocabPanelHtml(goal,activeSkill){
   const isGenModule=activeSkill==='schreiben'||activeSkill==='sprechen';
   const cap=examConfigVocabCap();
   if(!deck.length){
-    return`<div class="ec-vocab-card"><p class="exam-config-hint">${isDE?'Noch keine Wörter in diesem Deck. Speichere Wörter während einer Übung.':'No words in this deck yet. Save words during a practice exam.'}</p></div>`;
+    return`<div class="ec-vocab-card"><p class="exam-config-hint">${isDE?'Noch keine Wörter in diesem Deck. Speichern Sie Wörter während einer Übung.':'No words in this deck yet. Save words during a practice exam.'}</p></div>`;
   }
   const groups=examConfigGroupDeck(goal);
   const cols=EC_POS_ORDER.map(t=>examConfigVocabSectionHtml(t,groups[t],goal)).filter(Boolean).join('');
-  const title=isDE?'Deine Wörter':'Your words';
+  const title=isDE?'Ihre Wörter':'Your words';
   const countLabel=isGenModule
     ?`${selN} ${isDE?'im Deck':'in deck'}`
     :cap!=null
@@ -305,10 +305,10 @@ function examConfigVocabPanelHtml(goal,activeSkill){
       :'Writing and speaking do not use word selection — only the topic matters. This list is shown for reference only.')
     :cap!=null
       ?(isDE
-        ?`Wähle ${cap} Wörter (max.) für ${activeSkill==='horen'?'Hören':'Lesen'}. Liste startet leer — tippe die Wörter an, die du üben willst.`
+        ?`Wählen Sie bis zu ${cap} Wörter für ${activeSkill==='horen'?'Hören':'Lesen'}. Tippen Sie auf die Wörter, die Sie üben möchten.`
         :`Pick up to ${cap} words for ${activeSkill==='horen'?'Listening':'Reading'}. The list starts empty — tick the words you want to practice.`)
       :(isDE
-        ?'Aus deinem Deck. Tippe an, um ein Wort ein- oder auszuschließen (Pool-Filter).'
+        ?'Aus Ihren gespeicherten Wörtern. Tippen Sie auf ein Wort, um es ein- oder auszuschließen.'
         :'From your deck. Tap to include or exclude a word (pool filter).');
   const actionsDisabled=isGenModule?' style="display:none"':'';
   return`<div class="ec-vocab-card${isGenModule?' ec-vocab-card--disabled':''}">
@@ -382,7 +382,7 @@ function configFootNote(skill,goal){
   const poolModule=typeof isPersonalModulePoolFirst==='function'&&isPersonalModulePoolFirst([skill],goal.subject,goal.level);
   const poolOnly=typeof isExamPoolOnly==='function'?isExamPoolOnly():true;
   if(poolModule||poolOnly){
-    return isDE?'Aus dem Pool · sofort verfügbar · gratis':'From pool · instant · free';
+    return isDE?'Fertige Prüfungsteile · sofort verfügbar · gratis':'Ready-made parts · instant · free';
   }
   const action=typeof personalGenCreditAction==='function'?personalGenCreditAction([skill]):'personal_exam';
   const cost=typeof aiActionCost==='function'?aiActionCost(action):2;
@@ -410,10 +410,10 @@ function renderExamConfigurator(){
   const stepVocab=topicHtml?3:2;
   const h1=isDE?'Übungssatz erstellen':'Section practice';
   const lede=isDE
-    ?`Übe einen <b>${esc(goal.level)}</b>-Prüfungsteil mit deinem eigenen Wortschatz.`
+    ?`Üben Sie einen <b>${esc(goal.level)}</b>-Prüfungsteil mit Ihrem eigenen Wortschatz.`
     :`Practice one <b>${esc(goalLabel(goal))}</b> section using your vocabulary.`;
   const metaLine=isDE
-    ?'Wir wählen passende Wörter aus deinem Deck aus, wo möglich.'
+    ?'Wir wählen passende Wörter aus Ihren gespeicherten Wörtern aus, wo möglich.'
     :'We pre-select suitable words from your deck where possible.';
   el.innerHTML=`
     <h1 class="exam-config-h1">${h1}</h1>
@@ -434,9 +434,9 @@ function renderExamConfigurator(){
     let txt='<b>'+esc(skillLbl);
     if(topicLbl)txt+=' · '+topicLbl;
     txt+='</b> · '+selN+' '+(isDE?'Wörter':'words');
-    if(!footNote.includes('Pool')&&!footNote.includes('pool')&&!footNote.includes('gratis')&&!footNote.includes('free'))txt+=' · ~'+qEst+' Q';
-    if(typeof getAiCreditsRemaining==='function'&&remAi===3&&!footNote.includes('Pool'))txt+=' · <span class="exam-config-quota-warn">'+(isDE?'Letzte 3 Credits':'Last 3 credits')+'</span>';
-    else if(typeof aiCreditsMeterLabel==='function'&&(typeof isPro==='function'&&isPro()||typeof isFreeAiTrial==='function'&&isFreeAiTrial())&&!footNote.includes('Pool')){
+    if(!footNote.includes('gratis')&&!footNote.includes('free'))txt+=' · ~'+qEst+' Q';
+    if(typeof getAiCreditsRemaining==='function'&&remAi===3&&!/gratis|free/.test(footNote))txt+=' · <span class="exam-config-quota-warn">'+(isDE?'Letzte 3 Credits':'Last 3 credits')+'</span>';
+    else if(typeof aiCreditsMeterLabel==='function'&&(typeof isPro==='function'&&isPro()||typeof isFreeAiTrial==='function'&&isFreeAiTrial())&&!/gratis|free/.test(footNote)){
       txt+=' · '+esc(aiCreditsMeterLabel());
     }
     summary.innerHTML=txt+'<span class="ec-foot-note">'+esc(footNote)+'</span>';
@@ -458,7 +458,11 @@ function renderExamConfigurator(){
     const minSel=poolVocabModule&&typeof PersonalTopicStock!=='undefined'?PersonalTopicStock.PERSONAL_VOCAB_MIN_SELECT:2;
     const aiOk=poolOnly||poolModule||(typeof canUsePersonalModuleGen==='function'?canUsePersonalModuleGen([activeSkill],goal.subject,goal.level):(typeof canUseAiGeneration==='function'&&canUseAiGeneration()));
     genBtn.disabled=selN<minSel||_examConfig.skills.size<1||!aiOk;
-    if(!aiOk){
+    if(aiOk&&selN<minSel){
+      // A grey button with no reason: say how many words are missing.
+      const miss=minSel-selN;
+      genBtn.textContent=isDE?`Noch ${miss} ${miss===1?'Wort':'Wörter'} wählen (mindestens ${minSel})`:`Choose ${miss} more word${miss===1?'':'s'} (at least ${minSel})`;
+    }else if(!aiOk){
       if(typeof getAiCreditsRemaining==='function'&&getAiCreditsRemaining()===0)genBtn.textContent=isDE?'Keine Credits — Pro upgraden':'No credits left — upgrade to Pro';
       else if(typeof isPaidPlan==='function'&&!isPaidPlan())genBtn.textContent=isDE?'Personalisiert nur mit Pro':'Personalized exams require Pro';
       else genBtn.textContent=isDE?'Keine KI-Credits':'No AI credits — buy pack';
@@ -486,7 +490,7 @@ function submitExamConfig(){
     const isDE=goal.subject==='de';
     lcToast(
       poolVocabModule&&minWords>=4
-        ?(isDE?`Wähle mindestens ${minWords} Wörter (Ziel: min. 3 im Text).`:`Select at least ${minWords} words (goal: 3+ in the text).`)
+        ?(isDE?`Wählen Sie mindestens ${minWords} Wörter (Ziel: min. 3 im Text).`:`Select at least ${minWords} words (goal: 3+ in the text).`)
         :'Select at least 2 words.',
       'warn',
     );

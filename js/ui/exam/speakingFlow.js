@@ -50,7 +50,7 @@ const SpeakingFlow = (() => {
 
   function freeBannerHtml(ui) {
     const de = isDe(ui);
-    return `<div class="speak-mode-banner speak-mode-banner--free"><b>${de ? 'Sprechen (Free)' : 'Speaking (Free)'}:</b> ${de ? 'Sprich ins Mikrofon — dein Text erscheint unten. Nach dem Examen korrigiert die KI deine Antwort (Credits).' : 'Speak into the mic — your words fill the box below. AI correction runs after you submit (credits).'} ${de ? '<span class="speak-mode-upgrade">Pro: Gespräch Zug um Zug mit Kim, Alex oder Leo (Teil 1 und 3).</span>' : '<span class="speak-mode-upgrade">Pro: turn-based chat with Kim, Alex or Leo (Parts 1 and 3).</span>'}</div>`;
+    return `<div class="speak-mode-banner speak-mode-banner--free"><b>${de ? 'Sprechen (Free)' : 'Speaking (Free)'}:</b> ${de ? (typeof LcAiMode!=='undefined'&&!LcAiMode.aiLive()?'Sprechen Sie ins Mikrofon oder schreiben Sie Ihre Antwort. Nach der Abgabe wird sie automatisch geprüft.':'Sprechen Sie ins Mikrofon — Ihr Text erscheint unten. Nach der Prüfung korrigiert die KI Ihre Antwort (Credits).') : 'Speak into the mic — your words fill the box below. AI correction runs after you submit (credits).'} ${de ? '<span class="speak-mode-upgrade">Pro: Gespräch Zug um Zug mit Kim, Alex oder Leo (Teil 1 und 3).</span>' : '<span class="speak-mode-upgrade">Pro: turn-based chat with Kim, Alex or Leo (Parts 1 and 3).</span>'}</div>`;
   }
 
   function transcriptBannerHtml(ui, part) {
@@ -58,7 +58,7 @@ const SpeakingFlow = (() => {
     const teil = Number(part?.teil);
     if (canUseRealtimeConversation()) {
       if (isSoloPresentationTeil(part)) {
-        return `<div class="speak-mode-banner"><b>${de ? 'Sprechen Teil 2' : 'Speaking Part 2'}:</b> ${de ? 'Einzelpräsentation — sprich oder tippe dein Transkript (kein Partner-Chat; der Partner hört nur zu).' : 'Individual presentation — speak or type your transcript (no partner chat; your partner only listens).'}</div>`;
+        return `<div class="speak-mode-banner"><b>${de ? 'Sprechen Teil 2' : 'Speaking Part 2'}:</b> ${de ? 'Einzelpräsentation — sprechen Sie oder schreiben Sie Ihren Text (ohne Übungspartner; die Partnerin oder der Partner hört nur zu).' : 'Individual presentation — speak or type your transcript (no partner chat; your partner only listens).'}</div>`;
       }
     }
     return freeBannerHtml(ui);
@@ -142,15 +142,21 @@ const SpeakingFlow = (() => {
     let hint = ui.speakFmt || '';
     if (isSoloPresentationTeil(part)) {
       hint = de
-        ? 'Einzelpräsentation — sprich ins Mikrofon oder tippe dein Transkript (kein KI-Partner).'
+        ? 'Einzelpräsentation — sprechen Sie ins Mikrofon oder schreiben Sie Ihren Text (ohne Übungspartner).'
         : 'Individual presentation — speak or type your transcript (no AI partner).';
     } else if (de && examLevel(part) === 'B2' && Number(part?.teil) === 2) {
-      hint = 'Diskussion — sprich ins Mikrofon oder tippe dein Transkript (Free). Pro: Gespräch mit Partner/in.';
+      hint = 'Diskussion — sprechen Sie ins Mikrofon oder schreiben Sie Ihren Text (Free). Pro: Gespräch mit Partner/in.';
+    }
+    // The real task is done in pairs: tell a learner on their own what to do.
+    if (!isSoloPresentationTeil(part) && [1, 3].includes(teil)) {
+      hint += (hint ? '<br>' : '') + (de
+        ? 'In der Prüfung sprechen Sie zu zweit. Allein üben Sie so: Übernehmen Sie beide Rollen oder schreiben Sie nur Ihre eigenen Sätze.'
+        : 'In the exam you speak with a partner. On your own, play both roles or write only your own lines.');
     }
     return `
       <div class="speak-path speak-path--solo speak-path--only">
-        <div class="speak-path-head">${de ? 'Nur Aufnahme' : 'Record only'}</div>
-        <p class="speak-path-hint">${typeof escKeepBold==='function'?escKeepBold(hint):esc(hint)}</p>
+        <div class="speak-path-head">${de ? 'Allein üben: sprechen oder schreiben' : 'Practise alone: speak or write'}</div>
+        <p class="speak-path-hint">${hint.split('<br>').map((x) => (typeof escKeepBold==='function'?escKeepBold(x):esc(x))).join('<br>')}</p>
         ${renderTranscriptInput(part, ui)}
       </div>`;
   }

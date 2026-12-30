@@ -276,8 +276,10 @@ function saveToFCData(data){
   if(typeof VocabQuality!=='undefined'&&(sourceLang==='de'||sourceLang==='en')){
     resolved=VocabQuality.resolveSurface(data.surface||data.word||'',data.context||'',{lang:sourceLang,level:sourceLevel,pos:data.pos||data.type,senseKey:data.senseKey});
   }
-  const word=(resolved?.verified?resolved.lemma:(data.lemma||data.word))||'';
+  let word=(resolved?.verified?resolved.lemma:(data.lemma||data.word))||'';
   if(!word)return false;
+  // "Gemeinsam" at the start of a sentence is still an adjective: only nouns keep the capital.
+  if(sourceLang==='de'&&/^(adj|adv|verb)/i.test((resolved?.verified?resolved.pos:(data.pos||data.type))||''))word=word.charAt(0).toLowerCase()+word.slice(1);
   if(typeof ManualVocab!=='undefined'&&ManualVocab.isFunctionWord){
     if(ManualVocab.isFunctionWord(word,sourceLang))return false;
   }
@@ -348,7 +350,7 @@ function saveToFCData(data){
       if(!S.examSavedWords.includes(word))S.examSavedWords.push(word);
       markVocabSaved(data.surface||word,dup.existing.type||dup.existing.pos,data.pairId);
       const b=document.getElementById('vtSave');
-      if(b){b.textContent='\u2713 In your deck';b.classList.add('saved');}
+      if(b){b.textContent=sourceLang==='de'?'\u2713 Gespeichert':'\u2713 Saved';b.classList.add('saved');}
       return false;
     }
   }else{
@@ -384,7 +386,7 @@ function saveToFCData(data){
   saveFC();
   markVocabSaved(data.surface||fc.word,fc.type||fc.pos||wtype,data.pairId);
   const b=document.getElementById('vtSave');
-  if(b){b.textContent='\u2713 In your deck';b.classList.add('saved');}
+  if(b){b.textContent=sourceLang==='de'?'\u2713 Gespeichert':'\u2713 Saved';b.classList.add('saved');}
   const dc=document.getElementById('dkCnt');
   if(dc)dc.textContent=getProfileFlashcards().length;
   return true;

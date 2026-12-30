@@ -100,6 +100,11 @@ async function loadTextosPassage() {
     refreshVocabHubPanel();
     bindTextosPassageMeta(data);
   } catch (err) {
+    // Every text of this topic has been read: start the round again instead of "no texts".
+    if ((err?.code || err?.message) === 'textos_no_match' && (_vocabHub.textosExcludeIds || []).length) {
+      _vocabHub.textosExcludeIds = [];
+      return loadTextosPassage();
+    }
     _vocabHub.textosLoading = false;
     _vocabHub.textosPayload = null;
     _vocabHub.textosError = err?.code || err?.message || 'textos_no_match';
@@ -122,8 +127,9 @@ function textosReaderToolbarHtml(blockId) {
     ? examUiStrings(typeof resolveExamLang === 'function' ? resolveExamLang(null, S.subject) : S.subject)
     : { translatePassage: 'Translate passage' };
   const trLabel = ui.translatePassage || 'Translate passage';
+  const canTranslate = typeof LcAiMode === 'undefined' || LcAiMode.aiLive();
   return `<div class="textos-toolbar">` +
-    `<button type="button" class="btn-sm" id="passBtn_${blockId}" onclick="translatePassage('${blockId}')">${esc(trLabel)}</button>` +
+    (canTranslate ? `<button type="button" class="btn-sm" id="passBtn_${blockId}" onclick="translatePassage('${blockId}')">${esc(trLabel)}</button>` : '') +
     `<button type="button" class="btn-sm" onclick="loadTextosPassage()">${esc(vt?.textosAnotherText || 'Another text')}</button>` +
     `</div>` +
     `<div class="passage-translation" id="passTrans_${blockId}" style="display:none;margin-top:10px;padding:12px;background:var(--surface2,rgba(127,127,127,.08));border-radius:8px;font-size:14px;line-height:1.65"></div>`;

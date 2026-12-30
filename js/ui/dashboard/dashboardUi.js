@@ -131,7 +131,7 @@ function renderDashboardKpiTile(id,goal){
   if(id==='words')return'<div class="dash-kpi"><div class="dash-kpi-top"><span class="dash-kpi-label">Words saved</span><span>📖</span></div><div class="dash-kpi-val">'+words+'</div>'+(wordDelta?'<div class="dash-kpi-delta">'+esc(wordDelta)+'</div>':'')+'</div>';
   if(id==='practice')return'<div class="dash-kpi"><div class="dash-kpi-top"><span class="dash-kpi-label">Exams completed</span><span>📝</span></div><div class="dash-kpi-val">'+practice+'</div>'+(practiceDelta?'<div class="dash-kpi-delta">'+esc(practiceDelta)+'</div>':'')+'</div>';
   if(id==='streak')return'<div class="dash-kpi"><div class="dash-kpi-top"><span class="dash-kpi-label">Study streak</span><span>🔥</span></div><div class="dash-kpi-val">'+streak+'</div><div class="dash-kpi-note">'+esc(streakNote)+'</div></div>';
-  if(id==='time')return'<div class="dash-kpi"><div class="dash-kpi-top"><span class="dash-kpi-label">Time studied</span><span>⏱</span></div><div class="dash-kpi-val">'+esc(monthTime)+'</div><div class="dash-kpi-note">This month</div></div>';
+  if(id==='time')return'<div class="dash-kpi"><div class="dash-kpi-top"><span class="dash-kpi-label">Time studied</span><span>⏱</span></div><div class="dash-kpi-val">'+esc(monthTime)+'</div><div class="dash-kpi-note">This month, all goals</div></div>';
   return'';
 }
 function renderDashboardKpisHtml(goal){
@@ -204,7 +204,7 @@ function renderDashboardQuickActionsHtml(goal){
   const persAllowed=typeof isPersonalizedAllowed!=='function'||isPersonalizedAllowed(goal.subject,goal.level);
   const quickAllowed=typeof isQuickModuleAllowed!=='function'||isQuickModuleAllowed(goal.subject,goal.level);
   const personalRow=persAllowed
-    ?'<div class="dash-qa" onclick="dashQuickPersonalized(\''+gid+'\')"><div class="dash-qa-ico" style="background:rgba(6,182,212,.12);color:var(--teal)">⚡</div><div class="dash-qa-body"><div class="dash-qa-title">Practice with words</div><div class="dash-qa-sub">Create exam using your words</div></div><span class="dash-qa-go">→</span></div>'
+    ?'<div class="dash-qa" onclick="dashQuickPersonalized(\''+gid+'\')"><div class="dash-qa-ico" style="background:rgba(6,182,212,.12);color:var(--teal)">⚡</div><div class="dash-qa-body"><div class="dash-qa-title">Practice with words</div><div class="dash-qa-sub">Reading or listening with 4 or more of your saved words</div></div><span class="dash-qa-go">→</span></div>'
     :'';
   const quizRow=quickAllowed
     ?'<div class="dash-qa" onclick="dashQuickQuiz(\''+gid+'\')"><div class="dash-qa-ico" style="background:rgba(16,185,129,.1);color:var(--green)">✓</div><div class="dash-qa-body"><div class="dash-qa-title">Quick quiz</div><div class="dash-qa-sub">Test yourself quickly</div></div><span class="dash-qa-go">→</span></div>'

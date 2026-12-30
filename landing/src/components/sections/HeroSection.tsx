@@ -1,7 +1,8 @@
 'use client';
 
-import { DEMO_URL } from '@/lib/constants';
+import { APP_URL, DEMO_URL } from '@/lib/constants';
 import { useAuthUi } from '@/context/AuthUiContext';
+import { useAuth } from '@/hooks/useAuth';
 import { Container } from '@/components/ui/Container';
 import { ProductFrame } from '@/components/ui/ProductFrame';
 import { AppScreenshotDashboard } from '@/components/ui/AppScreenshotDashboard';
@@ -14,6 +15,7 @@ const PROMISE = [
 
 export function HeroSection() {
   const { openAuth } = useAuthUi();
+  const { isLoggedIn } = useAuth();
 
   return (
     <section className="relative overflow-hidden pt-12 pb-16 md:pt-20 md:pb-24">
@@ -54,10 +56,10 @@ export function HeroSection() {
               </a>
               <button
                 type="button"
-                onClick={() => openAuth('register')}
+                onClick={() => (isLoggedIn ? window.location.assign(APP_URL) : openAuth('register'))}
                 className="btn-secondary px-8 py-4 text-base"
               >
-                Create free account
+                {isLoggedIn ? 'Go to my dashboard' : 'Create free account'}
               </button>
             </div>
 

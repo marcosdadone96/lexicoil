@@ -6,7 +6,7 @@ function openMistakeReview(entryId){
   if(typeof LcRouter!=='undefined')LcRouter.replaceRoute('#/review/'+entryId,'Progress');
   const scr=document.getElementById('mistakeReviewScreen');
   const isDE=entry.lang==='de';
-  const vocabHtml=entry.savedWords?.length?`<div class="results-detail"><h4>Vocabulary detected</h4><ul class="results-vocab-list">${entry.savedWords.map(w=>'<li>'+esc(w)+'</li>').join('')}</ul></div>`:'';
+  const vocabHtml=entry.savedWords?.length?`<div class="results-detail"><h4>${entry.lang==='de'?'Gespeicherte Wörter':'Saved words'}</h4><ul class="results-vocab-list">${entry.savedWords.map(w=>'<li>'+esc(w)+'</li>').join('')}</ul></div>`:'';
   scr.innerHTML=`${renderNavBackBtn('Progress')}
     <div class="screen-eyebrow">Mistake review</div>
     <h2 class="screen-h1">${entry.score}% — ${esc(entry.topic)}</h2>

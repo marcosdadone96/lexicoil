@@ -1,3 +1,4 @@
+import { AI_LIVE } from '@/lib/constants';
 import { Container } from '@/components/ui/Container';
 
 const BENEFITS = [
@@ -13,7 +14,9 @@ const BENEFITS = [
   },
   {
     title: 'Personalized in seconds',
-    desc: 'Generate a full mock exam from your own weak vocabulary whenever you want to practice.',
+    desc: AI_LIVE
+      ? 'Generate a full mock exam from your own weak vocabulary whenever you want to practice.'
+      : 'Practise reading and listening parts chosen by the words you saved.',
     icon: '⚡',
   },
 ];

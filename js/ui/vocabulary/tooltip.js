@@ -126,8 +126,12 @@ function vocabFormsLine(data){
   }
   return parts.filter(Boolean).join(' · ');
 }
+/** Language buttons, also on a miss: without them a language with no entry could not be left. */
+function vocabTTLangRowHtml(word){
+  return `<div class="vt-lang-row">${vocabUiLangs().map(l=>`<button type="button" class="vt-lb vt-lb-tt vt-interactive${_trLang()===l.code?' active':''}" data-lang="${l.code}" onclick="chTTLang('${encodeURIComponent(word)}','${l.code}',this)">${l.l}</button>`).join('')}</div>`;
+}
 function renderVocabMiss(word,reason){
-  TT.innerHTML=`<div class="vt-word">${esc(word)}</div><div class="vt-loading" style="color:var(--text-secondary);line-height:1.5">${esc(vocabMissMessage(reason))}</div>`;
+  TT.innerHTML=`<div class="vt-word">${esc(word)}</div><div class="vt-loading" style="color:var(--text-secondary);line-height:1.5">${esc(vocabMissMessage(reason))}</div><div class="vt-interactive vt-interactive-row">${vocabTTLangRowHtml(word)}</div>`;
 }
 function vocabContextForSpan(span){
   if(!span)return'';
@@ -625,11 +629,11 @@ function renderTT(data,word,showSave=true){
   const saved=isWordSaved(w);
   const lang=S.subject==='de'?'de-DE':'en-GB';
   window._vtSaveData=data;
-  const saveBtn=showSave?(isPracticeMode()?`<div class="vt-save${saved?' saved':''} vt-interactive" id="vtSave">${saved?'\u2713 In your deck \u00b7 click again to remove':(S.subject==='de'?'\uff0b Wort anklicken, um es zu speichern':'\uff0b Click the word to save it')}</div>`:`<button class="vt-save vt-interactive${saved?' saved':''}" id="vtSave" onmousedown="event.preventDefault();event.stopPropagation()" onclick="event.stopPropagation();saveToFCData(window._vtSaveData)">${saved?'\u2713 Saved':'\uff0b Save to Deck'}</button>`):'';
+  const saveBtn=showSave?(`<button class="vt-save vt-interactive${saved?' saved':''}" id="vtSave" onmousedown="event.preventDefault();event.stopPropagation()" onclick="event.stopPropagation();saveToFCData(window._vtSaveData)">${saved?(S.subject==='de'?'\u2713 Gespeichert':'\u2713 Saved'):(S.subject==='de'?'\uff0b Wort speichern':'\uff0b Save word')}</button>`):'';
   const fcLike={word:data.word||word,gender:data.gender,article:data.article,type:data.type||data.pos,sourceLang:S.subject};
   const wordHead=typeof fcWordDisplayHtml==='function'?fcWordDisplayHtml(fcLike,S.subject):esc(w);
   const safePhon=_ttEsc(data.phonetic||''),safePos=_ttEsc(data.pos||'');
-  TT.innerHTML=`<div class="vt-body">${`<div class="vt-header"><div class="vt-word">${wordHead}</div><button class="vt-ab vt-interactive" onclick="speakBtn('${encodeURIComponent(typeof fcSpeakPhrase==='function'?fcSpeakPhrase(fcLike,S.subject):(data.word||word))}','${lang}',this)">\uD83D\uDD0A</button></div>${safePhon?`<div class="vt-phonetic">${safePhon}</div>`:''} ${safePos?`<span class="vt-pos">${safePos}</span>`:''}${vocabFormsLine(data)?`<div class="vt-forms" style="font-size:12px;color:var(--text-secondary);margin-top:4px">${esc(vocabFormsLine(data))}</div>`:''}<div class="vt-translation">${esc(trans)}</div>${enAlt}${ex?`<div class="vt-example">${esc(ex)}${ext?`<br><em style="color:var(--text-muted);margin-top:3px;display:block">${esc(ext)}</em>`:''}</div>`:''}`}</div><div class="vt-interactive vt-interactive-row">${`<div class="vt-lang-row">${vocabUiLangs().map(l=>`<button type="button" class="vt-lb vt-lb-tt vt-interactive${_trLang()===l.code?' active':''}" data-lang="${l.code}" onclick="chTTLang('${encodeURIComponent(data.word||word)}','${l.code}',this)">${l.l}</button>`).join('')}</div>${saveBtn}`}</div>`;
+  TT.innerHTML=`<div class="vt-body">${`<div class="vt-header"><div class="vt-word">${wordHead}</div><button class="vt-ab vt-interactive" onclick="speakBtn('${encodeURIComponent(typeof fcSpeakPhrase==='function'?fcSpeakPhrase(fcLike,S.subject):(data.word||word))}','${lang}',this)">\uD83D\uDD0A</button></div>${safePhon?`<div class="vt-phonetic">${safePhon}</div>`:''} ${safePos?`<span class="vt-pos">${safePos}</span>`:''}${vocabFormsLine(data)?`<div class="vt-forms" style="font-size:12px;color:var(--text-secondary);margin-top:4px">${esc(vocabFormsLine(data))}</div>`:''}<div class="vt-translation">${esc(trans)}</div>${enAlt}${ex?`<div class="vt-example">${esc(ex)}${ext?`<br><em style="color:var(--text-muted);margin-top:3px;display:block">${esc(ext)}</em>`:''}</div>`:''}`}</div><div class="vt-interactive vt-interactive-row">${`${vocabTTLangRowHtml(data.word||word)}${saveBtn}`}</div>`;
 }
 async function chTTLang(ew,lang,btn){
   if(typeof setVocabUiLang==='function')setVocabUiLang(lang,btn);
@@ -740,7 +744,9 @@ function isSpeakerLabel(label){
   const s=String(label||'').trim();
   if(!s||/^\d{1,2}$/.test(s))return false;
   if(/^\d{1,2}:\d{2}$/.test(s))return false;
-  return true;
+  // Reviewer N80: a sentence ending in a colon ("Für alle gilt Folgendes:") was painted as a speaker.
+  const w=s.split(/\s+/);
+  return w.length<=4&&w.every(x=>/^[A-ZÄÖÜ(]/.test(x)||/^(von|van|der|de|und|and|zu)$/.test(x)||/^\d+\)?$/.test(x));
 }
 function splitDialogueInline(text){
   let s=sanitizeExamText(text);
@@ -751,7 +757,9 @@ function splitDialogueInline(text){
 }
 function formatReadableText(text,sec,showSave=true){
   if(!text)return'';
-  const lines=splitDialogueInline(text).split('\n').map(l=>l.trim()).filter(Boolean);
+  // Reviewer N77: "1." alone on a line and its rule on the next one.
+  const joined=splitDialogueInline(text).replace(/(^|\n)[ \t]*(\d{1,2}[.)]|§ ?\d{1,2}\.?|[-•])[ \t]*\n+[ \t]*(?=\S)/g,'$1$2 ');
+  const lines=joined.split('\n').map(l=>l.trim()).filter(Boolean);
   if(lines.length===1){
     const dm=lines[0].match(/^([A-Za-zÄÖÜäöüß][^:]{0,60}?):\s*(.*)$/);
     if(dm&&isSpeakerLabel(dm[1])){

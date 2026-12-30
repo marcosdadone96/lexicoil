@@ -1,3 +1,4 @@
+import { AI_LIVE } from '@/lib/constants';
 import { Container } from '@/components/ui/Container';
 
 type Cell = boolean | 'partial';
@@ -6,7 +7,7 @@ const ROWS: { label: string; lexicoil: Cell; duolingo: Cell; babbel: Cell; quizl
   { label: 'Built for official certifications', lexicoil: true, duolingo: false, babbel: false, quizlet: false },
   { label: 'Adapts to your real mistakes', lexicoil: true, duolingo: 'partial', babbel: 'partial', quizlet: false },
   { label: 'Readiness estimate per exam goal', lexicoil: true, duolingo: false, babbel: false, quizlet: false },
-  { label: 'Personalized exams from your words', lexicoil: true, duolingo: false, babbel: false, quizlet: false },
+  { label: AI_LIVE ? 'Personalized exams from your words' : 'Practice parts chosen by your words', lexicoil: true, duolingo: false, babbel: false, quizlet: false },
   { label: 'Focus on outcomes over streaks', lexicoil: true, duolingo: false, babbel: true, quizlet: false },
 ];
 

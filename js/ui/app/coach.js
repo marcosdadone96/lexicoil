@@ -35,7 +35,7 @@ function getRecommendedActionForGoal(goal){
   if(fc.length>=5&&(typeof isPersonalizedAllowed!=='function'||isPersonalizedAllowed(goal.subject,goal.level)))return{title:'Take a personalized exam',desc:'Built from '+fc.length+' words in your deck.',cta:'Generate exam →',run:()=>{prepGoalContext(goal);openExamConfigurator(goal.id);}};
   if(!hist.length)return{title:'Take your first mock exam',desc:'Start with a realistic '+goalLabel(goal)+' practice test.',cta:'Start now →',run:()=>{prepGoalContext(goal);launchGoalExam('official',{goalId:goal.id});}};
   const last=hist[0];
-  if(typeof QuestionLibrary!=='undefined'&&QuestionLibrary.hasLibrary(goal.subject,goal.level)&&typeof AnalyticsStore!=='undefined'&&AnalyticsStore.getWeakGrammarTags(goal,1).length){
+  if((typeof LcAiMode==='undefined'||LcAiMode.aiLive())&&typeof QuestionLibrary!=='undefined'&&QuestionLibrary.hasLibrary(goal.subject,goal.level)&&typeof AnalyticsStore!=='undefined'&&AnalyticsStore.getWeakGrammarTags(goal,1).length){
     const tag=AnalyticsStore.getWeakGrammarTags(goal,1)[0];
     return{title:'Target your weakest grammar',desc:'Focus on '+tag.replace(/^g-[^-]+-[^-]+-/,'')+'.',cta:'Weakness exam →',run:()=>{prepGoalContext(goal);generateWeaknessExam(goal.id);}};
   }

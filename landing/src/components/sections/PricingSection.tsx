@@ -1,8 +1,9 @@
 'use client';
 
 import { useAuthUi } from '@/context/AuthUiContext';
+import { useAuth } from '@/hooks/useAuth';
 import { tryExamAsGuest } from '@/lib/tryExam';
-import { AI_CREDIT_COSTS, AI_LIVE, PLAN_PRICING } from '@/lib/constants';
+import { AI_CREDIT_COSTS, AI_LIVE, APP_URL, PLAN_PRICING } from '@/lib/constants';
 import { Container } from '@/components/ui/Container';
 import { useEffect, useRef } from 'react';
 import { trackWhenReady } from '@/components/analytics/AnalyticsFunnel';
@@ -83,7 +84,7 @@ const BETA_PLANS: Plan[] = [
       'Writing corrected sentence by sentence by an AI tutor',
       'A speaking partner that really answers you',
       'Full-text translation in context',
-      'Personalized exams from your vocabulary',
+      'Complete exams written around your own vocabulary',
     ],
     cta: 'Join the beta meanwhile',
     popular: true,
@@ -94,6 +95,7 @@ const BETA_PLANS: Plan[] = [
 export function PricingSection() {
   const plans: Plan[] = AI_LIVE ? PLANS : BETA_PLANS;
   const { openAuth } = useAuthUi();
+  const { isLoggedIn } = useAuth();
   const sectionRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const el = sectionRef.current;
@@ -156,7 +158,7 @@ export function PricingSection() {
               </ul>
               <button
                 type="button"
-                onClick={() => (plan.guest ? tryExamAsGuest() : openAuth('register'))}
+                onClick={() => (plan.guest ? tryExamAsGuest() : isLoggedIn ? window.location.assign(APP_URL) : openAuth('register'))}
                 className={`mt-8 w-full ${plan.popular ? 'btn-primary' : 'btn-secondary'}`}
               >
                 {plan.cta}

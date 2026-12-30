@@ -29,11 +29,11 @@ For every error with type "grammar", include grammarCategory from the closed tax
     if (part.minWords) {
       const words = speakAns.split(/\s+/).filter((x) => x).length;
       const min = part.minWords;
-      const ok = words >= min;
+      const ok = words >= Math.round(min * 0.9);
       return {
         note: isDE
-          ? `Nicht evaluiert (orientativ) — ${words}/${min} Wörter${ok ? ' (Länge OK)' : ' (zu kurz)'}`
-          : `Not evaluated (orientative) — ${words}/${min} words${ok ? ' (length OK)' : ' (too short)'}`,
+          ? `Nicht bewertet — ${words}/${min} Wörter${ok ? ' (Länge OK)' : ' (zu kurz)'}`
+          : `Not scored — ${words}/${min} words${ok ? ' (length OK)' : ' (too short)'}`,
         words,
         min,
         lengthOk: ok,
@@ -43,8 +43,8 @@ For every error with type "grammar", include grammarCategory from the closed tax
     const min = part.minExchanges || 3;
     return {
       note: isDE
-        ? `Nicht evaluiert (orientativ) — ${exchanges}/${min} „Ich:“-Antworten`
-        : `Not evaluated (orientative) — ${exchanges}/${min} “Me:” replies`,
+        ? `Nicht bewertet — ${exchanges}/${min} „Ich:“-Antworten`
+        : `Not scored — ${exchanges}/${min} “Me:” replies`,
       exchanges,
       min,
     };
@@ -137,7 +137,7 @@ For every error with type "grammar", include grammarCategory from the closed tax
             : isDE
               ? 'Sprechen'
               : 'Speaking';
-        let h = `<div class="speaking-eval-block"><h3 style="font-size:14px;margin-bottom:12px">${title}${sp.ai ? ' <span style="font-size:10px;color:var(--purple)">AI evaluated</span>' : sp.orientative ? ` <span style="font-size:10px;color:var(--text-muted)">${isDE ? 'Nicht evaluiert (orientativ)' : 'Not evaluated (orientative)'}</span>` : ''}</h3>`;
+        let h = `<div class="speaking-eval-block"><h3 style="font-size:14px;margin-bottom:12px">${title}${sp.ai ? ' <span style="font-size:10px;color:var(--purple)">' + (isDE ? 'Automatisch bewertet' : 'AI evaluated') + '</span>' : sp.orientative ? ` <span style="font-size:10px;color:var(--text-muted)">${isDE ? 'Nicht bewertet' : 'Not scored'}</span>` : ''}</h3>`;
         if (sp.criteria?.length) {
           sp.criteria.forEach((c) => {
             const pct = Math.round(((c.score || 0) / 5) * 100);
@@ -148,15 +148,15 @@ For every error with type "grammar", include grammarCategory from the closed tax
         }
         if (sp.overallFeedback) h += `<p style="font-size:13px;color:var(--text-secondary);margin-top:8px">${esc(sp.overallFeedback)}</p>`;
         if (sp.strongPoints?.length) {
-          h += `<p style="font-size:11px;font-weight:700;color:var(--green);margin-top:10px">Strengths</p><ul style="font-size:12px;color:var(--text-secondary);padding-left:18px;margin:4px 0 10px">${sp.strongPoints.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>`;
+          h += `<p style="font-size:11px;font-weight:700;color:var(--green);margin-top:10px">${isDE ? 'Das ist gut' : 'Strengths'}</p><ul style="font-size:12px;color:var(--text-secondary);padding-left:18px;margin:4px 0 10px">${sp.strongPoints.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>`;
         }
         if (sp.improvements?.length) {
-          h += `<p style="font-size:11px;font-weight:700;color:var(--orange);margin-top:4px">Improvements</p><ul style="font-size:12px;color:var(--text-secondary);padding-left:18px;margin:4px 0 10px">${sp.improvements.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>`;
+          h += `<p style="font-size:11px;font-weight:700;color:var(--orange);margin-top:4px">${isDE ? 'Das können Sie verbessern' : 'Improvements'}</p><ul style="font-size:12px;color:var(--text-secondary);padding-left:18px;margin:4px 0 10px">${sp.improvements.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>`;
         }
         if (sp.correctedVersion && sp.transcript) {
-          h += `<p style="font-size:11px;font-weight:700;color:var(--text-muted);margin-top:8px;text-transform:uppercase;letter-spacing:.06em">Corrected version</p><div class="corr-diff readable-text" style="font-size:13px;line-height:1.7">${highlightCorrectedDiff(sp.transcript, sp.correctedVersion)}</div>`;
+          h += `<p style="font-size:11px;font-weight:700;color:var(--text-muted);margin-top:8px;text-transform:uppercase;letter-spacing:.06em">${isDE ? 'Korrigierte Version' : 'Corrected version'}</p><div class="corr-diff readable-text" style="font-size:13px;line-height:1.7">${highlightCorrectedDiff(sp.transcript, sp.correctedVersion)}</div>`;
         } else if (sp.correctedVersion) {
-          h += `<p style="font-size:11px;font-weight:700;color:var(--text-muted);margin-top:8px">Corrected version</p><div class="readable-text" style="font-size:13px">${esc(sp.correctedVersion)}</div>`;
+          h += `<p style="font-size:11px;font-weight:700;color:var(--text-muted);margin-top:8px">${isDE ? 'Korrigierte Version' : 'Corrected version'}</p><div class="readable-text" style="font-size:13px">${esc(sp.correctedVersion)}</div>`;
         }
         h += '</div>';
         return h;
@@ -165,14 +165,24 @@ For every error with type "grammar", include grammarCategory from the closed tax
   };
 
   window.highlightCorrectedDiff = function (original, corrected) {
-    const oWords = String(original || '').split(/\s+/);
-    const cWords = String(corrected || '').split(/\s+/);
-    return cWords
-      .map((w, i) => {
-        const ow = oWords[i] || '';
-        if (w.toLowerCase() !== ow.toLowerCase()) return `<mark>${esc(w)}</mark>`;
-        return esc(w);
-      })
-      .join(' ');
+    // Longest common subsequence, case-sensitive: "umwelt" → "Umwelt" is a correction too, and
+    // one inserted word must not mark everything after it. Line breaks are kept.
+    const o = String(original || '').split(/\s+/).filter(Boolean);
+    const parts = String(corrected || '').split(/(\s+)/);
+    const c = parts.filter((p) => p.trim());
+    const len = Array.from({ length: o.length + 1 }, () => new Uint16Array(c.length + 1));
+    for (let i = o.length - 1; i >= 0; i--) {
+      for (let j = c.length - 1; j >= 0; j--) len[i][j] = o[i] === c[j] ? len[i + 1][j + 1] + 1 : Math.max(len[i + 1][j], len[i][j + 1]);
+    }
+    const kept = new Set();
+    for (let i = 0, j = 0; i < o.length && j < c.length;) {
+      if (o[i] === c[j]) { kept.add(j); i++; j++; } else if (len[i + 1][j] >= len[i][j + 1]) i++; else j++;
+    }
+    let k = -1;
+    return parts.map((p) => {
+      if (!p.trim()) return p.includes('\n') ? '<br>' : p;
+      k++;
+      return kept.has(k) ? esc(p) : `<mark>${esc(p)}</mark>`;
+    }).join('');
   };
 })();

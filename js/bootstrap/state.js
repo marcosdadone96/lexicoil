@@ -24,7 +24,8 @@ const LEVELS={
 const LANGS=[{code:'en',l:'EN',n:'English'},{code:'es',l:'ES',n:'Spanish'},{code:'fr',l:'FR',n:'French'},{code:'pt',l:'PT',n:'Portuguese'},{code:'it',l:'IT',n:'Italian'},{code:'nl',l:'NL',n:'Dutch'},{code:'pl',l:'PL',n:'Polish'},{code:'ru',l:'RU',n:'Russian'},{code:'zh',l:'ZH',n:'Chinese'},{code:'ja',l:'JA',n:'Japanese'},{code:'ar',l:'AR',n:'Arabic'},{code:'tr',l:'TR',n:'Turkish'},{code:'uk',l:'UK',n:'Ukrainian'}];
 // Product scope (temporary): translation UI shows only these targets.
 // Backend/LANGS still support more (e.g. pt); this is a product restriction, not a technical limit.
-const VOCAB_UI_LANG_CODES=Object.freeze(['en','es','fr','it']);
+// The beta dictionary only has English and Spanish: offering French led to a dead end.
+const VOCAB_UI_LANG_CODES=Object.freeze(typeof LcAiMode!=='undefined'&&!LcAiMode.aiLive()?['en','es']:['en','es','fr','it']);
 // QA #16: an English deck offered "Translate to EN" and showed "EN→EN". The study language
 // is never a translation target.
 function vocabStudySubject(){
@@ -462,7 +463,7 @@ function getResumableSession(goalId){
   }
   if(!s?.examData)return null;
   const hasAnswers=Object.keys(s.answers||{}).length>0||Object.keys(s.gapAnswers||{}).some(k=>s.gapAnswers[k]?.trim());
-  const hasFields=s.fieldValues&&Object.values(s.fieldValues).some(v=>String(v||'').trim());
+  const hasFields=s.fieldValues&&Object.entries(s.fieldValues).some(([k,v])=>k!=='__sec'&&String(v||'').trim());
   if(!hasAnswers&&!hasFields&&!(s.markedWords||[]).length){
     const ts=Number(s.updatedAt)||0;
     if(!ts||Date.now()-ts>86400000)return null;
@@ -481,6 +482,15 @@ function captureExamFieldValues(){
     else{const el=document.getElementById(p.fieldId);if(el)v[p.fieldId]=el.value;}
   });
   S.examData?.sprechenParts?.forEach(p=>{const el=document.getElementById(p.fieldId);if(el)v[p.fieldId]=el.value;});
+  // Travels with the answers: plays already used (a reload gave them back) and time spent.
+  const plays={};
+  S.examData?.horenParts?.forEach((p,i)=>{
+    const max=p.plays||2;
+    ['listenPlays_'+i,...(p.segments||[]).map((_,si)=>'listenPlays_'+i+'_'+si)].forEach(k=>{if(S[k]!=null&&S[k]<max)plays[k]=S[k];});
+  });
+  if(Object.keys(plays).length)v.__plays=JSON.stringify(plays);
+  const sec=typeof ActivityTrack!=='undefined'&&/^(exam|quick)$/.test(ActivityTrack.openSessionType()||'')?ActivityTrack.elapsedSec():0;
+  if(sec)v.__sec=String(sec);
   return v;
 }
 function restoreExamFieldValues(v){

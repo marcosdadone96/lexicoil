@@ -3,7 +3,8 @@ const AnalyticsStore = (() => {
   const KEY = 'lc_mastery';
   const MASTERY = Object.freeze({ weak: 70, solid: 85 });
   const DECAY_HALF_LIFE_DAYS = 30;
-  const DEFAULT_MIN_ATTEMPTS = 2;
+  // With 2, one unlucky answer moved a topic in or out of "Weak areas" after every exam.
+  const DEFAULT_MIN_ATTEMPTS = 4;
   const MAX_PLAUSIBLE = 100000;
 
   function isCorruptStat(stat) {
@@ -141,15 +142,17 @@ const AnalyticsStore = (() => {
 
   function decayStat(stat, factor) {
     if (!stat || !stat.total) return;
-    const nextTotal = Math.round(stat.total * factor);
-    const nextCorrect = Math.round(stat.correct * factor);
-    if (nextTotal <= 0) {
+    // Not rounded: rounding changed the accuracy of small counters, so the weak areas swapped
+    // places without a single new answer (reviewer N74).
+    const nextTotal = stat.total * factor;
+    const nextCorrect = stat.correct * factor;
+    if (nextTotal < 0.5) {
       stat.correct = 0;
       stat.total = 0;
       stat.streak = 0;
       return;
     }
-    stat.total = Math.max(1, nextTotal);
+    stat.total = nextTotal;
     stat.correct = Math.min(stat.total, Math.max(0, nextCorrect));
   }
 
@@ -454,7 +457,7 @@ const AnalyticsStore = (() => {
   }
 
   function masteryLevel(stat, minAttempts = DEFAULT_MIN_ATTEMPTS) {
-    if (!stat?.total || stat.total < minAttempts) return 'unknown';
+    if (!stat?.total || Math.round(stat.total) < minAttempts) return 'unknown';
     const acc = tagAccuracy(stat);
     if (acc < MASTERY.weak) return 'weak';
     if (acc < MASTERY.solid) return 'developing';
@@ -470,16 +473,16 @@ const AnalyticsStore = (() => {
 
   function rankedWeakTags(tagMap, limit = 3, minAttempts = DEFAULT_MIN_ATTEMPTS) {
     return Object.entries(tagMap || {})
-      .filter(([, s]) => s.total >= minAttempts)
+      .filter(([, s]) => Math.round(s.total) >= minAttempts)
       .map(([tag, s]) => ({
         tag,
         accuracy: tagAccuracy(s),
-        total: s.total,
+        total: Math.max(1, Math.round(s.total)),
         mastery: masteryLevel(s, minAttempts),
         confidence: confidenceFor(s, minAttempts),
       }))
       .filter((x) => x.accuracy < MASTERY.weak)
-      .sort((a, b) => a.accuracy - b.accuracy || b.total - a.total)
+      .sort((a, b) => a.accuracy - b.accuracy || b.total - a.total || String(a.tag).localeCompare(String(b.tag)))
       .slice(0, limit);
   }
 
@@ -489,11 +492,11 @@ const AnalyticsStore = (() => {
       .map(([tag, s]) => ({
         tag,
         accuracy: tagAccuracy(s),
-        total: s.total,
+        total: Math.max(1, Math.round(s.total)),
         mastery: masteryLevel(s, minAttempts),
         confidence: confidenceFor(s, minAttempts),
       }))
-      .sort((a, b) => a.accuracy - b.accuracy || b.total - a.total)
+      .sort((a, b) => a.accuracy - b.accuracy || b.total - a.total || String(a.tag).localeCompare(String(b.tag)))
       .slice(0, limit);
   }
 
@@ -512,7 +515,7 @@ const AnalyticsStore = (() => {
       .map(([mod, s]) => ({
         module: mod,
         accuracy: tagAccuracy(s),
-        total: s.total,
+        total: Math.max(1, Math.round(s.total)),
         mastery: masteryLevel(s),
         confidence: confidenceFor(s),
       }))
@@ -528,7 +531,7 @@ const AnalyticsStore = (() => {
       .map(([mod, s]) => ({
         module: mod,
         accuracy: tagAccuracy(s),
-        total: s.total,
+        total: Math.max(1, Math.round(s.total)),
         mastery: masteryLevel(s),
         confidence: confidenceFor(s),
       }))
@@ -597,11 +600,19 @@ const AnalyticsStore = (() => {
         return;
       }
       const merged = emptyProfile();
+      merged.productionGrammar = JSON.parse(JSON.stringify(
+        ((a.lastUpdated || 0) >= (b.lastUpdated || 0) ? a : b).productionGrammar || a.productionGrammar || b.productionGrammar || {},
+      ));
       merged.examsTaken = Math.max(a.examsTaken || 0, b.examsTaken || 0);
       merged.lastUpdated = Math.max(a.lastUpdated || 0, b.lastUpdated || 0);
       // QA #94: both copies already contain the same attempts (each sync uploads the totals), so
       // adding them doubled every counter on every sync ("1,280 q"). Keep the fuller copy.
-      const fuller = (l, r) => ((r.total || 0) > (l.total || 0) ? r : l);
+      // Unless one copy is newer and knows at least as many exams: then its lower totals are the
+      // age decay, and the "fuller" copy would bring the old weak areas back.
+      const newer = (a.lastUpdated || 0) === (b.lastUpdated || 0) || (a.examsTaken || 0) === 0
+        ? null
+        : (a.lastUpdated || 0) > (b.lastUpdated || 0) ? ((a.examsTaken || 0) > (b.examsTaken || 0) ? 'l' : null) : ((b.examsTaken || 0) > (a.examsTaken || 0) ? 'r' : null);
+      const fuller = (l, r) => (newer ? (newer === 'l' ? l : r) : (r.total || 0) > (l.total || 0) ? r : l);
       const mergeTags = (target, left, right) => {
         const tags = new Set([...Object.keys(left || {}), ...Object.keys(right || {})]);
         tags.forEach((tag) => {
