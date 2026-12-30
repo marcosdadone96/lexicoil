@@ -15,6 +15,7 @@
  *   scripts/refresh-vocab-dict-translations.mjs
  */
 const { acquire, DailyQuotaError, isDailyQuotaMessage } = require('./geminiRateLimit.js');
+const VocabQuality = require('../../../js/engine/vocabQuality.js');
 
 const DEFAULT_MODEL = 'gemini-2.5-flash-lite';
 const FETCH_TIMEOUT_MS = Number(process.env.GEMINI_TRANSLATE_TIMEOUT_MS) || 6000;
@@ -163,21 +164,25 @@ function geminiApiKey() {
   return normalizeApiKey(readEnv('GEMINI_API_KEY') || readEnv('GOOGLE_API_KEY'));
 }
 
-async function callGeminiOnce(prompt) {
+async function callGeminiOnce(prompt, opts) {
   const key = geminiApiKey();
   if (!key) return null;
 
   await acquire();
 
   const modelId = geminiModel();
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(key)}`;
+  // API key in header, never in the URL/query string (logs, proxies).
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent`;
+  const cfg = generationConfigFor(modelId);
+  if (opts?.maxOutputTokens) cfg.maxOutputTokens = opts.maxOutputTokens;
+  if (opts?.json) cfg.responseMimeType = 'application/json';
 
   const res = await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
     body: JSON.stringify({
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig: generationConfigFor(modelId),
+      generationConfig: cfg,
     }),
     signal: fetchTimeoutSignal(FETCH_TIMEOUT_MS),
   });
@@ -202,6 +207,7 @@ async function callGeminiOnce(prompt) {
 
   const parts = data?.candidates?.[0]?.content?.parts || [];
   const text = parts.map((p) => p.text || '').join('').trim();
+  if (opts?.raw) return text || null;
   const cleaned = cleanTranslation(text);
   if (!cleaned) {
     console.error('[freeTranslate] empty candidate', modelId, data?.candidates?.[0]?.finishReason || 'no-reason');
@@ -209,9 +215,10 @@ async function callGeminiOnce(prompt) {
   return cleaned || null;
 }
 
-async function tryDictFallback(text, from, to) {
-  if (String(process.env.VOCAB_DICT_FALLBACK || '1') === '0') return null;
-  return myMemoryFallback(text, from, to);
+async function tryDictFallback() {
+  // Disabled: unvalidated third-party glosses (MyMemory) must never be
+  // shown or cached as truth. Cache/local/structured-AI only.
+  return null;
 }
 
 async function myMemoryFallback(text, from, to) {
@@ -475,7 +482,42 @@ async function resolveGermanGender(word, opts) {
   }
 }
 
+/**
+ * Structured vocabulary lookup: strict JSON prompt, server-side parse +
+ * VocabQuality validation before anything is shown, saved or cached.
+ * `deps.callModel(prompt)` is injectable for offline mocks; without it the
+ * real provider is used only when a key/balance exists.
+ * @returns {Promise<{entry:object|null, reason:string|null, source:string|null}>}
+ */
+async function lookupVocabStructured(input, deps) {
+  const surface = String(input?.surface || input?.text || '').trim();
+  const context = String(input?.context || '').trim().slice(0, 500);
+  const lang = VocabQuality.normLang(input?.lang || input?.from, input?.certification);
+  const to = String(input?.to || 'es').toLowerCase().slice(0, 2);
+  if (!surface || surface.length > 80 || !lang) return { entry: null, reason: 'invalid_params', source: null };
+  const prompt = VocabQuality.buildAiLookupPrompt({ surface, context, lang, to, level: input?.level || 'B1' });
+  let raw;
+  try {
+    if (deps?.callModel) raw = await deps.callModel(prompt);
+    else {
+      if (!geminiApiKey()) return { entry: null, reason: 'unavailable', source: null };
+      raw = await callGeminiOnce(prompt, { raw: true, json: true, maxOutputTokens: 700 });
+    }
+  } catch (err) {
+    if (err instanceof DailyQuotaError || err?.daily || err?.status === 429) return { entry: null, reason: 'quota', source: null };
+    if (err?.name === 'TimeoutError' || err?.name === 'AbortError') return { entry: null, reason: 'timeout', source: null };
+    return { entry: null, reason: 'unavailable', source: null };
+  }
+  if (!raw) return { entry: null, reason: 'unavailable', source: null };
+  const parsed = VocabQuality.parseAiLookup(raw, {
+    surface, context, lang, to, level: input?.level || 'B1', certification: input?.certification,
+  });
+  if (!parsed.ok) return { entry: null, reason: 'invalid_ai_entry', errors: parsed.errors, source: null };
+  return { entry: parsed.entry, reason: null, source: 'ai' };
+}
+
 module.exports = {
+  lookupVocabStructured,
   freeTranslate,
   resolveSeparableLemma,
   resolveGermanGender,

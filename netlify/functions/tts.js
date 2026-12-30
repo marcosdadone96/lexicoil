@@ -6,9 +6,11 @@ const { getQuotaState } = require('./lib/quotaLib.js');
 const { isPaidPlan } = require('./lib/actionAccessLib.js');
 const { checkAiCredits, confirmAiCreditConsumption } = require('./lib/aiCredits.js');
 const { parseRequestId } = require('./lib/requestId.js');
+const { ProviderError, logAiError, publicAiErrorResponse } = require('./lib/aiErrors.js');
 const { corsHeaders, getBearer, parseJsonBody, jsonResponse } = require('./lib/http.js');
 const { synthesize } = require('./lib/ttsProvider.js');
 const { resolveVoiceId } = require('./lib/ttsVoices.js');
+const { isOfficialExamClip } = require('./lib/examAudioManifest.js');
 const {
   AUDIO_MAX_BYTES,
   normalizeTtsInput,
@@ -18,6 +20,7 @@ const {
 } = require('./lib/ttsCacheLib.js');
 
 const TEXT_MAX = 4000;
+const officialSynthesisInFlight = new Map();
 
 async function loadCachedAudio(store, voice, text, lang) {
   const key = cacheKey(voice, text);
@@ -49,6 +52,37 @@ function validVoice(voice) {
 
 function validLang(lang) {
   return !lang || /^[a-z]{2}(-[A-Z]{2})?$/.test(String(lang));
+}
+
+async function synthesizeOfficialExamClip(store, text, voice, lang) {
+  const key = cacheKey(voice, text);
+  if (!officialSynthesisInFlight.has(key)) {
+    officialSynthesisInFlight.set(key, (async () => {
+      const audio = await synthesize(text, voice, lang);
+      if (!audio || !audio.length || audio.length > AUDIO_MAX_BYTES) return null;
+      if (store) {
+        try {
+          await store.setJSON(key, {
+            audioBase64: audio.toString('base64'),
+            contentType: 'audio/mpeg',
+            voice,
+            lang,
+            textHash: textHash(text),
+            createdAt: Date.now(),
+            source: 'official-exam',
+          });
+        } catch (_) {
+          // Audio can still be served; a later play will retry caching.
+        }
+      }
+      return audio;
+    })());
+  }
+  try {
+    return await officialSynthesisInFlight.get(key);
+  } finally {
+    officialSynthesisInFlight.delete(key);
+  }
 }
 
 exports.handler = async (event) => {
@@ -98,6 +132,15 @@ exports.handler = async (event) => {
     // Cached / bundled audio is free — no auth required (POST body avoids URL length limits)
     if (existing) return audioResponse(cors, existing);
 
+    // Official B1 exam listening is not a Pro feature. The committed manifest
+    // allowlists exact served voice+transcript hashes; arbitrary text cannot
+    // use this path. First play synthesizes and caches in Blobs for later plays.
+    if (isOfficialExamClip({ purpose: body.purpose, level: body.level, lang, voice, text })) {
+      const audio = await synthesizeOfficialExamClip(store, text, voice, lang);
+      if (!audio) return jsonResponse(503, cors, { error: 'audio_unavailable', found: false });
+      return audioResponse(cors, audio);
+    }
+
     const auth = verifyAuthToken(getBearer(event));
     if (!auth.ok) return jsonResponse(200, cors, { found: false });
 
@@ -131,18 +174,58 @@ exports.handler = async (event) => {
     const requestId =
       parseRequestId(body.requestId) || `tts_${voice}_${textHash(text)}`.slice(0, 80);
 
-    const audio = await synthesize(text, voice, lang);
+    let audio = null;
+    try {
+      audio = await synthesize(text, voice, lang);
+    } catch (err) {
+      logAiError({ requestId, provider: 'tts', operation: 'tts_synthesis', err, billed: false });
+      return jsonResponse(200, cors, {
+        unavailable: true,
+        error: 'ai_unavailable',
+        message: 'Audio is temporarily unavailable. Please try again later.',
+        requestId,
+        billed: false,
+      });
+    }
     if (!audio || !audio.length || audio.length > AUDIO_MAX_BYTES) {
-      return jsonResponse(200, cors, { unavailable: true });
+      logAiError({
+        requestId,
+        provider: 'tts',
+        operation: 'tts_synthesis',
+        err: new ProviderError('empty_tts_response', { provider: 'tts', category: 'provider_empty_response' }),
+        billed: false,
+      });
+      return jsonResponse(200, cors, {
+        unavailable: true,
+        error: 'ai_unavailable',
+        message: 'Audio is temporarily unavailable. Please try again later.',
+        requestId,
+        billed: false,
+      });
     }
 
-    // Credit confirmed only after a successful synthesis
-    await confirmAiCreditConsumption(event, 'tts', { requestId }).catch((err) => {
-      console.warn('[tts] ai credit confirm failed:', err.message);
-    });
+    // Credit confirmed only after a successful synthesis. If confirmation
+    // fails, withhold (and do not cache) the audio instead of delivering it
+    // with silently inconsistent billing.
+    let aiMeta = null;
+    try {
+      aiMeta = await confirmAiCreditConsumption(event, 'tts', { requestId });
+    } catch (err) {
+      logAiError({ requestId, operation: 'tts_credit_confirm', err, billed: false });
+    }
+    if (!aiMeta || aiMeta.error) {
+      return publicAiErrorResponse(jsonResponse, cors, new Error(aiMeta?.error || 'credit_confirm_failed'), {
+        requestId,
+        operation: 'tts_credit_confirm',
+        code: aiMeta?.error === 'ai_credits_exhausted' ? 'ai_credits_exhausted' : 'quota_service_unavailable',
+        statusCode: aiMeta?.error === 'ai_credits_exhausted' ? 402 : 503,
+        billed: false,
+        extra: { remaining: aiMeta?.remaining, aiUsed: aiMeta?.aiUsed, aiMax: aiMeta?.aiMax },
+      });
+    }
 
     const key = cacheKey(voice, text);
-    await store.setJSON(key, {
+    if (store) await store.setJSON(key, {
       audioBase64: audio.toString('base64'),
       contentType: 'audio/mpeg',
       voice,

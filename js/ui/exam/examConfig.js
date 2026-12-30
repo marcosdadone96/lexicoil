@@ -640,7 +640,7 @@ function showProfileSetup(){
     const h2=document.querySelector('#profileSetupScreen .screen-h1');
     const sub=document.querySelector('#profileSetupScreen .screen-sub');
     if(h2)h2.textContent='Your Free plan exam';
-    if(sub)sub.innerHTML=`Free includes one certification: <b>${esc(label)}</b>. You get <b>5 official mock exams</b> per month on this level, plus flashcards and free retakes. Upgrade to Pro for all languages, levels, and personalized practice.`;
+    if(sub)sub.innerHTML=`Free includes one certification: <b>${esc(label)}</b>. You get <b>5 official mock exams</b> per month on this level, plus flashcards and free retakes. Upgrade to Pro for both Goethe B1 and Cambridge B1 plus personalized practice.`;
     const btn=document.getElementById('btnProfileSave');
     if(btn){btn.disabled=false;btn.textContent='Continue →';btn.onclick=function(){goHome();};}
     const sw=document.getElementById('profileSwitcher');if(sw){sw.style.display='none';sw.innerHTML='';}
@@ -747,7 +747,7 @@ function _renderAudioSettingsContent(){
   function render(voices){
     const pref=typeof getTtsVoicePref==='function'?getTtsVoicePref(lang):null;
     if(!voices||!voices.length){
-      el.innerHTML='<p style="font-size:13px;color:var(--text-muted)">No voices found for '+langLabel+'. Your browser will use its default voice.</p>';
+      el.innerHTML='<p style="font-size:13px;color:var(--text-muted)">No matching voice found for '+langLabel+'. Exam audio will use server audio; browser fallback is disabled for this language.</p>';
       return;
     }
     const opts=voices.map(v=>`<option value="${v.name}"${(pref===v.name||(!pref&&voices[0]===v))?' selected':''}>${v.name}${v.localService?' (offline)':''}</option>`).join('');
@@ -789,7 +789,8 @@ function _testAudioVoice(){
   const u=new SpeechSynthesisUtterance(testText);
   u.lang=lang==='de'?'de-DE':lang==='es'?'es-ES':'en-GB';
   u.rate=0.9;
-  if(voice)u.voice=voice;
+  if(!voice){if(typeof notify==='function')notify('No matching voice found in this browser.','warn',6000);return;}
+  u.voice=voice;
   window.speechSynthesis.speak(u);
 }
 function _saveAudioVoice(){

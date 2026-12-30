@@ -54,8 +54,10 @@ function bestBrowserVoice(lang){
   const pref=getTtsVoicePref(lang);
   const voices=window.speechSynthesis.getVoices();
   if(!voices.length)return null;
-  const matching=voices.filter(v=>v.lang.startsWith(langCode.slice(0,5))||v.lang.startsWith(langCode.slice(0,2)));
-  if(!matching.length)return voices.find(v=>v.lang.startsWith('en'))||voices[0];
+  const primary=langCode.slice(0,2).toLowerCase();
+  const matching=voices.filter(v=>String(v.lang||'').replace('_','-').toLowerCase().split('-')[0]===primary);
+  // Never read an exam in the wrong language: no matching voice means no browser fallback.
+  if(!matching.length)return null;
   if(pref){const saved=matching.find(v=>v.name===pref);if(saved)return saved;}
   // Prefer online/neural voices (usually higher quality)
   const online=matching.filter(v=>!v.localService);
@@ -69,42 +71,42 @@ function listBrowserVoices(lang){
   if(!window.speechSynthesis)return[];
   const langCode=_ttsLangCode(lang);
   const voices=window.speechSynthesis.getVoices();
-  return voices.filter(v=>v.lang.startsWith(langCode.slice(0,5))||v.lang.startsWith(langCode.slice(0,2)));
+  const primary=langCode.slice(0,2).toLowerCase();
+  return voices.filter(v=>String(v.lang||'').replace('_','-').toLowerCase().split('-')[0]===primary);
 }
 
 function stopAllAudio(){if(window.speechSynthesis)window.speechSynthesis.cancel();curUtt=null;if(curAudio){try{curAudio.pause();curAudio.src='';}catch(_){}curAudio=null;}}
 
-function playMp3Base64(b64,onEnd){stopAllAudio();try{const bin=atob(b64);const bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);const blob=new Blob([bytes],{type:'audio/mpeg'});const url=URL.createObjectURL(blob);const a=configureAudioElement(new Audio(url));curAudio=a;a.onended=()=>{URL.revokeObjectURL(url);curAudio=null;if(onEnd)onEnd();};a.onerror=()=>{URL.revokeObjectURL(url);curAudio=null;if(onEnd)onEnd(true);};void a.play().catch((e)=>{console.warn('[TTS] MP3 play failed:',e);URL.revokeObjectURL(url);curAudio=null;if(onEnd)onEnd(true);});return a;}catch(e){console.warn('[TTS] MP3 decode failed:',e);if(onEnd)onEnd(true);return null;}}
+function playMp3Base64(b64,onEnd,onStart){stopAllAudio();let settled=false;let started=false;const finish=(failed)=>{if(settled)return;settled=true;curAudio=null;if(onEnd)onEnd(failed);};try{const bin=atob(b64);const bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);const blob=new Blob([bytes],{type:'audio/mpeg'});const url=URL.createObjectURL(blob);const a=configureAudioElement(new Audio(url));curAudio=a;a.onplaying=()=>{if(!started){started=true;if(onStart)onStart();}};a.onended=()=>{URL.revokeObjectURL(url);finish(!started);};a.onerror=()=>{URL.revokeObjectURL(url);finish(true);};void a.play().then(()=>{if(!started){started=true;if(onStart)onStart();}}).catch(()=>{URL.revokeObjectURL(url);finish(true);});return a;}catch(_){finish(true);return null;}}
 
-function playMp3Url(url,onEnd){
+function playMp3Url(url,onEnd,onStart){
   return new Promise((resolve)=>{
     stopAllAudio();
     const a=configureAudioElement(new Audio(url));
     curAudio=a;
-    a.onended=()=>{curAudio=null;if(onEnd)onEnd();resolve(true);};
-    a.onerror=(e)=>{console.warn('[TTS] MP3 load error:',e);curAudio=null;if(onEnd)onEnd(true);resolve(false);};
-    void a.play().then(()=>{}).catch((e)=>{
-      console.warn('[TTS] Audio.play() rejected:',e);
-      curAudio=null;
-      if(onEnd)onEnd(true);
-      resolve(false);
-    });
+    let settled=false;let started=false;
+    const finish=(ok)=>{if(settled)return;settled=true;curAudio=null;if(onEnd)onEnd(!ok);resolve(ok);};
+    const markStarted=()=>{if(!started){started=true;if(onStart)onStart();}};
+    a.onplaying=markStarted;
+    a.onended=()=>finish(started);
+    a.onerror=()=>finish(false);
+    void a.play().then(markStarted).catch(()=>finish(false));
   });
 }
 
-function playMp3Base64Async(b64,onEnd){
+function playMp3Base64Async(b64,onEnd,onStart){
   return new Promise((resolve)=>{
     playMp3Base64(b64,(failed)=>{
       if(onEnd)onEnd(failed);
       resolve(!failed);
-    });
+    },onStart);
   });
 }
 
-async function playTtsHit(hit,onEnd){
+async function playTtsHit(hit,onEnd,onStart){
   if(!hit)return false;
-  if(hit.url)return playMp3Url(hit.url,onEnd);
-  if(hit.audioBase64)return playMp3Base64Async(hit.audioBase64,onEnd);
+  if(hit.url)return playMp3Url(hit.url,onEnd,onStart);
+  if(hit.audioBase64)return playMp3Base64Async(hit.audioBase64,onEnd,onStart);
   return false;
 }
 if(typeof window!=='undefined'){
@@ -114,66 +116,61 @@ if(typeof window!=='undefined'){
   window.configureAudioElement=configureAudioElement;
 }
 
-function _speakWithBrowser(text,lang,onEnd){
+function _speakWithBrowser(text,lang,onEnd,onStart){
   if(!window.speechSynthesis){
-    console.warn('[TTS] speechSynthesis not available');
+    if(onEnd)onEnd(false);
+    return false;
+  }
+  const v=bestBrowserVoice(lang);
+  if(!v){
     if(onEnd)onEnd(false);
     return false;
   }
   const u=new SpeechSynthesisUtterance(text);
   u.lang=_ttsLangCode(lang);
   u.rate=0.9;
-  const v=bestBrowserVoice(lang);
-  if(v){
-    u.voice=v;
-  }else{
-    console.warn('[TTS] No matching browser voice for',lang);
-    if(typeof notify==='function'&&!window._lcTtsVoiceWarned){
-      window._lcTtsVoiceWarned=1;
-      notify('No '+(_ttsLangCode(lang).slice(0,2)==='de'?'German':'matching')+' voice found in your browser. Speech may sound wrong or stay silent.','warn',7000);
-    }
-  }
-  u.onend=()=>{if(onEnd)onEnd(true);};
-  u.onerror=(e)=>{console.warn('[TTS] speechSynthesis error:',e?.error||e);if(onEnd)onEnd(false);};
-  window.speechSynthesis.speak(u);
+  u.voice=v;
+  let settled=false;let started=false;
+  const finish=(ok)=>{if(settled)return;settled=true;clearTimeout(startTimer);if(onEnd)onEnd(ok);};
+  const startTimer=setTimeout(()=>{if(!started){try{window.speechSynthesis.cancel();}catch(_){}finish(false);}},4000);
+  u.onstart=()=>{started=true;clearTimeout(startTimer);if(onStart)onStart();};
+  u.onend=()=>finish(started);
+  u.onerror=()=>finish(false);
+  try{window.speechSynthesis.speak(u);}catch(_){finish(false);return false;}
   return true;
 }
 if(typeof window!=='undefined')window._speakWithBrowser=_speakWithBrowser;
 
-async function playMultiVoiceSegments(segments,lang,onEnd){
+async function playMultiVoiceSegments(segments,lang,onEnd,opts={}){
   stopAllAudio();
-  if(!segments?.length){if(onEnd)onEnd();return;}
-  let i=0;
-  async function next(){
-    if(i>=segments.length){if(onEnd)onEnd();return;}
-    const seg=segments[i++];
-    let played=false;
-    // Try server cache first (pre-generated MP3 from pool/seed); skip if unavailable quickly.
-    if(!played&&typeof fetchTtsAudio==='function'){
+  const finish=(ok)=>{if(onEnd)onEnd(ok);return ok;};
+  if(!segments?.length)return finish(false);
+  // Preflight every segment before any sound. A partial dialogue must not
+  // consume a play, so missing audio/voice fails before segment one starts.
+  const prepared=[];
+  for(const seg of segments){
+    let hit=null;
+    if(typeof fetchTtsAudio==='function'){
       try{
         const voice=seg.voice||(typeof ttsVoiceForLang==='function'?ttsVoiceForLang(lang):lang);
-        const hit=await fetchTtsAudio(seg.text,voice,lang);
-        if(hit&&typeof playTtsHit==='function'){
-          played=await playTtsHit(hit,()=>{});
-        }else if(hit?.audioBase64){
-          await new Promise((res)=>playMp3Base64(hit.audioBase64,()=>res()));
-          played=true;
-        }
-      }catch(err){
-        console.warn('[TTS] segment cache fetch failed:',err);
-      }
+        hit=await fetchTtsAudio(seg.text,voice,lang,opts.ttsOptions||{});
+      }catch(_){hit=null;}
     }
-    if(!played&&window.speechSynthesis){
-      const ok=await new Promise((res)=>_speakWithBrowser(seg.text,lang,(spoken)=>res(spoken!==false)));
-      played=ok;
-    }
-    if(!played){
-      console.warn('[TTS] no audio for segment, skipping delay');
-      await new Promise((r)=>setTimeout(r,Math.min(8000,seg.text.length*50)));
-    }
-    next();
+    const hasServerAudio=!!(hit&&(hit.url||hit.audioBase64));
+    const hasBrowserVoice=!!bestBrowserVoice(lang);
+    if(!hasServerAudio&&!hasBrowserVoice)return finish(false);
+    prepared.push({seg,hit:hasServerAudio?hit:null});
   }
-  await next();
+  for(const item of prepared){
+    let played=false;
+    if(item.hit)played=await playTtsHit(item.hit,()=>{});
+    if(!played){
+      played=await new Promise((res)=>_speakWithBrowser(item.seg.text,lang,(ok)=>res(ok===true)));
+    }
+    if(!played)return finish(false);
+  }
+  if(opts.onCommit)opts.onCommit();
+  return finish(true);
 }
 
 function speak(text,lang){
@@ -183,7 +180,8 @@ function speak(text,lang){
   u.lang=_ttsLangCode(lang||'en');
   u.rate=0.88;
   const v=bestBrowserVoice(lang||'en');
-  if(v)u.voice=v;
+  if(!v){if(typeof notify==='function')notify('Audio unavailable: no matching voice in this browser.','warn',6000);return;}
+  u.voice=v;
   u.onend=()=>{curUtt=null;};
   curUtt=u;
   window.speechSynthesis.speak(u);

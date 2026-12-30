@@ -15,7 +15,7 @@ const VALUES = [
   },
   {
     title: 'Official exam format',
-    desc: 'Goethe and Cambridge-style modules: reading, listening, writing, and speaking at your target CEFR level.',
+    desc: 'Goethe B1 and Cambridge B1 modules: reading, listening, writing, and speaking in official exam format.',
   },
 ];
 

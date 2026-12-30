@@ -2,7 +2,7 @@
 
 import Image from 'next/image';
 import { FormEvent, useEffect, useState } from 'react';
-import { APP_URL, LAUNCH_LIVE_EXAM, PLAN_PRICING } from '@/lib/constants';
+import { APP_URL, LIVE_EXAMS, PLAN_PRICING } from '@/lib/constants';
 import {
   forgotPassword,
   loginWithEmail,
@@ -10,6 +10,22 @@ import {
   signInWithGoogle,
 } from '@/lib/landingAuth';
 import { tryExamAsGuest } from '@/lib/tryExam';
+
+type LcAnalyticsWindow = Window & {
+  LcAnalytics?: {
+    trackSignupStarted: (input: Record<string, string>) => boolean;
+    trackSignupCompleted: (input: Record<string, string>) => boolean;
+  };
+};
+function trackSignup(method: 'trackSignupStarted' | 'trackSignupCompleted', combo: { lang: string; level: string }) {
+  const input = { lang: combo.lang, level: combo.level, surface: 'landing' };
+  let tries = 0;
+  const attempt = () => {
+    if ((window as LcAnalyticsWindow).LcAnalytics?.[method]?.(input)) return;
+    if (++tries < 40) window.setTimeout(attempt, 500);
+  };
+  attempt();
+}
 
 export type AuthMode = 'login' | 'register' | 'forgot';
 
@@ -28,6 +44,7 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login' }: Props) {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [pendingEmail, setPendingEmail] = useState('');
+  const [registerCombo, setRegisterCombo] = useState<{ lang: string; level: string }>(LIVE_EXAMS[0]);
 
   useEffect(() => {
     if (isOpen) {
@@ -68,16 +85,15 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login' }: Props) {
       }
 
       if (mode === 'register') {
-        const result = await registerWithEmail(name, email, password, {
-          lang: LAUNCH_LIVE_EXAM.lang,
-          level: LAUNCH_LIVE_EXAM.level,
-        });
+        trackSignup('trackSignupStarted', registerCombo);
+        const result = await registerWithEmail(name, email, password, registerCombo);
         if (result.pendingConfirmation) {
           setPendingEmail(result.email);
           setMessage(`We sent a confirmation link to ${result.email}. Check your inbox and spam folder.`);
           setLoading(false);
           return;
         }
+        trackSignup('trackSignupCompleted', registerCombo);
         goPortal();
         return;
       }
@@ -185,20 +201,26 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login' }: Props) {
                 <p className="text-xs font-semibold text-[var(--text-muted)]">
                   Your exam (Free: one certification)
                 </p>
-                <div
-                  className="rounded-xl border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2.5 text-sm font-semibold text-[var(--text-primary)]"
+                <select
+                  className="auth-input"
                   aria-label="Certification and level"
+                  value={`${registerCombo.lang}:${registerCombo.level}`}
+                  onChange={(e) => {
+                    const [lang, level] = e.target.value.split(':');
+                    setRegisterCombo({ lang, level });
+                  }}
                 >
-                  Goethe B1 — available at launch
-                </div>
+                  <option value="de:B1">Goethe B1</option>
+                  <option value="en:B1">Cambridge B1</option>
+                </select>
                 <p className="text-xs font-semibold text-[var(--text-muted)]">
-                  Goethe A2 and Cambridge B1 are live too — on Free you pick one certification, Pro
-                  unlocks all of them. More levels and DELE are coming soon.
+                  Free includes one certification: Goethe B1 or Cambridge B1. Pro and Pro Max include
+                  both.
                 </p>
                 <p className="text-xs font-semibold text-[var(--text-muted)]">
                   {PLAN_PRICING.free.examsPerMonth} official mock exams/month ·{' '}
-                  {PLAN_PRICING.free.aiCreditsPerMonth} AI credits/month on Goethe B1. Pro unlocks all
-                  languages, levels &amp; personalized exams.
+                  {PLAN_PRICING.free.aiCreditsPerMonth} AI credits/month ·{' '}
+                  {PLAN_PRICING.free.poolPreview} curated pool exams as a preview.
                 </p>
               </>
             )}

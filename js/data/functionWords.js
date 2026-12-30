@@ -19,7 +19,14 @@ function normFnWord(s) {
     .toLowerCase();
 }
 
-function isFunctionWord(word) {
+function isFunctionWord(word, lang) {
+  // German list only — EN die/man/in must not be blocked by German rules.
+  if (lang && String(lang).toLowerCase() !== 'de') {
+    if (typeof VocabQuality !== 'undefined' && VocabQuality.isFunctionWord) {
+      return VocabQuality.isFunctionWord(word, lang);
+    }
+    return false;
+  }
   const low = normFnWord(word);
   return low.length > 0 && NEVER_INDEX.has(low);
 }

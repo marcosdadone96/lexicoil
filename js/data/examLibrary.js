@@ -169,6 +169,7 @@ const ExamLibrary = (() => {
     );
     err.code = 'exam_library_unavailable';
     err.status = st;
+    if (typeof LcAnalytics !== 'undefined') LcAnalytics.trackExamUnavailable({ lang: subject, level: level, surface: 'exam_library' });
     return err;
   }
 
@@ -195,7 +196,27 @@ const ExamLibrary = (() => {
     if (!Array.isArray(exams) || !exams.length) {
       const err = new Error(`Exam library is empty for ${subject} ${level}`);
       err.code = 'exam_library_unavailable';
+      if (typeof LcAnalytics !== 'undefined') LcAnalytics.trackExamUnavailable({ lang: subject, level: level, surface: 'exam_library' });
       throw err;
+    }
+    // Fail-closed served-content gate (B1 commercial scope): an exam that
+    // fails structure/material/key checks is quarantined, never served.
+    const gate = typeof ServedContentGate !== 'undefined' ? ServedContentGate : null;
+    if (gate && String(level).toUpperCase() === 'B1' && (subject === 'de' || subject === 'en')) {
+      const { servable, quarantined } = gate.filterServableExams(exams, { lang: subject, level });
+      if (quarantined.length && typeof console !== 'undefined') {
+        console.warn('[ExamLibrary] quarantined served exams',
+          quarantined.map((q) => ({ examId: q.examId, codes: q.issues.map((i) => i.code) })));
+      }
+      if (quarantined.length && typeof LcAnalytics !== 'undefined') {
+        quarantined.forEach(() => LcAnalytics.trackContentQuarantined({ lang: subject, level: level, surface: 'exam_library' }));
+      }
+      if (!servable.length) {
+        const err = new Error(`No servable exams for ${subject} ${level}`);
+        err.code = 'exam_library_unavailable';
+        throw err;
+      }
+      exams = servable;
     }
     CACHE[key] = exams;
     return exams;
@@ -232,7 +253,8 @@ const ExamLibrary = (() => {
   }
 
   function advertisedLevels(subject) {
-    return [...CANDIDATE_LEVELS];
+    if (showBetaLevels()) return [...CANDIDATE_LEVELS];
+    return subject === 'de' || subject === 'en' ? ['B1'] : [];
   }
 
   function getLevelUiStatus(subject, level) {

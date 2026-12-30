@@ -2247,12 +2247,15 @@ function showExamError(e){
     lcToast('We couldn\'t assemble a complete exam right now. Please try again later.','error',6000);
     return;
   }
-  const msg=e.message||'Unknown error';
-  if(/json|parse|unterminated/i.test(msg)){
+  if(e.code==='ai_unavailable'||e.code==='try_again_later'||e.code==='verify_unavailable'||e.code==='quota_service_unavailable'){
+    lcToast('AI is temporarily unavailable. Please try again later.','error',5000);
+    return;
+  }
+  if(/json|parse|unterminated/i.test(String(e.code||''))){
     lcToast('AI returned incomplete data. Please try again.','error',5000);
     return;
   }
-  lcToast(`Error generating exam: ${msg}`,'error',5000);
+  lcToast('Exam generation failed. Please try again later.','error',5000);
 }
 async function pickPreparedQuickExam(subject,level,skills){
   if(typeof ExamLibrary==='undefined')return null;
@@ -3495,7 +3498,7 @@ async function finalizePersonalExam(configWords,configSkills,configGoalId,goalRe
   }else{
     S.personalGenRetry=null;
   }
-  if(typeof LcAnalytics!=='undefined')LcAnalytics.trackPersonalizedExamGenerated(configSkills);
+  if(typeof LcAnalytics!=='undefined')LcAnalytics.trackPersonalizedExamGenerated(configSkills,{lang:S.subject,level:S.level});
   renderExam();
   if(S.examData?.vocabPersonal){
     try{if(typeof autoSaveExam==='function')autoSaveExam();}catch(_){}

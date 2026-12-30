@@ -440,9 +440,12 @@ function vocabHubRowHtml(f,goal){
     ?'<span class="vv-row-word" data-tip="'+tip+'" title="'+tip+'" tabindex="0">'+esc(word)+'</span>'
     :'<span class="vv-row-word">'+esc(word)+'</span>';
   const usedMark=vocabHubUsedBadgeHtml(goal,f);
+  const pluralHtml=(goal.subject==='de'&&f.pluralForm&&!f.pluralOnly)
+    ?'<span class="vv-plural" style="font-size:11px;color:var(--text-muted)"> Pl. die '+esc(f.pluralForm)+'</span>'
+    :(goal.subject==='de'&&f.pluralOnly?'<span class="vv-plural" style="font-size:11px;color:var(--text-muted)"> (plural)</span>':'');
   const labelInner=art
-    ?'<span class="vv-word-cell">'+artHtml+wordSpan+usedMark+'</span>'
-    :wordSpan+usedMark;
+    ?'<span class="vv-word-cell">'+artHtml+wordSpan+pluralHtml+usedMark+'</span>'
+    :wordSpan+pluralHtml+usedMark;
   const spellFix=f._spellingSuggestion&&!f.spellingDismissed
     ?'<span class="vv-spell-wrap"><button type="button" class="vv-spell-fix" onclick="event.preventDefault();event.stopPropagation();fixVocabHubSpelling(\''+esc(id)+'\')" title="Apply spelling suggestion">'+esc(f._spellingSuggestion)+'?</button><button type="button" class="vv-spell-dismiss" onclick="event.preventDefault();event.stopPropagation();dismissVocabHubSpelling(\''+esc(id)+'\')" title="Keep my spelling" aria-label="Dismiss suggestion">×</button></span>'
     :'';

@@ -12,6 +12,7 @@ const SeparableResolve = (() => {
     'zurück', 'weiter', 'fest', 'teil', 'statt', 'heran', 'herum', 'hin', 'her',
     'herunter', 'fort',
     'ab', 'durch', 'über', 'um', 'unter', 'zusammen',
+    'fern', 'vorbei',
   ];
 
   /**
@@ -95,14 +96,15 @@ const SeparableResolve = (() => {
     'umsetzen', 'umsteigen', 'umziehen',
     // durch-
     'durchführen',
-    // über-
-    'übernehmen', 'überweisen',
-    // unter-
-    'untergehen', 'unterschreiben',
+    // über-/unter- only where truly separable (übernehmen/überweisen/
+    // unterschreiben are inseparable — see VocabQuality DE_VERBS)
+    'untergehen', 'überfahren',
     // zusammen-
     'zusammenarbeiten', 'zusammenfassen',
     // aner-
     'anerkennen',
+    // fern-/vorbei-/nach-
+    'fernsehen', 'vorbeikommen', 'vorbeigehen', 'nachschlagen',
     // other-
     'hingehen', 'kennenlernen',
   ]);
@@ -405,7 +407,39 @@ const SeparableResolve = (() => {
     return low;
   }
 
+  let _vqMod = null;
+  function vocabQuality() {
+    if (typeof VocabQuality !== 'undefined' && VocabQuality.resolveSurface) return VocabQuality;
+    if (_vqMod) return _vqMod;
+    if (typeof require !== 'undefined') {
+      try { _vqMod = require('./vocabQuality.js'); } catch (_) { _vqMod = null; }
+    }
+    return _vqMod;
+  }
+
   function resolveForSave(clickedWord, sentenceContext, subject) {
+    const surface = String(clickedWord || '').trim();
+    // Fail-closed shared resolver: POS/context before any verb heuristic.
+    // Kinder→Kind (noun), großen→groß (adj), obwohl→conjunction (not a verb),
+    // EN men→man / took→take / phrasal verbs reunified; unknown = uncertain.
+    const VQ = vocabQuality();
+    const lang = subject ? String(subject).toLowerCase() : 'de';
+    if (VQ && (lang === 'de' || lang === 'en')) {
+      const r = VQ.resolveSurface(surface, sentenceContext || '', { lang });
+      // Keep legacy reunify as a safety net only when VQ is uncertain and the
+      // allowlist finds a split separable VQ tables do not cover yet.
+      if (!r.verified && lang === 'de') {
+        const legacy = resolveForSaveLegacy(surface, sentenceContext, subject);
+        if (legacy.reunified && SEPARABLE_INFINITIVES.has(String(legacy.word).toLowerCase())) {
+          return { ...r, word: legacy.word, lemma: legacy.word, pos: 'verb', type: 'verb', reunified: true, verified: false, saveable: false, lemmaUncertain: true, reason: 'separable_unverified_forms' };
+        }
+      }
+      return { ...r, word: r.lemma };
+    }
+    return resolveForSaveLegacy(clickedWord, sentenceContext, subject);
+  }
+
+  function resolveForSaveLegacy(clickedWord, sentenceContext, subject) {
     const surface = String(clickedWord || '').trim();
     if (!surface) {
       return { word: surface, surface, reunified: false, lemmaUncertain: true };
@@ -479,8 +513,10 @@ const SeparableResolve = (() => {
     if (!surface || surface.length < 2) return false;
     if (SEPARABLE_INFINITIVES.has(word)) return false;
     const low = surface.toLowerCase();
+    if (resolved.verified) return false;
+    if (resolved.pos && resolved.pos !== 'verb') return false;
     // Verbal-ish only (avoid paying for nouns/adj)
-    if (resolved.lemmaUncertain) return true;
+    if (resolved.lemmaUncertain && /^[a-zäöüß]/.test(surface)) return true;
     if (FINITE_TO_INF[low]) return true;
     if (/(?:t|st)$/.test(low) && !/(?:en|eln|ern|heit|keit|ung|schaft)$/.test(low)) return true;
     // Particle click without reunify
@@ -618,6 +654,10 @@ const SeparableResolve = (() => {
     überweisen: { en: 'to transfer (money)', es: 'transferir' , it: 'trasferire' , fr: 'virer' },
     unterschreiben: { en: 'to sign', es: 'firmar' , it: 'firmare' , fr: 'signer' },
     zusammenfassen: { en: 'to summarize', es: 'resumir' , it: 'riassumere' , fr: 'résumer' },
+    fernsehen: { en: 'to watch TV', es: 'ver la televisión' , it: 'guardare la TV' , fr: 'regarder la télévision' },
+    vorbeikommen: { en: 'to come by / drop by', es: 'pasar por' , it: 'passare' , fr: 'passer' },
+    vorbeigehen: { en: 'to pass by', es: 'pasar de largo' , it: 'passare oltre' , fr: 'passer devant' },
+    nachschlagen: { en: 'to look up (in a dictionary)', es: 'consultar' , it: 'cercare' , fr: 'chercher' },
   });
 
   /**

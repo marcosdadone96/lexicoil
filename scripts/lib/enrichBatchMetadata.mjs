@@ -282,6 +282,7 @@ export const SEPARABLE_PREFIXES = [
   'zurück', 'weiter', 'fest', 'teil', 'statt', 'heran', 'herum', 'hin', 'her',
   'herunter', 'fort',
   'ab', 'durch', 'über', 'um', 'unter', 'zusammen',
+  'fern', 'vorbei',
 ];
 
 /**
@@ -410,7 +411,7 @@ export const SEPARABLE_INFINITIVES = new Set([
   // aner-
   'anerkennen',
   // other-
-  'hingehen', 'kennenlernen',
+  'hingehen', 'kennenlernen', 'fernsehen', 'vorbeikommen', 'vorbeigehen', 'nachschlagen', 'durchführen', 'überfahren',
 ]);
 
 /**

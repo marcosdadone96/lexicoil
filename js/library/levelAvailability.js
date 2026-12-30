@@ -224,7 +224,7 @@ const LevelAvailability = (() => {
     if (typeof LibraryCatalog !== 'undefined' && LibraryCatalog.advertisedLevels) {
       return LibraryCatalog.advertisedLevels(lang);
     }
-    return [...LEVELS];
+    return lang === 'de' || lang === 'en' ? ['B1'] : [];
   }
 
   function selectableLevels(lang) {

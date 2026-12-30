@@ -2,6 +2,7 @@
 
 const { getQuotaState } = require('./quotaLib.js');
 const { checkActionAccess, feedbackLevelForPlan, isPaidPlan } = require('./actionAccessLib.js');
+const { ProviderError } = require('./aiErrors.js');
 
 /** Extract first JSON object from AI text (no logging of content). */
 function extractJsonObject(raw) {
@@ -92,30 +93,53 @@ async function requireProPlan(event) {
   return { ok: true, plan: state.plan, feedbackLevel: 'full', paid: true };
 }
 
-async function callAnthropicJson(apiKey, { model, maxTokens, system, userContent }) {
-  const res = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-api-key': apiKey,
-      'anthropic-version': '2023-06-01',
-    },
-    body: JSON.stringify({
-      model,
-      max_tokens: maxTokens,
-      system: system || undefined,
-      messages: [{ role: 'user', content: userContent }],
-    }),
-  });
+async function callAnthropicJson(apiKey, { model, maxTokens, system, userContent, timeoutMs = 50000 }) {
+  let res;
+  try {
+    res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': apiKey,
+        'anthropic-version': '2023-06-01',
+      },
+      body: JSON.stringify({
+        model,
+        max_tokens: maxTokens,
+        system: system || undefined,
+        messages: [{ role: 'user', content: userContent }],
+      }),
+      signal: typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+        ? AbortSignal.timeout(timeoutMs)
+        : undefined,
+    });
+  } catch (err) {
+    throw new ProviderError(err?.message || 'anthropic_fetch_failed', {
+      provider: 'anthropic',
+      upstreamCode: err?.name || err?.code || 'fetch_failed',
+      category: err?.name === 'TimeoutError' || err?.name === 'AbortError' ? 'provider_timeout' : 'provider_unavailable',
+    });
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const msg =
       data?.error?.message ||
       (typeof data?.error === 'string' ? data.error : '') ||
       `Anthropic API error (${res.status})`;
-    throw new Error(msg);
+    throw new ProviderError(msg, {
+      provider: 'anthropic',
+      status: res.status,
+      upstreamCode: data?.error?.type || data?.error?.code || null,
+    });
   }
   const text = (data.content || []).map((part) => part.text || '').join('');
+  if (!String(text).trim()) {
+    throw new ProviderError('empty_anthropic_response', {
+      provider: 'anthropic',
+      upstreamCode: 'empty_response',
+      category: 'provider_empty_response',
+    });
+  }
   return { text, usage: data.usage || null };
 }
 

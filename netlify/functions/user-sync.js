@@ -20,6 +20,7 @@ const { aiMaxForPlan } = require('./lib/freeTrialLib.js');
 const { processVocabSyncForBg } = require('./lib/vocabBgQuota.js');
 const { syncVocabBgSweepQueue } = require('./lib/vocabBgSweepQueue.js');
 const crypto = require('crypto');
+const VocabQuality = require('../../js/engine/vocabQuality.js');
 
 const MAX_BODY = 900_000;
 
@@ -273,18 +274,13 @@ function mergeTombstones(local, server) {
 }
 
 function fcKey(fc) {
-  const w = String(fc?.word || '').trim().toLowerCase();
-  const lang = String(fc?.sourceLang || fc?.lang || '').trim().toLowerCase();
-  return `${w}|${lang}`;
+  // Identity: lang+certification+level+lemma+POS+sense; legacy cards
+  // without language stay quarantined and never merge with classified ones.
+  return VocabQuality.identityKey(fc);
 }
 
 function isFcTombstoned(fc, tombstones) {
-  const key = fcKey(fc);
-  const fcTs = Number(fc.savedAt || fc.nextReview || 0);
-  for (const t of tombstones || []) {
-    if (String(t.key) === key && Number(t.deletedAt) >= fcTs) return true;
-  }
-  return false;
+  return VocabQuality.isTombstoned(fc, tombstones);
 }
 
 function mergeFlashcardsForGet(blobCards, sbCards, tombstones) {
@@ -303,6 +299,8 @@ function mergeFlashcardsForGet(blobCards, sbCards, tombstones) {
 function fcTombstonesToDeleteKeys(tombstones) {
   return (tombstones || []).map((t) => {
     const parts = String(t.key || '').split('|');
+    if (parts.length >= 6) return { word: parts[3] || '', lang: parts[0] || '' };
+    if (parts[0] === 'legacy') return { word: parts[1] || '', lang: '' };
     return { word: parts[0] || '', lang: parts[1] || '' };
   }).filter((k) => k.word);
 }

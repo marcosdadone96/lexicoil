@@ -539,10 +539,20 @@ function renderCorrectionHtml(corr, d, isDE, passPercent = 60) {
   return html;
 }
 async function submitExam(){
-  stopTimer();
   const d=S.examData;if(!d)return;
   const isDE=d.lang==='de';
   const isDemo=!!d.demo||!!S.isDemo;
+  // Mostly-blank guard: confirm before scoring/readiness consume the attempt.
+  if(!isDemo&&typeof ServedContentGate!=='undefined'){
+    const blank=ServedContentGate.blankRatio(d,S.answers||{});
+    if(blank.total>=10&&blank.ratio>0.5){
+      const msg=isDE
+        ?`Sie haben nur ${blank.answered} von ${blank.total} Fragen beantwortet. Trotzdem abgeben?`
+        :`You answered only ${blank.answered} of ${blank.total} questions. Submit anyway?`;
+      if(typeof confirm==='function'&&!confirm(msg))return;
+    }
+  }
+  stopTimer();
   let serverTimerResult=null;
   if(isOfficialMode()&&!isDemo&&typeof finishOfficialExamTimer==='function'&&S.officialTimerSession?.timerSessionId){
     const examSavedId=d._savedId||d._flightId;
@@ -588,7 +598,10 @@ async function submitExam(){
       if(mod.startsWith('lesen_')){la++;if(ok)lc++;}
       else if(mod.startsWith('horen_')){ha++;if(ok)hc++;}
     });
-    if(isStrictGradingEnabled()&&d._invalidItems.length){
+    // B1 commercial scope: invalid keys never score or feed readiness/weak
+    // areas, regardless of the strict-grading flag.
+    const b1Commercial=String(d.level||'').toUpperCase()==='B1'&&(d.lang==='de'||d.lang==='en');
+    if((isStrictGradingEnabled()||b1Commercial)&&d._invalidItems.length){
       console.error('[grading] invalid answer keys — strict mode',d._invalidItems);
       hideAll();
       renderInvalidExamDataScreen(isDE,d._invalidItems);
@@ -694,7 +707,7 @@ async function submitExam(){
   const score=MG?MG.computeDisplayScore(summary,moduleResults):(wholeExam?(summary.legacyScore??0):modular?(summary.informativeScorePct??summary.legacyScore):summary.legacyScore);
   const displayScore=Number.isFinite(Number(score))?Math.round(Number(score)):0;
   if(typeof LcAnalytics!=='undefined'&&!isDemo&&!S.quickMod){
-    LcAnalytics.trackExamCompleted(d.lang||S.subject,d.level||S.level,displayScore);
+    LcAnalytics.trackExamCompleted(d.lang||S.subject,d.level||S.level,displayScore,{exam_type:d.vocabPersonal?'personalized':(S.mode||'official')});
   }
   const moduleScores=MG?MG.legacyFlatScores(moduleResults):{};
   const correction=buildCorrection(d,isDE,writeAns,speakAns,passPercent);

@@ -133,17 +133,25 @@ async function acquireViaBlob(store, { rpm, rpd }) {
         if (recent.length >= rpm) {
           return { skip: true, result: { ok: false, reason: 'rpm' } };
         }
+        // Concurrent acquirers can all read an empty usage snapshot; reserve
+        // a scheduled slot (prev + minSpacing) so returns are serialised.
+        const prevRecent = recent.length ? Math.max(...recent) : 0;
+        const waitUntil = prevRecent ? Math.max(ts, prevRecent + Math.ceil(60000 / rpm)) : ts;
         const payload = {
           day,
           count: data.count + 1,
-          timestamps: [...data.timestamps.filter((t) => ts - t < 600000), ts].slice(-rpm * 15),
+          timestamps: [...data.timestamps.filter((t) => ts - t < 600000), waitUntil].slice(-rpm * 15),
         };
-        return { payload, result: { ok: true } };
+        return { payload, result: { ok: true, waitUntil } };
       },
       { maxRetries: 10, logTag: '[gemini-ratelimit]' },
     );
 
-    if (step?.ok) return;
+    if (step?.ok) {
+      const waitMs = (step.waitUntil || 0) - Date.now();
+      if (waitMs > 0) await sleep(waitMs);
+      return;
+    }
     if (step?.reason === 'daily') {
       throw new DailyQuotaError(`Gemini daily quota reached (${rpd})`);
     }

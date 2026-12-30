@@ -19,6 +19,7 @@ const { freeTranslate, buildPrompt, cleanTranslation } = require(
 
 const live = process.argv.includes('--live');
 process.env.VOCAB_DICT_FALLBACK = '0';
+process.env.GEMINI_RATE_LIMIT_MEMORY = '1'; // offline mock: in-memory limiter
 process.env.VOCAB_GEMINI_FIRST = '1';
 
 // ── unit: prompt + cleaner ───────────────────────────────────────────────

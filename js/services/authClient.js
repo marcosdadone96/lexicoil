@@ -543,6 +543,7 @@ const Auth = (() => {
     await loadAuthConfig();
     const em = String(email || '').trim().toLowerCase();
     const combo = typeof readRegisterComboFromForm === 'function' ? readRegisterComboFromForm() : null;
+    if (typeof LcAnalytics !== 'undefined') LcAnalytics.trackSignupStarted({ lang: combo?.lang, level: combo?.level, surface: 'app' });
     if (combo && typeof savePendingCombo === 'function') savePendingCombo(combo);
 
     if (supabaseEnabled) {
@@ -565,7 +566,7 @@ const Auth = (() => {
       if (error) throw new Error(mapSupabaseError(error));
       if (data.session?.access_token) {
         await exchangeSupabaseSession(data.session.access_token);
-        if (typeof LcAnalytics !== 'undefined') LcAnalytics.trackSignUp();
+        if (typeof LcAnalytics !== 'undefined') LcAnalytics.trackSignupCompleted({ lang: combo?.lang, level: combo?.level, surface: 'app' });
         return {};
       }
       try {
@@ -600,7 +601,7 @@ const Auth = (() => {
     await pullSync();
     const { res: meRes, data: meData } = await api('auth-me');
     if (meRes.ok) applyUser(meData.user);
-    if (typeof LcAnalytics !== 'undefined') LcAnalytics.trackSignUp();
+    if (typeof LcAnalytics !== 'undefined') LcAnalytics.trackSignupCompleted({ lang: combo?.lang, level: combo?.level, surface: 'app' });
     return data.user;
   }
 
@@ -873,7 +874,7 @@ const Auth = (() => {
     u[em] = { nm: name, pw: password, plan: 'free' };
     localStorage.setItem('lc_users', JSON.stringify(u));
     applyUser({ name, email: em, plan: 'free', pro: false, isAdmin: false, freeCombo: readRegisterComboFromForm?.() });
-    if (typeof LcAnalytics !== 'undefined') LcAnalytics.trackSignUp();
+    if (typeof LcAnalytics !== 'undefined') LcAnalytics.trackSignupCompleted({ lang: readRegisterComboFromForm?.()?.lang, level: readRegisterComboFromForm?.()?.level, surface: 'app' });
   }
 
   function localLogin(email, password) {

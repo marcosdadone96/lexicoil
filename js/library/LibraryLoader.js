@@ -1,15 +1,19 @@
 /* Question library loader — /library/{lang}/{level}/questions.json */
 const LibraryLoader = (() => {
-  const ADVERTISED = (() => {
-    if (typeof LibraryCatalog !== 'undefined') {
-      return { ...LibraryCatalog.LIBRARY };
-    }
-    return {
-      de: ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'],
-      en: ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'],
-      es: ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'],
-    };
-  })();
+  const ALL_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+  function betaOptIn() {
+    try {
+      if (typeof window !== 'undefined' && window.LEXICOIL_SHOW_BETA_LEVELS === true) return true;
+      if (typeof localStorage !== 'undefined' && localStorage.getItem('lc_show_beta') === '1') return true;
+      if (typeof process !== 'undefined' && process.env && process.env.LEXICOIL_SHOW_BETA_LEVELS === '1') return true;
+    } catch (_) {}
+    return false;
+  }
+  const ADVERTISED = {
+    de: ['B1'],
+    en: ['B1'],
+    es: [],
+  };
   const CACHE = {};
   const AVAIL = {};
   const REPORT = {};
@@ -75,6 +79,7 @@ const LibraryLoader = (() => {
   }
 
   function advertisedLevels(lang) {
+    if (betaOptIn()) return ['de', 'en', 'es'].includes(lang) ? [...ALL_LEVELS] : [];
     return ADVERTISED[lang] ? [...ADVERTISED[lang]] : [];
   }
 
@@ -112,13 +117,13 @@ const LibraryLoader = (() => {
   }
 
   async function probeAllLevels(lang) {
-    const levels = ADVERTISED[lang] || [];
+    const levels = advertisedLevels(lang);
     await Promise.all(levels.map((level) => probeLevel(lang, level)));
     return supportedLevels(lang);
   }
 
   async function probeAll() {
-    const langs = Object.keys(ADVERTISED);
+    const langs = betaOptIn() ? ['de', 'en', 'es'] : ['de', 'en'];
     await Promise.all(langs.map((l) => probeAllLevels(l)));
     return langs.reduce((acc, l) => {
       acc[l] = supportedLevels(l);

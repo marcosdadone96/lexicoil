@@ -219,7 +219,16 @@ async function checkAiCredits(event, action) {
   };
 }
 
-/** Deduct credits before or after a successful AI response (atomic CAS + optional idempotency). */
+function ledgerEntry(rec, id) {
+  return (Array.isArray(rec?.billingLedger) ? rec.billingLedger : []).find((e) => e?.id === id) || null;
+}
+
+function withLedgerEntry(rec, entry) {
+  const ledger = Array.isArray(rec.billingLedger) ? rec.billingLedger : [];
+  return { ...rec, billingLedger: [...ledger.filter((e) => e?.id !== entry.id), entry].slice(-200) };
+}
+
+/** Deduct credits before or after a successful AI response (atomic CAS + idempotency). */
 async function confirmAiCreditConsumption(event, action, opts = {}) {
   const cost = resolveAiCost(action);
   if (cost === null) return null;
@@ -229,10 +238,21 @@ async function confirmAiCreditConsumption(event, action, opts = {}) {
   const month = getMonthKey();
   const aiMax = resolveAiMax(state);
   const requestId = opts.requestId || null;
+  const chargeLedgerId = requestId ? `ai_charge:${action}:${requestId}` : null;
+  const refundLedgerId = requestId ? `ai_refund:${action}:${requestId}` : null;
 
   if (requestId) {
-    const chargeIdemKey = aiCreditChargeIdemKey(state.email, action, requestId);
-    const prior = await readIdempotentResult(state.store, chargeIdemKey);
+    const priorRefund = await readIdempotentResult(state.store, aiCreditRefundIdemKey(state.email, action, requestId));
+    if (priorRefund) {
+      return {
+        error: 'ai_charge_already_refunded',
+        aiUsed: priorRefund.aiUsed,
+        aiMax: priorRefund.aiMax,
+        remaining: priorRefund.remaining,
+        refunded: true,
+      };
+    }
+    const prior = await readIdempotentResult(state.store, aiCreditChargeIdemKey(state.email, action, requestId));
     if (prior) return prior;
   }
 
@@ -247,6 +267,39 @@ async function confirmAiCreditConsumption(event, action, opts = {}) {
         creditTopups: rec.creditTopups,
         overdraft: rec.overdraft,
       };
+      if (chargeLedgerId && ledgerEntry(rec, refundLedgerId)) {
+        return {
+          skip: true,
+          result: {
+            error: 'ai_charge_already_refunded',
+            aiUsed: rec.aiUsed,
+            aiMax: rec.aiMax,
+            remaining: computeAiRemaining(rec),
+            refunded: true,
+          },
+        };
+      }
+      if (chargeLedgerId && ledgerEntry(rec, chargeLedgerId)) {
+        const remaining = computeAiRemaining(rec);
+        return {
+          skip: true,
+          result: {
+            aiUsed: rec.aiUsed,
+            aiMax: rec.aiMax,
+            aiRemaining: remaining,
+            remaining,
+            rollover: rec.rollover,
+            creditTopups: rec.creditTopups,
+            overdraft: rec.overdraft,
+            totalPool: computeAiTotalPool(rec),
+            before,
+            cost,
+            action,
+            month,
+            duplicate: true,
+          },
+        };
+      }
       if (cost === 0) {
         const remaining = computeAiRemaining(rec);
         return {
@@ -259,6 +312,7 @@ async function confirmAiCreditConsumption(event, action, opts = {}) {
             cost: 0,
             noCharge: true,
             before,
+            month,
           },
         };
       }
@@ -293,6 +347,25 @@ async function confirmAiCreditConsumption(event, action, opts = {}) {
         rec = { ...rec, ...deducted };
       }
 
+      const after = {
+        aiUsed: rec.aiUsed,
+        rollover: rec.rollover,
+        creditTopups: rec.creditTopups,
+        overdraft: rec.overdraft,
+      };
+      if (chargeLedgerId) {
+        rec = withLedgerEntry(rec, {
+          id: chargeLedgerId,
+          kind: 'ai_charge',
+          action,
+          requestId,
+          month,
+          cost,
+          before,
+          after,
+          at: Date.now(),
+        });
+      }
       const remaining = computeAiRemaining(rec);
       return {
         payload: buildQuotaPayload(rec),
@@ -306,8 +379,10 @@ async function confirmAiCreditConsumption(event, action, opts = {}) {
           overdraft: rec.overdraft,
           totalPool: computeAiTotalPool(rec),
           before,
+          after,
           cost,
           action,
+          month,
         },
       };
     },
@@ -315,13 +390,14 @@ async function confirmAiCreditConsumption(event, action, opts = {}) {
   );
 
   if (requestId && result && !result.error) {
-    const chargeIdemKey = aiCreditChargeIdemKey(state.email, action, requestId);
-    return writeIdempotentResult(state.store, chargeIdemKey, result);
+    // The ledger in the quota record is authoritative; this mirror only
+    // preserves the previous response shape for retries.
+    return writeIdempotentResult(state.store, aiCreditChargeIdemKey(state.email, action, requestId), result);
   }
   return result;
 }
 
-/** Refund AI credits after a failed call that already charged (CAS + idempotent by requestId). */
+/** Refund AI credits after a failed call that already charged (atomic delta reversal). */
 async function releaseAiCreditConsumption(event, action, opts = {}) {
   const cost = resolveAiCost(action);
   if (cost === null) return null;
@@ -334,41 +410,94 @@ async function releaseAiCreditConsumption(event, action, opts = {}) {
   if (!checkActionAccess(state.plan, action).ok) return null;
   const month = getMonthKey();
   const aiMax = resolveAiMax(state);
+  const chargeLedgerId = `ai_charge:${action}:${requestId}`;
+  const refundLedgerId = `ai_refund:${action}:${requestId}`;
 
   const refundIdemKey = aiCreditRefundIdemKey(state.email, action, requestId);
   const priorRefund = await readIdempotentResult(state.store, refundIdemKey);
   if (priorRefund) return priorRefund;
 
-  const chargeIdemKey = aiCreditChargeIdemKey(state.email, action, requestId);
-  const chargeRecord = await readIdempotentResult(state.store, chargeIdemKey);
-  if (!chargeRecord || chargeRecord.error || !chargeRecord.before) {
-    return { skipped: true, reason: 'no_charge' };
-  }
+  const chargeRecord = await readIdempotentResult(
+    state.store,
+    aiCreditChargeIdemKey(state.email, action, requestId),
+  );
 
   const result = await casWriteJson(
     state.store,
     state.qKey,
     (current) => {
       const rec = applyMonthlyAiReset(current, aiMax, month);
+      if (ledgerEntry(rec, refundLedgerId)) {
+        const remaining = computeAiRemaining(rec);
+        return {
+          skip: true,
+          result: {
+            aiUsed: rec.aiUsed,
+            aiMax: rec.aiMax,
+            aiRemaining: remaining,
+            remaining,
+            rollover: rec.rollover,
+            creditTopups: rec.creditTopups,
+            overdraft: rec.overdraft,
+            totalPool: computeAiTotalPool(rec),
+            refunded: true,
+            duplicate: true,
+            action,
+          },
+        };
+      }
+      const ledgerCharge = ledgerEntry(rec, chargeLedgerId);
+      const charge = ledgerCharge || (chargeRecord && !chargeRecord.error ? chargeRecord : null);
+      if (!charge?.before) {
+        return { skip: true, result: { skipped: true, reason: 'no_charge' } };
+      }
+      const after = charge.after || {
+        aiUsed: charge.aiUsed,
+        rollover: charge.rollover,
+        creditTopups: charge.creditTopups,
+        overdraft: charge.overdraft,
+      };
+      const sameMonth = !charge.month || charge.month === month;
+      // Reverse only this charge's delta. Restoring the whole pre-charge
+      // snapshot would erase unrelated charges made in the meantime.
       const restored = {
         ...rec,
-        aiUsed: chargeRecord.before.aiUsed,
-        rollover: chargeRecord.before.rollover,
-        creditTopups: chargeRecord.before.creditTopups,
-        overdraft: chargeRecord.before.overdraft,
+        aiUsed: sameMonth
+          ? Math.max(0, rec.aiUsed - ((Number(after.aiUsed) || 0) - (Number(charge.before.aiUsed) || 0)))
+          : rec.aiUsed,
+        rollover: sameMonth
+          ? Math.max(0, rec.rollover - ((Number(after.rollover) || 0) - (Number(charge.before.rollover) || 0)))
+          : rec.rollover,
+        creditTopups: Math.max(
+          0,
+          rec.creditTopups - ((Number(after.creditTopups) || 0) - (Number(charge.before.creditTopups) || 0)),
+        ),
+        overdraft: Math.max(
+          0,
+          rec.overdraft - ((Number(after.overdraft) || 0) - (Number(charge.before.overdraft) || 0)),
+        ),
       };
-      const remaining = computeAiRemaining(restored);
+      const withRefund = withLedgerEntry(restored, {
+        id: refundLedgerId,
+        kind: 'ai_refund',
+        action,
+        requestId,
+        month,
+        cost: charge.cost ?? cost,
+        at: Date.now(),
+      });
+      const remaining = computeAiRemaining(withRefund);
       return {
-        payload: buildQuotaPayload(restored),
+        payload: buildQuotaPayload(withRefund),
         result: {
-          aiUsed: restored.aiUsed,
-          aiMax: restored.aiMax,
+          aiUsed: withRefund.aiUsed,
+          aiMax: withRefund.aiMax,
           aiRemaining: remaining,
           remaining,
-          rollover: restored.rollover,
-          creditTopups: restored.creditTopups,
-          overdraft: restored.overdraft,
-          totalPool: computeAiTotalPool(restored),
+          rollover: withRefund.rollover,
+          creditTopups: withRefund.creditTopups,
+          overdraft: withRefund.overdraft,
+          totalPool: computeAiTotalPool(withRefund),
           refunded: true,
           action,
         },
@@ -377,13 +506,10 @@ async function releaseAiCreditConsumption(event, action, opts = {}) {
     { logTag: '[ai-credits-refund-cas]' },
   );
 
-  const written = await writeIdempotentResult(state.store, refundIdemKey, result);
-  try {
-    await state.store.delete(chargeIdemKey);
-  } catch (_) {
-    /* non-fatal */
-  }
-  return written;
+  if (result?.skipped) return result;
+  // Do not delete the charge mirror: deleting it allowed the same request id
+  // to be charged again after a refund. The ledger also blocks that.
+  return writeIdempotentResult(state.store, refundIdemKey, result);
 }
 
 /** Idempotent credit pack top-up (Stripe webhook + auto-recharge). */

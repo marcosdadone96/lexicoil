@@ -162,6 +162,16 @@ const VerbConjugation = (() => {
     sterben: 'sein',
     geschehen: 'sein',
     rennen: 'sein',
+    // motion / change-of-state / remaining sein-verbs (B1)
+    ankommen: 'sein', aufstehen: 'sein', aufwachen: 'sein', einschlafen: 'sein',
+    aussteigen: 'sein', einsteigen: 'sein', umsteigen: 'sein', abfahren: 'sein',
+    weggehen: 'sein', losgehen: 'sein', zurückkommen: 'sein', weitergehen: 'sein',
+    mitkommen: 'sein', vorbeikommen: 'sein', vorbeigehen: 'sein', untergehen: 'sein',
+    umziehen: 'sein', ausziehen: 'sein', fallen: 'sein', steigen: 'sein',
+    wachsen: 'sein', schwimmen: 'sein', gelingen: 'sein', folgen: 'sein',
+    begegnen: 'sein', passieren: 'sein', erscheinen: 'sein', verschwinden: 'sein',
+    entstehen: 'sein', sinken: 'sein', klettern: 'sein', wandern: 'sein',
+    joggen: 'sein', spazieren: 'sein', eilen: 'sein', fliehen: 'sein',
   };
 
   /** Imperativ du / ihr / Sie for irregular roots. */
@@ -191,7 +201,7 @@ const VerbConjugation = (() => {
     stehen: { du: 'steh', ihr: 'steht', Sie: 'stehen Sie' },
     bleiben: { du: 'bleib', ihr: 'bleibt', Sie: 'bleiben Sie' },
     denken: { du: 'denk', ihr: 'denkt', Sie: 'denken Sie' },
-    arbeiten: { du: 'arbeit', ihr: 'arbeitet', Sie: 'arbeiten Sie' },
+    arbeiten: { du: 'arbeite', ihr: 'arbeitet', Sie: 'arbeiten Sie' },
     wohnen: { du: 'wohn', ihr: 'wohnt', Sie: 'wohnen Sie' },
     kaufen: { du: 'kauf', ihr: 'kauft', Sie: 'kaufen Sie' },
     nutzen: { du: 'nutz', ihr: 'nutzt', Sie: 'nutzen Sie' },
@@ -416,6 +426,7 @@ const VerbConjugation = (() => {
     if (lg === 'de') {
       // Known conjugable infinitive as typed (preserves sein, trinken, vorschlagen)
       if (DE_PRESENT[low] || splitSeparableInfinitive(low)) return low;
+      if (typeof VocabQuality !== 'undefined' && VocabQuality.DE_VERBS?.has(low)) return low;
       // Finite with glued prefix: abnimmt → abnehmen (before naive -t→-en yields abnimmen)
       if (typeof SeparableResolve !== 'undefined' && SeparableResolve.resolveSeparableFiniteToInfinitive) {
         const sepFin = SeparableResolve.resolveSeparableFiniteToInfinitive(low);
@@ -504,6 +515,13 @@ const VerbConjugation = (() => {
     if (mode === 'imperativ') {
       if (/[dt]$/.test(s)) return true;
       if (/(?:chn|ffn|gn)$/i.test(s)) return true;
+      if (/[^aeiouäöü]m$/i.test(s) && !/mm$/i.test(s)) return true;
+      return false;
+    }
+    if (mode === 'present' || mode === 'praeteritum') {
+      // öffnen→öffnet, warten→wartet, arbeiten→arbeitet, atmen→atmet
+      if (/[dt]$/.test(s)) return true;
+      if (/(?:chn|ffn|gn|kn|dn|tm|dm|fn)$/i.test(s)) return true;
       return false;
     }
     return false;
@@ -513,20 +531,26 @@ const VerbConjugation = (() => {
     const low = String(inf || '').toLowerCase();
     const stem = deStem(low);
     if (!stem || stem.length < 2) return null;
+    const e = deStemNeedsEpentheticE(stem, 'praeteritum') ? 'e' : '';
     return {
-      ich: stem + 'te',
-      du: stem + 'test',
-      er: stem + 'te',
-      wir: stem + 'ten',
-      ihr: stem + 'tet',
-      sie: stem + 'ten',
+      ich: stem + e + 'te',
+      du: stem + e + 'test',
+      er: stem + e + 'te',
+      wir: stem + e + 'ten',
+      ihr: stem + e + 'tet',
+      sie: stem + e + 'ten',
     };
   }
 
+  const DE_INSEPARABLE_RE = /^(miss|emp|ent|zer|ver|be|er)/;
   function partizipRegularDe(root) {
-    const stem = deStem(root);
+    const low = String(root || '').toLowerCase();
+    const stem = deStem(low);
     if (!stem || stem.length < 2) return null;
     const suffix = deStemNeedsEpentheticE(stem, 'partizip') ? 'et' : 't';
+    // verstehen→verstanden (table), erklären→erklärt, studieren→studiert:
+    // inseparable prefixes and -ieren never take ge-.
+    if (/ieren$/.test(low) || DE_INSEPARABLE_RE.test(low)) return stem + suffix;
     return 'ge' + stem + suffix;
   }
 
@@ -552,8 +576,9 @@ const VerbConjugation = (() => {
     const low = String(inf || '').toLowerCase();
     const stem = deStem(low);
     if (!stem || stem.length < 2) return null;
-    const du = deStemNeedsEpentheticE(stem, 'imperativ') ? stem + 'e' : stem;
-    return { du, ihr: stem + 't', Sie: `${low} Sie` };
+    const du = deStemNeedsEpentheticE(stem, 'imperativ') || /(?:er|el)$/.test(stem) ? stem + 'e' : stem;
+    const ihr = deStemNeedsEpentheticE(stem, 'present') ? stem + 'et' : stem + 't';
+    return { du, ihr, Sie: `${low} Sie` };
   }
 
   function conjugateDeCompound(lemma, tense) {
@@ -594,7 +619,17 @@ const VerbConjugation = (() => {
       table = {};
       for (const [k, v] of Object.entries(auxTable)) table[k] = `${v} ${part}`;
     } else if (tense === 'imperativ') {
-      table = DE_IMPERATIVE[root] || imperativeRegularDe(root);
+      table = DE_IMPERATIVE[root] || null;
+      if (!table && typeof VocabQuality !== 'undefined' && VocabQuality.deVerbForms) {
+        const v = VocabQuality.deVerbForms(lemma);
+        if (v?.imperativeDu) {
+          const reg = imperativeRegularDe(root);
+          table = { du: v.imperativeDu.replace(/\s+\S+$/, ''), ihr: reg?.ihr || '', Sie: `${lemma} Sie` };
+          if (separable) return { lemma, tense, forms: attachSeparableImperative(table, separable.prefix), lang: 'de', separable: true, prefix: separable.prefix, root: separable.root };
+          return { lemma, tense, forms: { du: v.imperativeDu, ihr: table.ihr, Sie: table.Sie }, lang: 'de' };
+        }
+      }
+      if (!table) table = imperativeRegularDe(root);
       if (table && separable) table = attachSeparableImperative(table, separable.prefix);
     }
     if (!table) return null;
@@ -613,11 +648,11 @@ const VerbConjugation = (() => {
     if (!low.endsWith('en') && !low.endsWith('n')) return null;
     const stem = low.endsWith('en') ? low.slice(0, -2) : low.slice(0, -1);
     if (!stem || stem.length < 2) return null;
-    const endsE = stem.endsWith('e') || stem.endsWith('d') || stem.endsWith('t');
-    const ich = endsE && low.endsWith('en') ? stem + 'e' : stem + 'e';
-    const du = stem + 'st';
-    const er = stem + 't';
-    return { ich, du, er, wir: low, ihr: stem + 't', sie: low };
+    const e = deStemNeedsEpentheticE(stem, 'present') ? 'e' : '';
+    // sibilant stems: du-form is stem+t, not stem+st (sitzen→sitzt, heißen→heißt, tanzen→tanzt)
+    const du = /(?:s|ß|z|x)$/.test(stem) ? stem + 't' : stem + e + 'st';
+    const er = stem + e + 't';
+    return { ich: stem + 'e', du, er, wir: low, ihr: er, sie: low };
   }
 
   function presentRegularEs(inf) {
@@ -717,6 +752,38 @@ const VerbConjugation = (() => {
     return fc;
   }
 
+  /** zu-infinitive: separable prefix+zu+root (anzurufen), else "zu + inf". */
+  function zuInfinitiveDe(lemma) {
+    const low = normWord(lemma).replace(/^sich\s+/, '');
+    const sep = splitSeparableInfinitive(low);
+    if (sep) return `${sep.prefix}zu${sep.root}`;
+    if (typeof VocabQuality !== 'undefined' && VocabQuality.deVerbForms) {
+      const v = VocabQuality.deVerbForms(low);
+      if (v?.zuInfinitive) return v.zuInfinitive;
+    }
+    return `zu ${low}`;
+  }
+
+  /** Principal parts (present3/praeteritum3/participle/aux) or null. */
+  function principalPartsDe(lemma) {
+    const low = normWord(lemma).replace(/^sich\s+/, '');
+    if (typeof VocabQuality !== 'undefined' && VocabQuality.deVerbForms) {
+      const v = VocabQuality.deVerbForms(low);
+      if (v) return { present3: v.present3, praeteritum3: v.praeteritum3, participle: v.participle, aux: v.aux, prefix: v.prefix, prefixType: v.prefixType, reflexive: v.reflexive, imperativeDu: v.imperativeDu, zuInfinitive: v.zuInfinitive };
+    }
+    const pres = conjugateDeLemma(low, 'present');
+    const praet = conjugateDeLemma(low, 'praeteritum');
+    const perf = conjugateDeLemma(low, 'perfekt');
+    if (!pres || !praet || !perf) return null;
+    const sep = splitSeparableInfinitive(low);
+    return {
+      present3: pres.forms.er, praeteritum3: praet.forms.er, participle: perf.partizip,
+      aux: resolvePerfektAux(low, sep ? sep.root : low),
+      prefix: sep ? sep.prefix : '', prefixType: sep ? 'separable' : (DE_INSEPARABLE_RE.test(low) || /ieren$/.test(low) ? 'inseparable' : 'none'),
+      reflexive: false, zuInfinitive: zuInfinitiveDe(low),
+    };
+  }
+
   function enrichVerbConjugation(fc, lang) {
     if (!fc) return fc;
     const lg = normLang(lang || fc.sourceLang);
@@ -724,6 +791,16 @@ const VerbConjugation = (() => {
     if (!conj) return fc;
     fc.verbLemma = conj.lemma;
     fc.conjugation = { present: conj.forms };
+    if (lg === 'de') {
+      const pp = principalPartsDe(conj.lemma);
+      if (pp) {
+        fc.forms = { ...(fc.forms || {}), infinitive: conj.lemma, ...pp };
+        fc.reflexive = pp.reflexive;
+        fc.prefix = pp.prefix;
+        fc.prefixType = pp.prefixType;
+        if (pp.reflexive && !/^sich\s/i.test(String(fc.word || ''))) fc.displayLemma = `sich ${conj.lemma}`;
+      }
+    }
     if (lg === 'de') {
       const pr = getPraeteritum(fc.word, lg);
       const pf = getPerfekt(fc.word, lg);
@@ -1005,6 +1082,11 @@ const VerbConjugation = (() => {
     pronounRows,
     splitSeparableInfinitive,
     deStemNeedsEpentheticE,
+    zuInfinitiveDe,
+    principalPartsDe,
+    presentRegularDe,
+    praeteritumRegularDe,
+    partizipRegularDe,
   };
 })();
 

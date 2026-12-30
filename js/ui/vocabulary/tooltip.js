@@ -31,7 +31,7 @@ function purgeJunkVocabCacheEntry(ck){
   if(!data)return;
   if(isJunkVocabTranslation(vocabTranslationOf(data,_trLang())))delete S.vocabCache[ck];
 }
-const WORD_RE=/\b([A-Za-zÀ-ÖØ-öø-ÿÄÖÜäöüß]{2,})\b/gu;
+const WORD_RE=/\b([A-Za-zÀ-ÖØ-öø-ÿÄÖÜäöüß]{2,}(?:['’\-][A-Za-zÀ-ÖØ-öø-ÿÄÖÜäöüß]+)*)\b/gu;
 function decodeVocabToken(raw){try{return decodeURIComponent(String(raw||''));}catch(_){return String(raw||'');}}
 function setVocabActiveSpan(span){
   clearVocabActiveSpan();
@@ -77,13 +77,52 @@ function scheduleVocabHover(e){
   });
 }
 function vocabMissMessage(reason){
-  if(reason==='invalid_api_key')return'Gemini rejected the API key used by netlify dev. If the project is linked to Netlify, the dashboard key overrides .env — update GEMINI_API_KEY in Netlify (Site settings → Environment variables) to match your working .env key, then restart netlify dev.';
-  if(reason==='no_api_key')return'Translation service not configured. Add GEMINI_API_KEY to .env and restart netlify dev.';
-  if(reason==='quota')return'Daily translation quota reached. Try again tomorrow or switch GEMINI_MODEL to gemini-2.5-flash-lite.';
-  if(reason==='timeout')return'Translation timed out. Click the word to save it and try again.';
-  if(reason==='network')return'Network error while translating. Check your connection and try again.';
-  if(reason==='junk_translation')return'Translation source returned invalid data. Try another language or save the word manually.';
-  return'Translation unavailable right now. Click the word to save it to your deck.';
+  // Generic user-facing copy only — never leak provider/model/config details.
+  if(reason==='login_required_for_lookup'||reason==='login_required')return'Sign in to look up new words. Saved and cached words still work.';
+  if(reason==='quota'||reason==='rate_limited')return'Lookup limit reached for now. Try again later.';
+  if(reason==='timeout')return'Lookup timed out. Try again in a moment.';
+  if(reason==='network')return'Network error while looking up. Check your connection and try again.';
+  return'Translation unavailable right now. The word was not saved.';
+}
+function vocabCacheKey(word,context){
+  const base=`${word}_${S.subject}_${_trLang()}`;
+  const ctx=String(context||'').trim().toLowerCase();
+  if(!ctx)return base;
+  let h=0;for(let i=0;i<ctx.length;i++){h=((h<<5)-h+ctx.charCodeAt(i))|0;}
+  return `${base}_ctx${(h>>>0).toString(36)}`;
+}
+function vocabFormsLine(data){
+  if(!data)return'';
+  const f=data.forms||{};const pos=data.pos||data.type||'';
+  const parts=[];
+  if(S.subject==='de'&&pos==='noun'){
+    if(data.article)parts.push(data.article+' '+(data.lemma||data.word||''));
+    const pl=data.pluralForm||data.plural||f.plural;
+    if(data.pluralOnly)parts.push('plural only');
+    else if(data.noPlural||f.noPlural)parts.push('no plural');
+    else if(pl)parts.push('Pl. die '+pl);
+  }else if(S.subject==='de'&&pos==='verb'){
+    if(f.present3)parts.push(f.present3);
+    if(f.praeteritum3)parts.push(f.praeteritum3);
+    if(f.participle)parts.push((f.aux?f.aux+' ':'')+f.participle);
+    if(f.prefixType==='separable')parts.push('separable');
+    if(f.reflexive||data.reflexive)parts.push('reflexive');
+  }else if(S.subject==='en'&&(pos==='verb'||pos==='phrasal verb')){
+    if(f.past)parts.push('past: '+f.past);
+    if(f.participle)parts.push('participle: '+f.participle);
+    const sep=data.separability||f.separability;
+    if(sep)parts.push(sep);
+  }else if(pos==='noun'&&S.subject==='en'){
+    const pl=data.pluralForm||data.plural||f.plural;
+    if(pl)parts.push('pl. '+pl);
+    if(data.countability||f.countability)parts.push(data.countability||f.countability);
+  }else if(pos==='adjective'){
+    const comp=data.comparative||f.comparative,sup=data.superlative||f.superlative;
+    if(comp)parts.push(comp);
+    if(sup)parts.push(sup);
+    if(data.notComparable||f.notComparable)parts.push('not comparable');
+  }
+  return parts.filter(Boolean).join(' · ');
 }
 function renderVocabMiss(word,reason){
   TT.innerHTML=`<div class="vt-word">${esc(word)}</div><div class="vt-loading" style="color:var(--text-secondary);line-height:1.5">${esc(vocabMissMessage(reason))}</div>`;
@@ -96,9 +135,9 @@ function vocabContextForSpan(span){
 }
 function spanShowSave(span){return span?.dataset?.vocabSave!=='0';}
 function spanSec(span){return span?.dataset?.vocabSec||'';}
-function isWordSaved(word){
+function isWordSaved(word,senseKey){
   const lvl=String(S.level||'').toUpperCase();
-  return S.flashcards.some(f=>(f.word===word||f.surface===word)&&f.sourceLang===S.subject&&fcSourceLevel(f)===lvl);
+  return S.flashcards.some(f=>(f.word===word||f.lemma===word||f.surface===word)&&f.sourceLang===S.subject&&fcSourceLevel(f)===lvl&&(!senseKey||(f.senseKey||'')===senseKey));
 }
 function flashcardForWord(word){
   const lvl=String(S.level||'').toUpperCase();
@@ -357,6 +396,8 @@ async function saveWordQuickFromSpan(span){
 async function saveWordQuick(word,context,pairId,preResolved){
   const resolved=preResolved&&preResolved.word?preResolved:resolveVocabForSave(word,context);
   const saveWord=resolved.word||word;
+  // Never persist a word fragment (e.g. "appen" from "happen").
+  if(typeof ServedContentGate!=='undefined'&&ServedContentGate.isVocabFragment(saveWord,context||resolved.context||''))return;
   const surface=resolved.surface||word;
   const saveMeta={word:saveWord,surface,reunified:!!resolved.reunified,lemmaUncertain:!!resolved.lemmaUncertain};
   const pair=pairId||resolved.pairId||_vocabHoverSpan?.dataset?.vocabPairId||'';
@@ -370,19 +411,18 @@ async function saveWordQuick(word,context,pairId,preResolved){
     if(S.vocabCache[ck])renderTT(S.vocabCache[ck],saveWord,true);
     return;
   }
-  const ck=`${saveWord}_${S.subject}_${_trLang()}`;
-  if(S.vocabCache[ck]){
-    saveToFCData({...S.vocabCache[ck],...saveMeta,word:saveWord,pairId:pair});
-    markVocabSaved(surface,S.vocabCache[ck].type||S.vocabCache[ck].pos,pair);
+  const ck=vocabCacheKey(saveWord,context||resolved.context||'');
+  const cached=S.vocabCache[ck]||S.vocabCache[`${saveWord}_${S.subject}_${_trLang()}`];
+  if(cached){
+    const ok=saveToFCData({...cached,...saveMeta,...resolved,word:saveWord,context:context||resolved.context||'',pairId:pair});
+    if(ok)markVocabSaved(surface,cached.type||cached.pos,pair);
     autosaveSession();
     return;
   }
-  try{await fetchVocab(saveWord,ck,true,true,context,{...saveMeta,pairId:pair});autosaveSession();}catch(_){
-    if(!isWordSaved(saveWord)&&!isWordSaved(surface)){
-      const meta=await applyGenderToVocabDataAsync({word:saveWord,...saveMeta,pairId:pair},saveWord,S.subject);
-      saveToFCData(meta);
-      markVocabSaved(surface,meta.type||meta.pos,pair);
-    }
+  // No verified lookup yet: fetch (structured) and save only on success.
+  // Never persist an empty/unverified card on lookup failure.
+  try{await fetchVocab(saveWord,ck,true,true,context,{...saveMeta,...resolved,pairId:pair});autosaveSession();}catch(_){
+    renderVocabMiss(saveWord,'network');
   }
 }
 function showVocab(e,ew,sec,showSave=true){if(isOfficialMode())return;const span=e?.currentTarget?.classList?.contains('vocab-word')?e.currentTarget:null;if(span){showVocabFromSpan(e,span);return;}clearTimeout(ttTimer);const word=decodeVocabToken(ew);if(word.length<2)return;S._vocabShowSave=showSave;clearVocabActiveSpan();posTT(e,null);TT.classList.add('show');const ck=`${word}_${S.subject}_${_trLang()}`;if(S.vocabCache[ck]){renderTT(S.vocabCache[ck],word,showSave);return;}TT.innerHTML=`<div class="vt-word">${esc(word)}</div><div class="vt-loading"><span class="vt-dot"></span><span class="vt-dot"></span><span class="vt-dot"></span> Looking up\u2026</div>`;fetchVocab(word,ck,showSave,false,'');}
@@ -416,7 +456,7 @@ async function showVocabFromSpan(e,span){
       }
     }catch(_){/* keep surface/list lemma */}
   }
-  const ck=`${lookupWord}_${S.subject}_${_trLang()}`;
+  const ck=vocabCacheKey(lookupWord,context);
   _vocabActiveCk=ck;
   purgeJunkVocabCacheEntry(ck);
   if(S.vocabCache[ck]){renderTT(S.vocabCache[ck],lookupWord,showSave);return;}
@@ -455,7 +495,8 @@ async function fetchVocab(word,ck,showSave=true,autoSave=false,context='',saveMe
   const markPair=saveMeta?.pairId||'';
   const finishHit=async(data)=>{
     await applyGenderToVocabDataAsync(data,word,S.subject);
-    if(typeof ManualVocab!=='undefined'&&ManualVocab.applyInferredPos){
+    if(saveMeta?.verified&&saveMeta.pos){data.pos=saveMeta.pos;data.type=saveMeta.pos;data.forms={...(saveMeta.forms||{}),...(data.forms||{})};data.lemma=saveMeta.lemma||data.lemma;data.article=data.article||saveMeta.article;data.pluralForm=data.pluralForm||saveMeta.pluralForm;data.senseKey=data.senseKey||saveMeta.senseKey;data.context=ctx;}
+    else if(typeof ManualVocab!=='undefined'&&ManualVocab.applyInferredPos&&!(data.source==='ai'||data.verified)){
       ManualVocab.applyInferredPos(data,word,S.subject);
     }
     // Keep reunified lemma as display/save word (do not let enrich rename it)
@@ -467,8 +508,8 @@ async function fetchVocab(word,ck,showSave=true,autoSave=false,context='',saveMe
     if(reqCk!==_vocabActiveCk)return;
     renderTT(data,word,showSave);
     if(autoSave){
-      if(typeof ManualVocab!=='undefined'&&ManualVocab.isFunctionWord&&ManualVocab.isFunctionWord(data.word||word))return;
-      saveToFCData(withMeta(data));markVocabSaved(markSurface,data.type||data.pos,markPair);}
+      if(typeof ManualVocab!=='undefined'&&ManualVocab.isFunctionWord&&ManualVocab.isFunctionWord(data.word||word,S.subject))return;
+      if(saveToFCData(withMeta({...data,context:ctx})))markVocabSaved(markSurface,data.type||data.pos,markPair);}
   };
   // Same cache key already in flight (hover + click save): reuse, do not abort
   if(_vocabFetchCk===reqCk&&_vocabFetchPromise){
@@ -517,9 +558,19 @@ async function fetchVocab(word,ck,showSave=true,autoSave=false,context='',saveMe
         ?await fetchVocabCache(S.subject,_trLang(),word,ctx,fetchSignal)
         :{found:false};
       if(cacheHit?.reason==='aborted')return;
-      if(cacheHit?.translation&&!isJunkVocabTranslation(cacheHit.translation)){
+      if(cacheHit?.entry&&cacheHit.entry.verified){
+        data={...cacheHit.entry,word:cacheHit.entry.lemma||word,source:cacheHit.entry.source||'ai',verified:true};
         const isEnDef=S.subject==='en'&&_trLang()==='en';
-        data={word,type:'',pos:'',source:cacheHit.source||'cache'};
+        if(isEnDef)data.definition_en=cacheHit.entry.translation;
+        else data[`translation_${_trLang()}`]=cacheHit.entry.translation;
+        await finishHit(data);
+        return;
+      }
+      if(cacheHit?.translation&&!isJunkVocabTranslation(cacheHit.translation)){
+        // Legacy translation-only hit: display only, not saveable as correct
+        // unless local resolution verifies lemma/POS/forms.
+        const isEnDef=S.subject==='en'&&_trLang()==='en';
+        data={word,type:'',pos:'',source:cacheHit.source||'cache',verified:false};
         if(isEnDef)data.definition_en=cacheHit.translation;
         else data[`translation_${_trLang()}`]=cacheHit.translation;
         await finishHit(data);
@@ -531,16 +582,6 @@ async function fetchVocab(word,ck,showSave=true,autoSave=false,context='',saveMe
         missReason=cacheHit?.reason||missReason;
       }
       if(reqCk!==_vocabActiveCk)return;
-      if(autoSave&&!isWordSaved(word)&&!(saveMeta?.surface&&isWordSaved(saveMeta.surface))){
-        const meta=await applyGenderToVocabDataAsync(withMeta({word,type:'',pos:''})||{word,type:'',pos:''},word,S.subject);
-        if(saveMeta?.word)meta.word=saveMeta.word;
-        if(typeof ManualVocab!=='undefined'&&ManualVocab.applyInferredPos)ManualVocab.applyInferredPos(meta,word,S.subject);
-        if(typeof ManualVocab!=='undefined'&&ManualVocab.isFunctionWord&&ManualVocab.isFunctionWord(meta.word||word))return;
-        saveToFCData(meta);
-        markVocabSaved(markSurface,meta.type||meta.pos,markPair);
-        renderTT(meta,word,showSave);
-        return;
-      }
       renderVocabMiss(word,missReason);
     }catch(e){
       if(e?.name==='AbortError')return;
@@ -580,12 +621,13 @@ function renderTT(data,word,showSave=true){
   const ex=data[exk]||'',ext=data[extk]||'';
   const w=data.word||word;
   const saved=isWordSaved(w);
-  const enc=encodeURIComponent(JSON.stringify(data)),lang=S.subject==='de'?'de-DE':'en-GB';
-  const saveBtn=showSave?(isPracticeMode()?`<div class="vt-save${saved?' saved':''} vt-interactive" id="vtSave">${saved?'\u2713 In your deck \u00b7 click again to remove':(S.subject==='de'?'\uff0b Wort anklicken, um es zu speichern':'\uff0b Click the word to save it')}</div>`:`<button class="vt-save vt-interactive${saved?' saved':''}" id="vtSave" onmousedown="event.preventDefault();event.stopPropagation()" onclick="event.stopPropagation();saveToFC('${enc}')">${saved?'\u2713 Saved':'\uff0b Save to Deck'}</button>`):'';
+  const lang=S.subject==='de'?'de-DE':'en-GB';
+  window._vtSaveData=data;
+  const saveBtn=showSave?(isPracticeMode()?`<div class="vt-save${saved?' saved':''} vt-interactive" id="vtSave">${saved?'\u2713 In your deck \u00b7 click again to remove':(S.subject==='de'?'\uff0b Wort anklicken, um es zu speichern':'\uff0b Click the word to save it')}</div>`:`<button class="vt-save vt-interactive${saved?' saved':''}" id="vtSave" onmousedown="event.preventDefault();event.stopPropagation()" onclick="event.stopPropagation();saveToFCData(window._vtSaveData)">${saved?'\u2713 Saved':'\uff0b Save to Deck'}</button>`):'';
   const fcLike={word:data.word||word,gender:data.gender,article:data.article,type:data.type||data.pos,sourceLang:S.subject};
   const wordHead=typeof fcWordDisplayHtml==='function'?fcWordDisplayHtml(fcLike,S.subject):esc(w);
   const safePhon=_ttEsc(data.phonetic||''),safePos=_ttEsc(data.pos||'');
-  TT.innerHTML=`<div class="vt-body">${`<div class="vt-header"><div class="vt-word">${wordHead}</div><button class="vt-ab vt-interactive" onclick="speakBtn('${encodeURIComponent(typeof fcSpeakPhrase==='function'?fcSpeakPhrase(fcLike,S.subject):(data.word||word))}','${lang}',this)">\uD83D\uDD0A</button></div>${safePhon?`<div class="vt-phonetic">${safePhon}</div>`:''} ${safePos?`<span class="vt-pos">${safePos}</span>`:''}<div class="vt-translation">${esc(trans)}</div>${enAlt}${ex?`<div class="vt-example">${esc(ex)}${ext?`<br><em style="color:var(--text-muted);margin-top:3px;display:block">${esc(ext)}</em>`:''}</div>`:''}`}</div><div class="vt-interactive vt-interactive-row">${`<div class="vt-lang-row">${vocabUiLangs().map(l=>`<button type="button" class="vt-lb vt-lb-tt vt-interactive${_trLang()===l.code?' active':''}" data-lang="${l.code}" onclick="chTTLang('${encodeURIComponent(data.word||word)}','${l.code}',this)">${l.l}</button>`).join('')}</div>${saveBtn}`}</div>`;
+  TT.innerHTML=`<div class="vt-body">${`<div class="vt-header"><div class="vt-word">${wordHead}</div><button class="vt-ab vt-interactive" onclick="speakBtn('${encodeURIComponent(typeof fcSpeakPhrase==='function'?fcSpeakPhrase(fcLike,S.subject):(data.word||word))}','${lang}',this)">\uD83D\uDD0A</button></div>${safePhon?`<div class="vt-phonetic">${safePhon}</div>`:''} ${safePos?`<span class="vt-pos">${safePos}</span>`:''}${vocabFormsLine(data)?`<div class="vt-forms" style="font-size:12px;color:var(--text-secondary);margin-top:4px">${esc(vocabFormsLine(data))}</div>`:''}<div class="vt-translation">${esc(trans)}</div>${enAlt}${ex?`<div class="vt-example">${esc(ex)}${ext?`<br><em style="color:var(--text-muted);margin-top:3px;display:block">${esc(ext)}</em>`:''}</div>`:''}`}</div><div class="vt-interactive vt-interactive-row">${`<div class="vt-lang-row">${vocabUiLangs().map(l=>`<button type="button" class="vt-lb vt-lb-tt vt-interactive${_trLang()===l.code?' active':''}" data-lang="${l.code}" onclick="chTTLang('${encodeURIComponent(data.word||word)}','${l.code}',this)">${l.l}</button>`).join('')}</div>${saveBtn}`}</div>`;
 }
 async function chTTLang(ew,lang,btn){
   if(typeof setVocabUiLang==='function')setVocabUiLang(lang,btn);
@@ -598,7 +640,7 @@ async function chTTLang(ew,lang,btn){
     const resolved=resolveVocabForSave(surface,context);
     if(resolved.reunified)lookupWord=resolved.word;
   }
-  const ck=`${lookupWord}_${S.subject}_${_trLang()}`;
+  const ck=vocabCacheKey(lookupWord,context);
   const ss=S._vocabShowSave!==false;
   _vocabActiveCk=ck;
   if(S.vocabCache[ck]){renderTT(S.vocabCache[ck],lookupWord,ss);return;}
@@ -737,10 +779,10 @@ async function expandMarkedWord(enc,idx){
     const tk=isEnDef?'definition_en':'translation_'+_trLang();
     const trans=data[tk]||data.translation_en||data.translation_es||'—';
     const saved=isWordSaved(word);
-    const dataEnc=encodeURIComponent(JSON.stringify(data));
+    window._markedSaveData=window._markedSaveData||{};window._markedSaveData[idx]=data;
     const posType=resolveVocabPos(word,data.type||data.pos);
     const posBadge=typeof typeBadge==='function'?typeBadge(posType):'';
-    panel.innerHTML=`${posBadge?`<div style="margin-bottom:6px">${posBadge}</div>`:''}<div>${esc(trans)}</div>${saved?'<div style="margin-top:6px;font-size:11px;font-weight:700;color:var(--green)">✓ In your deck</div>':`<button type="button" class="btn-sm accent" style="margin-top:8px" onclick="saveToFC('${dataEnc}');expandMarkedWord('${enc}',${idx})">+ Save to deck</button>`}`;
+    panel.innerHTML=`${posBadge?`<div style="margin-bottom:6px">${posBadge}</div>`:''}<div>${esc(trans)}</div>${saved?'<div style="margin-top:6px;font-size:11px;font-weight:700;color:var(--green)">✓ In your deck</div>':`<button type="button" class="btn-sm accent" style="margin-top:8px" onclick="saveToFCData(window._markedSaveData[${idx}]);expandMarkedWord('${enc}',${idx})">+ Save to deck</button>`}`;
   }catch(e){panel.textContent='Could not load translation.';}
 }
 function wrapW(text,sec,showSave=true){

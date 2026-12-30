@@ -25,6 +25,8 @@ const {
 } = require('./lib/speakingLiveExam.js');
 const { mintEphemeralLiveToken, readGeminiKey } = require('./lib/geminiLiveAuth.js');
 const { isSpeakingVoicePilotEligible } = require('./lib/speakingVoicePilot.js');
+const { ProviderError, newAiRequestId, publicAiErrorResponse } = require('./lib/aiErrors.js');
+const { parseRequestId } = require('./lib/requestId.js');
 
 const CREDIT_ACTION = 'speaking_realtime';
 const SESSION_TTL_MS = 20 * 60 * 1000;
@@ -147,7 +149,11 @@ exports.handler = async (event) => {
       return jsonResponse(403, cors, { error: 'pilot_not_eligible', plan });
     }
     if (!readGeminiKey()) {
-      return jsonResponse(503, cors, { error: 'gemini_key_missing', code: 'gemini_key_missing' });
+      return publicAiErrorResponse(jsonResponse, cors, new ProviderError('gemini_key_missing', {
+        provider: 'gemini',
+        upstreamCode: 'gemini_key_missing',
+        category: 'provider_auth_or_config',
+      }), { provider: 'gemini', operation: 'speaking_realtime_start', code: 'partner_unavailable', billed: false });
     }
 
     const personaId = String(body.personaId || 'balanced');
@@ -162,10 +168,17 @@ exports.handler = async (event) => {
       });
     }
 
-    const requestId = body.requestId || `speak-live-${Date.now()}`;
+    const requestId = parseRequestId(body.requestId) || newAiRequestId('speak');
     const meta = await confirmAiCreditConsumption(event, CREDIT_ACTION, { requestId });
-    if (meta?.error) {
-      return jsonResponse(402, cors, { error: meta.error, plan, ...meta });
+    if (!meta || meta.error) {
+      return publicAiErrorResponse(jsonResponse, cors, new Error(meta?.error || 'credit_confirm_failed'), {
+        requestId,
+        operation: 'speaking_realtime_credit_confirm',
+        code: meta?.error === 'ai_credits_exhausted' ? 'ai_credits_exhausted' : 'quota_service_unavailable',
+        statusCode: meta?.error === 'ai_credits_exhausted' ? 402 : 503,
+        billed: false,
+        extra: { plan, remaining: meta?.remaining, aiUsed: meta?.aiUsed, aiMax: meta?.aiMax },
+      });
     }
 
     const whoStarts = decideWhoStarts();
@@ -188,7 +201,14 @@ exports.handler = async (event) => {
       });
     } catch (err) {
       await releaseAiCreditConsumption(event, CREDIT_ACTION, { requestId }).catch(() => {});
-      return jsonResponse(400, cors, { error: err.message || 'invalid_exam' });
+      return publicAiErrorResponse(jsonResponse, cors, err, {
+        requestId,
+        operation: 'speaking_realtime_blueprint',
+        code: 'invalid_request',
+        statusCode: 400,
+        billed: false,
+        refund: 'released',
+      });
     }
 
     let minted;
@@ -202,11 +222,13 @@ exports.handler = async (event) => {
       });
     } catch (err) {
       await releaseAiCreditConsumption(event, CREDIT_ACTION, { requestId }).catch(() => {});
-      console.error('[speaking-live] mint failed:', err.message, err.details || '');
-      return jsonResponse(503, cors, {
-        error: 'ephemeral_mint_failed',
-        message: err.message,
-        code: err.code || 'ephemeral_mint_failed',
+      return publicAiErrorResponse(jsonResponse, cors, err, {
+        requestId,
+        provider: 'gemini',
+        operation: 'speaking_realtime_mint',
+        code: 'partner_unavailable',
+        billed: false,
+        refund: 'released',
       });
     }
 
@@ -244,10 +266,23 @@ exports.handler = async (event) => {
       updatedAt: now,
     };
 
-    await store.setJSON(sessionKey(userId, sessionId), session);
+    try {
+      await store.setJSON(sessionKey(userId, sessionId), session);
+    } catch (err) {
+      await releaseAiCreditConsumption(event, CREDIT_ACTION, { requestId }).catch(() => {});
+      return publicAiErrorResponse(jsonResponse, cors, err, {
+        requestId,
+        operation: 'speaking_realtime_store_session',
+        code: 'partner_unavailable',
+        billed: false,
+        refund: 'released',
+      });
+    }
 
     return jsonResponse(200, cors, {
       ok: true,
+      requestId,
+      billed: true,
       mode: 'gemini_live_ptt',
       implementationStatus: 'pilot',
       whoStarts: session.whoStarts,

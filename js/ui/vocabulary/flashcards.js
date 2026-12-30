@@ -251,7 +251,7 @@ function removeSavedWordFromDeck(word){
   const fc=S.flashcards[i];
   if(fc?.word){
     const sourceLang=fc.sourceLang||fc.lang||'';
-    const key=`${String(fc.word).toLowerCase().trim()}|${sourceLang}`;
+    const key=typeof VocabQuality!=='undefined'?VocabQuality.tombstoneKey(fc):`${String(fc.word).toLowerCase().trim()}|${sourceLang}`;
     if(!Array.isArray(S.deletedFlashcards))S.deletedFlashcards=[];
     S.deletedFlashcards.push({key,deletedAt:Date.now()});
     try{localStorage.setItem('lc_fc_del',JSON.stringify(S.deletedFlashcards));}catch(_){}
@@ -265,40 +265,36 @@ function removeSavedWordFromDeck(word){
   return true;
 }
 function saveToFCData(data){
-  const word=data.word||'';
-  if(!word)return false;
-  if(typeof ManualVocab!=='undefined'&&ManualVocab.isFunctionWord){
-    if(ManualVocab.isFunctionWord(word))return false;
-    if(data.surface&&ManualVocab.isFunctionWord(data.surface))return false;
-  }
+  if(!data||typeof data!=='object')return false;
   const goal=typeof getActiveGoal==='function'?getActiveGoal():null;
   const sourceExam=S.examData?{id:S.examData._savedId||S.examData.id||Date.now(),topic:S.examData.topic,level:S.examData.level,lang:S.examData.lang}:null;
-  const sourceLang=goal?.subject||S.subject;
-  const sourceLevel=String(goal?.level||S.level||sourceExam?.level||'').toUpperCase();
-  const clearFcTombstone=()=>{
-    const key=`${String(word).toLowerCase().trim()}|${sourceLang}`;
+  const sourceLang=data.sourceLang||data.lang||goal?.subject||S.subject;
+  const sourceLevel=String(data.sourceLevel||data.level||goal?.level||S.level||sourceExam?.level||'B1').toUpperCase();
+  // Resolve surface in context first (POS/context before verb heuristics);
+  // the resolved lemma/forms win over any heuristic type in `data`.
+  let resolved=null;
+  if(typeof VocabQuality!=='undefined'&&(sourceLang==='de'||sourceLang==='en')){
+    resolved=VocabQuality.resolveSurface(data.surface||data.word||'',data.context||'',{lang:sourceLang,level:sourceLevel,pos:data.pos||data.type,senseKey:data.senseKey});
+  }
+  const word=(resolved?.verified?resolved.lemma:(data.lemma||data.word))||'';
+  if(!word)return false;
+  if(typeof ManualVocab!=='undefined'&&ManualVocab.isFunctionWord){
+    if(ManualVocab.isFunctionWord(word,sourceLang))return false;
+  }
+  const clearFcTombstone=(identity)=>{
+    const legacy=`${String(word).toLowerCase().trim()}|${sourceLang}`;
     if(!Array.isArray(S.deletedFlashcards))S.deletedFlashcards=[];
-    const next=S.deletedFlashcards.filter((t)=>t?.key!==key);
+    const next=S.deletedFlashcards.filter((t)=>t?.key!==identity&&t?.key!==legacy);
     if(next.length!==S.deletedFlashcards.length){
       S.deletedFlashcards=next;
       try{localStorage.setItem('lc_fc_del',JSON.stringify(S.deletedFlashcards));}catch(_){}
     }
   };
-  if(isWordSaved(word)||(data.surface&&isWordSaved(data.surface))){
-    const existing=S.flashcards.find(f=>(f.word===word||f.surface===word||(data.surface&&(f.word===data.surface||f.surface===data.surface)))&&f.sourceLang===sourceLang&&fcSourceLevel(f)===sourceLevel);
-    if(existing){existing.missCount=(existing.missCount||1)+1;clearFcTombstone();saveFC();}
-    if(!S.examSavedWords)S.examSavedWords=[];
-    if(!S.examSavedWords.includes(word))S.examSavedWords.push(word);
-    markVocabSaved(data.surface||word,existing?.type||existing?.pos||data.type||data.pos,data.pairId);
-    const b=document.getElementById('vtSave');
-    if(b){b.textContent='\u2713 In your deck';b.classList.add('saved');}
-    return false;
-  }
   const tr={},ex={};
   const uiLang=typeof resolveActiveVocabUiLang==='function'?resolveActiveVocabUiLang():(typeof translationLang==='function'?translationLang():S.vocabLang);
   LANGS.forEach(l=>{
     const ck=`${word}_${sourceLang}_${l.code}`;
-    const c=S.vocabCache?.[ck];
+    const c=S.vocabCache?.[ck]||(data.surface?S.vocabCache?.[`${data.surface}_${sourceLang}_${l.code}`]:null);
     if(!c)return;
     if(l.code==='en'){
       const en=c.definition_en||c.translation_en||c.translation;
@@ -309,31 +305,78 @@ function saveToFCData(data){
     }
     ex[l.code]=c[`example_${l.code}`]||'';
   });
-  tr[uiLang]=data[`translation_${uiLang}`]||data.translation||'';
+  if(data[`translation_${uiLang}`]||data.translation)tr[uiLang]=data[`translation_${uiLang}`]||data.translation;
   if(data.translation_en)tr.en=data.translation_en;
   if(data.translation_es)tr.es=data.translation_es;
   if(data.translation_fr)tr.fr=data.translation_fr;
   if(data.translation_it)tr.it=data.translation_it;
   if(data.definition_en&&!tr.en)tr.en=data.definition_en;
   ex[uiLang]=data[`example_${uiLang}`]||'';
-  const wtype=typeof normWordType==='function'?normWordType(data.type||data.pos):'';
-  const fc={id:'fc_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,9),word,phonetic:data.phonetic||'',pos:data.pos||data.type||'',type:wtype,translations:tr,examples:ex,sourceLang,sourceLevel,sourceExam,savedAt:Date.now(),interval:1,ef:2.5,nextReview:null,missCount:1};
-  if(data.gender)fc.gender=data.gender;
-  if(data.article)fc.article=data.article;
-  if(data.surface)fc.surface=data.surface;
-  if(data.reunified)fc.reunified=true;
-  if(data.lemmaUncertain)fc.lemmaUncertain=true;
+  // Fail-closed: no empty/junk/unverified card is ever persisted.
+  const candidate={
+    ...data,word,lemma:word,surface:data.surface||resolved?.surface||word,
+    context:data.context||resolved?.context||'',lang:sourceLang,sourceLang,
+    certification:data.certification||resolved?.certification,level:sourceLevel,sourceLevel,
+    pos:(resolved?.verified?resolved.pos:(data.pos||data.type))||'',type:(resolved?.verified?resolved.pos:(data.type||data.pos))||'',
+    senseKey:data.senseKey||resolved?.senseKey||'',translations:tr,
+    translation:tr[uiLang]||tr.en||data.translation||'',
+    article:data.article||resolved?.article,gender:data.gender||resolved?.gender,
+    plural:data.pluralForm??data.plural??resolved?.pluralForm,pluralForm:data.pluralForm??data.plural??resolved?.pluralForm,
+    pluralOnly:data.pluralOnly??resolved?.pluralOnly,noPlural:data.noPlural??resolved?.noPlural,
+    countability:data.countability||resolved?.countability,separability:data.separability||resolved?.separability,
+    comparative:data.comparative??resolved?.comparative,superlative:data.superlative??resolved?.superlative,
+    notComparable:data.notComparable??resolved?.notComparable,reflexive:data.reflexive??resolved?.reflexive,
+    prefix:data.prefix??resolved?.prefix,prefixType:data.prefixType||resolved?.prefixType,
+    forms:{...(resolved?.forms||{}),...(data.forms||{})},
+    source:data.source||(resolved?.verified?'local':''),
+    confidence:data.confidence??resolved?.confidence,lemmaUncertain:!!data.lemmaUncertain&&!resolved?.verified,
+  };
+  let entry=candidate;
+  if(typeof VocabQuality!=='undefined'&&(sourceLang==='de'||sourceLang==='en')){
+    const v=VocabQuality.validateEntry(candidate);
+    if(!v.ok){
+      data._saveError=v.errors;
+      if(typeof lcToast==='function')lcToast('Could not verify this word yet — it was not saved.','warn');
+      return false;
+    }
+    entry=v.entry;
+    const dup=VocabQuality.dedupeDecision(entry,S.flashcards||[]);
+    if(dup.duplicate){
+      dup.existing.missCount=(dup.existing.missCount||1)+1;
+      clearFcTombstone(dup.key);saveFC();
+      if(!S.examSavedWords)S.examSavedWords=[];
+      if(!S.examSavedWords.includes(word))S.examSavedWords.push(word);
+      markVocabSaved(data.surface||word,dup.existing.type||dup.existing.pos,data.pairId);
+      const b=document.getElementById('vtSave');
+      if(b){b.textContent='\u2713 In your deck';b.classList.add('saved');}
+      return false;
+    }
+  }else{
+    const translation=Object.values(tr).find((t)=>t&&String(t).trim());
+    if(!translation||(typeof isJunkVocabTranslation==='function'&&isJunkVocabTranslation(translation)))return false;
+  }
+  const wtype=typeof normWordType==='function'?normWordType(entry.pos||entry.type):(entry.pos||'');
+  const fc={id:'fc_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,9),word:entry.lemma||word,lemma:entry.lemma||word,phonetic:data.phonetic||'',pos:entry.pos||'',type:wtype,translations:tr,examples:ex,sourceLang,sourceLevel,certification:entry.certification,sourceExam,savedAt:Date.now(),interval:1,ef:2.5,nextReview:null,missCount:1,
+    surface:candidate.surface,context:candidate.context,senseKey:entry.senseKey||'',forms:entry.forms||{},
+    article:entry.article,gender:entry.gender,pluralForm:entry.pluralForm??entry.plural??null,
+    pluralOnly:!!entry.pluralOnly,noPlural:!!entry.noPlural,countability:entry.countability||null,
+    separability:entry.separability||null,comparative:entry.comparative??null,superlative:entry.superlative??null,
+    reflexive:entry.reflexive,prefix:entry.prefix||'',prefixType:entry.prefixType||'',
+    source:entry.source||'',confidence:entry.confidence,verified:true};
+  if(data.reunified||resolved?.reunified)fc.reunified=true;
   if(data.pairId)fc.pairId=data.pairId;
   if(typeof ManualVocab!=='undefined'&&ManualVocab.enrichFlashcard)ManualVocab.enrichFlashcard(fc,S.subject);
   if(typeof VerbConjugation!=='undefined'&&VerbConjugation.canonicalizeForDeck)VerbConjugation.canonicalizeForDeck(fc,sourceLang);
   if(typeof ExamProfile!=='undefined')ExamProfile.tagItem(fc);
   S.flashcards.push(fc);
+  if(typeof LcAnalytics!=='undefined')LcAnalytics.trackWordSaved({lang:sourceLang,level:sourceLevel,surface:'exam'});
   if(!S.examSavedWords)S.examSavedWords=[];
   if(!S.examSavedWords.includes(fc.word))S.examSavedWords.push(fc.word);
   if(typeof sortFlashcardsByType==='function')S.flashcards=sortFlashcardsByType(S.flashcards);
-  const tombKey=`${String(fc.word).toLowerCase().trim()}|${sourceLang}`;
+  const tombKey=typeof VocabQuality!=='undefined'?VocabQuality.tombstoneKey(fc):`${String(fc.word).toLowerCase().trim()}|${sourceLang}`;
+  const legacyTombKey=`${String(fc.word).toLowerCase().trim()}|${sourceLang}`;
   if(!Array.isArray(S.deletedFlashcards))S.deletedFlashcards=[];
-  const nextDel=S.deletedFlashcards.filter((t)=>t?.key!==tombKey);
+  const nextDel=S.deletedFlashcards.filter((t)=>t?.key!==tombKey&&t?.key!==legacyTombKey);
   if(nextDel.length!==S.deletedFlashcards.length){
     S.deletedFlashcards=nextDel;
     try{localStorage.setItem('lc_fc_del',JSON.stringify(S.deletedFlashcards));}catch(_){}
@@ -762,7 +805,7 @@ function delFCById(id){
   const fc=S.flashcards[i];
   if(fc?.word){
     const sourceLang=fc.sourceLang||fc.lang||'';
-    const key=`${String(fc.word).toLowerCase().trim()}|${sourceLang}`;
+    const key=typeof VocabQuality!=='undefined'?VocabQuality.tombstoneKey(fc):`${String(fc.word).toLowerCase().trim()}|${sourceLang}`;
     if(!Array.isArray(S.deletedFlashcards))S.deletedFlashcards=[];
     S.deletedFlashcards.push({key,deletedAt:Date.now()});
     try{localStorage.setItem('lc_fc_del',JSON.stringify(S.deletedFlashcards));}catch(_){}

@@ -499,6 +499,8 @@ const Lemmatizer = (() => {
    */
   function looksLikeDeAdjectiveOrAdverbT(low) {
     if (!low || !low.endsWith('t')) return false;
+    // ge- participles (gezeigt) are verbs, not -ig adjectives
+    if (/^ge[a-zäöüß]{3,}t$/.test(low) && !matchLexicalGeVerb(low)) return false;
     if (KNOWN_ADVERB_LEMMAS.has(low)) return true;
     if (/(?:ant|ent|isch|lich|ig|bar|sam|los|frei|ell|iv|al|är|aeer|os|ös|uell|onal|ekt|ikt|ativ|itiv|uet|rot|blau|grün|gruen|weiß|weiss|schwarz|gelb|hart|weich|schnell|spät|spaet|früh|frueh|nah|fern|gern|bald|laut|leis|stark|schwach|groß|gross|klein|lang|kurz|neu|alt|gut|schlecht|schlech|klar|voll|leer|fertig|kaputt|direkt|weit|breit|hoch|tief|falsch|richtig)t$/i.test(low)) {
       return true;
