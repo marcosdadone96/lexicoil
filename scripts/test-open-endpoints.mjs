@@ -21,6 +21,7 @@ const FN = (p) => path.join(ROOT, 'netlify/functions', p);
 for (const k of ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'CLAUDE_MODEL', 'CLAUDE_EXAM_MODEL', 'CLAUDE_SPELL_MODEL']) delete process.env[k];
 process.env.AUTH_JWT_SECRET = 'test-secret-for-open-endpoints-0123456789';
 process.env.TTS_PROVIDER = 'stub';
+process.env.LC_AI_MODE = 'on'; // providers are mocked here
 process.env.ANTHROPIC_API_KEY = `sk-ant-api03-${'x'.repeat(90)}`;
 process.env.GEMINI_API_KEY = 'test-gemini-key';
 

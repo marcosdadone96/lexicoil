@@ -80,6 +80,7 @@ function vocabMissMessage(reason){
   // Generic user-facing copy only — never leak provider/model/config details.
   if(reason==='login_required_for_lookup'||reason==='login_required')return'Sign in to look up new words. Saved and cached words still work.';
   if(reason==='quota'||reason==='rate_limited')return'Lookup limit reached for now. Try again later.';
+  if(reason==='not_in_beta_dictionary')return'This word is not in the beta dictionary yet.';
   if(reason==='timeout')return'Lookup timed out. Try again in a moment.';
   if(reason==='network')return'Network error while looking up. Check your connection and try again.';
   return'Translation unavailable right now. The word was not saved.';

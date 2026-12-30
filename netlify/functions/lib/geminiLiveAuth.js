@@ -1,5 +1,7 @@
 'use strict';
 
+const { assertAiLive } = require('../../../js/config/aiMode.js');
+
 /**
  * Gemini Live ephemeral token mint (server-only).
  * API key never leaves the server; client uses short-lived token.name.
@@ -112,6 +114,7 @@ async function mintEphemeralLiveToken(opts) {
     },
   };
 
+  assertAiLive('gemini');
   const url = `https://generativelanguage.googleapis.com/v1alpha/auth_tokens?key=${encodeURIComponent(apiKey)}`;
   let res;
   try {

@@ -1,5 +1,7 @@
 'use strict';
 
+const { assertAiLive } = require('../../../js/config/aiMode.js');
+
 const ExamValidator = require('../../../js/engine/validation/ExamValidator.js');
 const AnswerKeyVerifier = require('../../../js/engine/validation/AnswerKeyVerifier.js');
 const { validateExamAgainstBlueprint, inferPartialExamDelivery } = require('../../../js/engine/validation/blueprintFidelity.js');
@@ -238,6 +240,7 @@ async function verifyPartQuestionsWithAI(questions, { passage = null, module = '
 
   let results = [];
   try {
+    assertAiLive('anthropic');
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: {
@@ -331,6 +334,7 @@ async function verifyAnswerKeysWithAI(exam, apiKey, opts = {}) {
   const model = String(process.env.CLAUDE_VERIFY_MODEL || 'claude-haiku-4-5').trim();
   const prompt = verifier.buildSolverPrompt(items);
 
+  assertAiLive('anthropic');
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {

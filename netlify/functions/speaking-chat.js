@@ -1,5 +1,7 @@
 'use strict';
 
+const { aiLive, assertAiLive } = require('../../js/config/aiMode.js');
+
 /**
  * Pro Sprechen — turn-based partner chat (v1).
  * Realtime voice (speaking-realtime-session) is parked as v2.
@@ -45,6 +47,7 @@ function newSessionId() {
 async function callPartner(apiKey, { system, messages, maxTokens }) {
   let res;
   try {
+    assertAiLive('anthropic');
     res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: {
@@ -172,6 +175,10 @@ exports.handler = async (event) => {
       /* ignore */
     }
     return jsonResponse(200, cors, { ok: true, deleted: true, sessionId });
+  }
+
+  if (!aiLive() && (action === 'start' || action === 'turn')) {
+    return jsonResponse(503, cors, { error: 'ai_unavailable', billed: false });
   }
 
   // ── start ────────────────────────────────────────────────────────────────

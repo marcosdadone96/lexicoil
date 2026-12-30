@@ -1,5 +1,7 @@
 'use strict';
 
+const { aiLive } = require('../../js/config/aiMode.js');
+
 const { getStoreForEvent } = require('./lib/blobStore.js');
 const { requireAuth } = require('./lib/authLib.js');
 const { corsHeaders, jsonResponse, parseJsonBody, isAllowedOrigin } = require('./lib/http.js');
@@ -17,6 +19,9 @@ exports.handler = async (event) => {
   if (event.httpMethod !== 'POST') {
     return jsonResponse(405, cors, { error: 'method_not_allowed' });
   }
+
+  // Nobody should pay for AI credits while there is no AI to spend them on.
+  if (!aiLive()) return jsonResponse(503, cors, { error: 'credits_unavailable_in_beta' });
 
   const secret = process.env.STRIPE_SECRET_KEY;
   if (!secret) {

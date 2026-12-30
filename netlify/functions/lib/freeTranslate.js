@@ -1,5 +1,7 @@
 'use strict';
 
+const { assertAiLive } = require('../../../js/config/aiMode.js');
+
 /**
  * Vocabulary translation via Gemini Flash (context-aware, cached in vocab-cache).
  *
@@ -172,6 +174,7 @@ async function callGeminiOnce(prompt, opts) {
 
   const modelId = geminiModel();
   // API key in header, never in the URL/query string (logs, proxies).
+  assertAiLive('gemini');
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent`;
   const cfg = generationConfigFor(modelId);
   if (opts?.maxOutputTokens) cfg.maxOutputTokens = opts.maxOutputTokens;
@@ -223,6 +226,7 @@ async function tryDictFallback() {
 
 async function myMemoryFallback(text, from, to) {
   const pair = `${from}|${to}`;
+  assertAiLive('mymemory');
   const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${encodeURIComponent(pair)}`;
   try {
     const res = await fetch(url, { signal: fetchTimeoutSignal(FALLBACK_TIMEOUT_MS) });

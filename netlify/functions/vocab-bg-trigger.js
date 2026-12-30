@@ -1,5 +1,7 @@
 'use strict';
 
+const { aiLive } = require('../../js/config/aiMode.js');
+
 /**
  * vocab-bg-trigger — evaluate + fire-and-forget background generation.
  */
@@ -62,6 +64,7 @@ exports.handler = async (event) => {
   if (!verifyInternal(event)) {
     return jsonResponse(401, cors, { error: 'unauthorized' });
   }
+  if (!aiLive()) return jsonResponse(200, cors, { ok: true, triggered: false, aiPaused: true });
 
   let body;
   try {

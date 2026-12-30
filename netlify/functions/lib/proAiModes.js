@@ -1,5 +1,7 @@
 'use strict';
 
+const { assertAiLive } = require('../../../js/config/aiMode.js');
+
 const { getQuotaState } = require('./quotaLib.js');
 const { checkActionAccess, feedbackLevelForPlan, isPaidPlan } = require('./actionAccessLib.js');
 const { ProviderError } = require('./aiErrors.js');
@@ -96,6 +98,7 @@ async function requireProPlan(event) {
 async function callAnthropicJson(apiKey, { model, maxTokens, system, userContent, timeoutMs = 50000 }) {
   let res;
   try {
+    assertAiLive('anthropic');
     res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: {

@@ -1,5 +1,7 @@
 'use strict';
 
+const { aiLive } = require('../../js/config/aiMode.js');
+
 /**
  * Gemini Live Sprechen session (lab / Phase 2).
  * Mints ephemeral Live tokens — GEMINI_API_KEY never sent to the client.
@@ -115,6 +117,10 @@ exports.handler = async (event) => {
       : event.httpMethod === 'GET'
         ? 'get'
         : String(body.action || 'start').toLowerCase();
+
+  if (!aiLive() && action === 'start') {
+    return jsonResponse(503, cors, { error: 'ai_unavailable', billed: false });
+  }
 
   // ── get ──────────────────────────────────────────────────────────────────
   if (action === 'get') {

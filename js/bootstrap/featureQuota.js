@@ -952,9 +952,6 @@
       } else if (!canGenerate()) {
         homeHint.textContent = `You've used your ${max} exams this month.${aiLine} Upgrade to Pro for ${PRO_QUOTA}/month plus higher AI limits.`;
       } else {
-        const poolHint = !canUsePoolExam(S.subject, S.level)
-          ? ` Pool preview limit reached (${poolPreviewLimit(S.subject, S.level)} exams).`
-          : ` Pool exams: ${poolPreviewLimit(S.subject, S.level)}/month as a preview.`;
         // QA #7/#42/#71: on Free, prepared exams of the included certification do not use the
         // allowance (only AI-generated ones do), and other certifications are Pro-only.
         const combo = typeof getFreeCombo === 'function' ? getFreeCombo() : null;
@@ -964,7 +961,7 @@
           ? `${rem} guest exam${rem === 1 ? '' : 's'} left. Register free for ${FREE_QUOTA} official mocks/month and ${Number(window.AI_CREDITS_FREE || 6)} AI credits.`
           : outsideCombo
             ? `Your Free plan includes ${comboName || 'one certification'} only. Upgrade to Pro to practise this certification.${aiLine}`
-            : `Free plan${comboName ? ` (${comboName})` : ''}: prepared exams do not use your allowance. ${rem} / ${max} AI-generated exams left this month.${aiLine}${poolHint} Personalized exams and grammar coaching require Pro.`;
+            : `Free plan${comboName ? ` (${comboName})` : ''}: prepared exams do not use your allowance. ${rem} / ${max} AI-generated exams left this month.${aiLine} Personalized exams and grammar coaching require Pro.`;
       }
     }
     const aiEl = document.getElementById('aiCreditsIndicator');
