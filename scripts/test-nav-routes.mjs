@@ -67,11 +67,11 @@ const MATRIX_LANGS = ['de', 'en'];
 // Production default: beta flag OFF — only manifest "live" combos are offered.
 assert.equal(LevelAvailability.showBetaExamLevels(), false, 'LEXICOIL_SHOW_BETA_LEVELS off by default');
 assert.equal(availability.de?.B1?.status, 'live', 'manifest: de B1 is live');
-assert.equal(availability.de?.A2?.status, 'live', 'manifest: de A2 is live');
+assert.equal(availability.de?.A2?.status, 'beta', 'manifest: de A2 is internal beta, not sold');
 assert.equal(availability.de?.A2?.personalized, true, 'manifest: de A2 personalized on');
 assert.equal(availability.de?.B1?.personalized, true, 'manifest: de B1 personalized on');
 assert.equal(LevelAvailability.getLevelUiStatus('de', 'B1'), 'ready', 'getLevelUiStatus(de,B1) ready');
-assert.equal(LevelAvailability.getLevelUiStatus('de', 'A2'), 'ready', 'getLevelUiStatus(de,A2) ready');
+assert.equal(LevelAvailability.getLevelUiStatus('de', 'A2'), 'soon', 'getLevelUiStatus(de,A2) soon when beta off');
 assert.equal(LevelAvailability.isPersonalizedAllowed('de', 'B1'), true, 'de B1 personalized allowed');
 assert.equal(LevelAvailability.isPersonalizedAllowed('de', 'A2'), true, 'de A2 personalized allowed');
 assert.equal(LevelAvailability.isQuickModuleAllowed('de', 'A2'), true, 'de A2 quick modules allowed');
@@ -79,14 +79,14 @@ assert.equal(LevelAvailability.isAiFeatureAllowed('de', 'A2'), true, 'de A2 AI f
 assert.equal(LevelAvailability.isCuratedOnlyLevel, undefined, 'curatedOnly concept retired');
 assert.equal(LevelAvailability.poolPreviewLimitFor('de', 'A2'), null, 'de A2 no pool preview cap');
 assert.equal(LevelAvailability.isQuickModuleAllowed('de', 'B1'), true, 'de B1 quick modules allowed');
-for (const betaLevel of ['A1', 'B2', 'C1', 'C2']) {
+for (const betaLevel of ['A1', 'A2', 'B2', 'C1', 'C2']) {
   assert.equal(availability.de?.[betaLevel]?.status, 'beta', `manifest: de ${betaLevel} stays beta`);
   assert.equal(LevelAvailability.getLevelUiStatus('de', betaLevel), 'soon', `de ${betaLevel} soon when beta off`);
   assert.equal(LevelAvailability.isExamLevelOffered('de', betaLevel), false, `de ${betaLevel} not offered`);
 }
 assert.equal(LevelAvailability.isExamLevelOffered('de', 'B1'), true, 'de B1 offered');
-assert.equal(LevelAvailability.isExamLevelOffered('de', 'A2'), true, 'de A2 offered');
-assert.equal(LevelAvailability.selectableLevels('de').sort().join(','), 'A2,B1', 'A2 and B1 selectable for de');
+assert.equal(LevelAvailability.isExamLevelOffered('de', 'A2'), false, 'de A2 not offered commercially');
+assert.equal(LevelAvailability.selectableLevels('de').sort().join(','), 'B1', 'only B1 selectable for de');
 assert.equal(availability.en?.B1?.status, 'live', 'manifest: en B1 is live');
 assert.equal(availability.en?.B1?.personalized, true, 'manifest: en B1 personalized on');
 assert.equal(LevelAvailability.getLevelUiStatus('en', 'B1'), 'ready', 'getLevelUiStatus(en,B1) ready');
@@ -157,9 +157,8 @@ assert.equal(LevelAvailability.getLevelUiStatus('de', 'B1'), manifestUiStatus('d
 assert.equal(LevelAvailability.getLevelUiStatus('de', 'B2'), manifestUiStatus('de', 'B2'), 'de B2 matches availability manifest');
 assert.equal(LevelAvailability.getLevelUiStatus('en', 'B1'), manifestUiStatus('en', 'B1'), 'en B1 matches availability manifest');
 const liveCombos = listLiveCombos(availability);
-assert.ok(liveCombos.length >= 2, `live combos include de/B1 and de/A2 (got: ${liveCombos.join(', ')})`);
+assert.deepEqual(liveCombos.sort(), ['de/B1', 'en/B1'], `live combos are only B1 (got: ${liveCombos.join(', ')})`);
 assert.ok(liveCombos.includes('de/B1'), 'de/B1 live');
-assert.ok(liveCombos.includes('de/A2'), 'de/A2 live');
 assert.ok(liveCombos.includes('en/B1'), 'en/B1 live');
 assert.ok(readyCount >= liveCombos.length, 'ready count matches live combos');
 assert.ok(soonCount >= 1, 'non-servable combos marked soon');

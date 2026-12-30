@@ -14,7 +14,9 @@
   function normalizeCombo(raw) {
     const lang = String(raw?.lang || raw?.subject || '').trim().toLowerCase();
     const level = String(raw?.level || '').trim().toUpperCase();
-    if (['de', 'en', 'es'].includes(lang) && ['A2', 'B1', 'B2', 'C1'].includes(level)) {
+    // Commercial catalogue freeze: only Goethe B1 and Cambridge B1 are sold.
+    // Legacy/non-launch combos fall back to Goethe B1 instead of unlocking an unoffered level.
+    if (['de', 'en'].includes(lang) && level === 'B1') {
       return { lang, level };
     }
     return { ...DEFAULT };
@@ -24,7 +26,6 @@
     const c = normalizeCombo(combo);
     if (typeof ExamProfile !== 'undefined') return ExamProfile.certLabel(c.lang, c.level);
     if (c.lang === 'de') return `Goethe ${c.level}`;
-    if (c.lang === 'es') return `DELE ${c.level}`;
     return `Cambridge ${c.level}`;
   }
 
@@ -105,7 +106,7 @@
     if (canAccessCombo(lang, level)) return true;
     const msg =
       (opts && opts.message) ||
-      `Free accounts include one certification (${comboLabel(getFreeCombo())}). Upgrade to Pro for all languages and levels.`;
+      `Free accounts include one certification (${comboLabel(getFreeCombo())}). Upgrade to Pro for both Goethe B1 and Cambridge B1.`;
     if (typeof notify === 'function') notify(msg, 'warn', 6000);
     else if (typeof lcToast === 'function') lcToast(msg, 'warn', 6000);
     if (typeof showUpgrade === 'function') showUpgrade();

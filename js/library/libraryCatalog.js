@@ -34,7 +34,7 @@ const LibraryCatalog = (() => {
     if (typeof LibraryLoader !== 'undefined' && LibraryLoader.advertisedLevels) {
       return LibraryLoader.advertisedLevels(lang);
     }
-    return [...LEVELS];
+    return lang === 'de' || lang === 'en' ? ['B1'] : [];
   }
 
   /** Levels selectable in UI — servable library or live-AI allow-list. */

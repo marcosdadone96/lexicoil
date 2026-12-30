@@ -357,6 +357,8 @@ async function saveWordQuickFromSpan(span){
 async function saveWordQuick(word,context,pairId,preResolved){
   const resolved=preResolved&&preResolved.word?preResolved:resolveVocabForSave(word,context);
   const saveWord=resolved.word||word;
+  // Never persist a word fragment (e.g. "appen" from "happen").
+  if(typeof ServedContentGate!=='undefined'&&ServedContentGate.isVocabFragment(saveWord,context||resolved.context||''))return;
   const surface=resolved.surface||word;
   const saveMeta={word:saveWord,surface,reunified:!!resolved.reunified,lemmaUncertain:!!resolved.lemmaUncertain};
   const pair=pairId||resolved.pairId||_vocabHoverSpan?.dataset?.vocabPairId||'';

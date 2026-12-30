@@ -82,6 +82,10 @@ function applyMonthlyAiReset(current, aiMax, month) {
     bgGenLastError: q.bgGenLastError || null,
     bgGenLastRequestId: q.bgGenLastRequestId || null,
     bgGenPruneLog: Array.isArray(q.bgGenPruneLog) ? q.bgGenPruneLog : [],
+    // Recent charge/refund ids live in the same CAS record as the balance.
+    // That makes charge+ledger and refund+ledger atomic, unlike a separate
+    // idempotency blob written after the balance has already changed.
+    billingLedger: Array.isArray(q.billingLedger) ? q.billingLedger.slice(-200) : [],
     version: Number(q.version) || 0,
   };
 }
@@ -187,6 +191,7 @@ function buildQuotaPayload(rec, versionBump = true) {
     bgGenLastError: rec.bgGenLastError || null,
     bgGenLastRequestId: rec.bgGenLastRequestId || null,
     bgGenPruneLog: Array.isArray(rec.bgGenPruneLog) ? rec.bgGenPruneLog : [],
+    billingLedger: Array.isArray(rec.billingLedger) ? rec.billingLedger.slice(-200) : [],
     version: versionBump ? (Number(rec.version) || 0) + 1 : Number(rec.version) || 0,
   };
 }

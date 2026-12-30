@@ -25,6 +25,7 @@ const { gatePersonalExamChunk } = require('./lib/webPartGate.js');
 const { casWriteJson } = require('./lib/casBlob.js');
 const { linkTicketQuotaCharge, releaseGenerationQuota, deliverGenerationQuota, renewGenerationTicket, ticketSubForQuotaState, assertGenerationTicketOwner } = require('./lib/releaseGeneration.js');
 const { parseRequestId } = require('./lib/requestId.js');
+const { ProviderError, newAiRequestId, logAiError, publicAiErrorResponse } = require('./lib/aiErrors.js');
 const {
   validateQuizOptionsQuality,
   repairQuizOptions,
@@ -61,7 +62,6 @@ const {
 const sb = require('./lib/supabaseAdmin.js');
 const {
   readAnthropicKey,
-  anthropicKeyFingerprint,
   rejectBadAnthropicKey,
 } = require('./lib/anthropicKey.js');
 const {
@@ -85,12 +85,18 @@ async function consumeGenTicketChunk(event, genTicket) {
     store,
     ticketKey,
     (current) => {
+      if (current?.released || current?.releaseState === 'pending' || current?.releaseState === 'completed') {
+        return { skip: true, result: { error: 'ticket_released' } };
+      }
+      if (current?.delivered) {
+        return { skip: true, result: { error: 'ticket_delivered' } };
+      }
       const used = (current?.chunksUsed || 0) + 1;
       if (used > ticketPayload.maxChunks) {
         return { skip: true, result: { error: 'chunks_exceeded', used, max: ticketPayload.maxChunks } };
       }
       return {
-        payload: { chunksUsed: used, maxChunks: ticketPayload.maxChunks },
+        payload: { ...(current || {}), chunksUsed: used, maxChunks: ticketPayload.maxChunks },
         result: { ok: true, chunksUsed: used, payload: ticketPayload },
       };
     },
@@ -143,21 +149,47 @@ const MAX_PROMPT_LEN = 16000;
 const MAX_TOKENS = 16384;
 
 async function refundExamQuota(quotaCheck, requestId) {
-  if (!quotaCheck) return;
+  if (!quotaCheck) return null;
   try {
-    await decrementQuota(quotaCheck, { requestId: requestId || null });
+    return await decrementQuota(quotaCheck, { requestId: requestId || null });
   } catch (err) {
-    console.error('[claude-chat] quota refund failed:', err.message);
+    logAiError({ requestId, operation: 'quota_refund', err, billed: true, refund: 'failed' });
+    return null;
   }
 }
 
 async function refundAiCredits(event, action, requestId) {
-  if (!requestId || !action) return;
+  if (!requestId || !action) return null;
   try {
-    await releaseAiCreditConsumption(event, action, { requestId });
+    return await releaseAiCreditConsumption(event, action, { requestId });
   } catch (err) {
-    console.error('[claude-chat] ai credit refund failed:', err.message);
+    logAiError({ requestId, operation: `ai_credit_refund:${action}`, err, billed: true, refund: 'failed' });
+    return null;
   }
+}
+
+async function releaseTicketAfterFailure(event, genTicket, requestId, operation) {
+  if (!genTicket) return null;
+  try {
+    const release = await releaseGenerationQuota(event, { genTicket });
+    if (!release?.released && release?.reason !== 'already_released' && release?.reason !== 'already_delivered') {
+      logAiError({
+        requestId,
+        operation: `generation_release:${operation}`,
+        err: new Error(release?.reason || 'release_failed'),
+        billed: true,
+        refund: 'pending',
+      });
+    }
+    return release;
+  } catch (err) {
+    logAiError({ requestId, operation: `generation_release:${operation}`, err, billed: true, refund: 'pending' });
+    return null;
+  }
+}
+
+function creditConfirmFailed(meta) {
+  return !meta || !!meta.error;
 }
 
 function cleanModel(raw) {
@@ -226,12 +258,12 @@ exports.handler = async function handler(event) {
     const word = String(body.word || '').trim();
     const lang = String(body.lang || 'de').slice(0, 2);
     if (!word || word.length < 2) {
-      return jsonResponse(400, cors, { error: 'word_required' });
+      return jsonResponse(400, cors, { ok: false, error: 'invalid_request', message: 'A word is required.', requestId: newAiRequestId(), billed: false });
     }
     // No login and no credits on this path: it must stay a spell check. An uncapped
     // "word" was a free, unmetered prompt to the model for anyone who found the endpoint.
     if (word.length > SPELL_WORD_MAX || /[\r\n]/.test(word)) {
-      return jsonResponse(400, cors, { error: 'word_too_long' });
+      return jsonResponse(400, cors, { ok: false, error: 'invalid_request', message: 'That word is too long.', requestId: newAiRequestId(), billed: false });
     }
     const spellStore = getStoreForEvent(event);
     const spellRl = await checkIpRateLimit(spellStore, event, 'ratelimit_spell', {
@@ -260,7 +292,7 @@ exports.handler = async function handler(event) {
         suggestion: parsed?.suggestion ? String(parsed.suggestion).trim() : null,
       });
     } catch (err) {
-      console.warn('[claude-chat] spellCheckWord failed:', err.message);
+      logAiError({ requestId: newAiRequestId(), provider: 'anthropic', operation: 'spell_check', err, billed: false });
       return jsonResponse(200, cors, { correct: true, suggestion: null, skipped: true });
     }
   }
@@ -393,7 +425,7 @@ exports.handler = async function handler(event) {
       }
       return jsonResponse(200, cors, { valid: true, placeholders: gate.placeholders });
     } catch (err) {
-      console.error('[claude-chat] validateExam error:', err.message, err.stack);
+      logAiError({ requestId: newAiRequestId(), operation: 'validate_exam', err, billed: false });
       if (personalVerifyPath) {
         return verifyUnavailableResponse(jsonResponse, cors, err.message || 'validate_failed');
       }
@@ -407,7 +439,7 @@ exports.handler = async function handler(event) {
         }
         return verifyUnavailableResponse(jsonResponse, cors, err.message || 'validate_failed');
       } catch (inner) {
-        return jsonResponse(500, cors, { error: 'validate_failed', message: inner.message || err.message });
+        return verifyUnavailableResponse(jsonResponse, cors, inner || err);
       }
     }
   }
@@ -427,11 +459,11 @@ exports.handler = async function handler(event) {
       const schreiben = Array.isArray(body.schreiben) ? body.schreiben.slice(0, 6) : [];
       const sprechen = Array.isArray(body.sprechen) ? body.sprechen.slice(0, 6) : [];
       if (!schreiben.length && !sprechen.length) {
-        return jsonResponse(400, cors, { error: 'no_tasks' });
+        return jsonResponse(400, cors, { ok: false, error: 'invalid_request', message: 'No production tasks were provided.', requestId: newAiRequestId(), billed: false });
       }
       const qState = await getQuotaState(event);
       const feedbackLevel = feedbackLevelForPlan(qState.plan);
-      const requestId = body.requestId || null;
+      const requestId = parseRequestId(body.requestId) || newAiRequestId();
       if (schreiben.length) {
         const wCheck = await checkAiCredits(event, 'writing_correction');
         if (!wCheck.ok) {
@@ -464,21 +496,35 @@ exports.handler = async function handler(event) {
       let sMeta = null;
       if (schreiben.length) {
         wMeta = await confirmAiCreditConsumption(event, 'writing_correction', {
-          requestId: requestId ? `${requestId}:writing` : null,
+          requestId: `${requestId}:writing`,
         });
-        if (wMeta?.error) {
-          return jsonResponse(402, cors, { error: wMeta.error, plan: qState.plan, ...wMeta });
+        if (creditConfirmFailed(wMeta)) {
+          return publicAiErrorResponse(jsonResponse, cors, new Error(wMeta?.error || 'credit_confirm_failed'), {
+            requestId,
+            operation: 'score_production_credit_confirm',
+            code: wMeta?.error === 'ai_credits_exhausted' ? 'ai_credits_exhausted' : 'quota_service_unavailable',
+            statusCode: wMeta?.error === 'ai_credits_exhausted' ? 402 : 503,
+            billed: false,
+            extra: { plan: qState.plan, remaining: wMeta?.remaining, aiUsed: wMeta?.aiUsed, aiMax: wMeta?.aiMax },
+          });
         }
       }
       if (sprechen.length) {
         sMeta = await confirmAiCreditConsumption(event, 'speaking', {
-          requestId: requestId ? `${requestId}:speaking` : null,
+          requestId: `${requestId}:speaking`,
         });
-        if (sMeta?.error) {
-          if (schreiben.length && requestId) {
+        if (creditConfirmFailed(sMeta)) {
+          if (schreiben.length) {
             await refundAiCredits(event, 'writing_correction', `${requestId}:writing`);
           }
-          return jsonResponse(402, cors, { error: sMeta.error, plan: qState.plan, ...sMeta });
+          return publicAiErrorResponse(jsonResponse, cors, new Error(sMeta?.error || 'credit_confirm_failed'), {
+            requestId,
+            operation: 'score_production_credit_confirm',
+            code: sMeta?.error === 'ai_credits_exhausted' ? 'ai_credits_exhausted' : 'quota_service_unavailable',
+            statusCode: sMeta?.error === 'ai_credits_exhausted' ? 402 : 503,
+            billed: false,
+            extra: { plan: qState.plan, remaining: sMeta?.remaining, aiUsed: sMeta?.aiUsed, aiMax: sMeta?.aiMax },
+          });
         }
       }
       const t0 = Date.now();
@@ -493,8 +539,8 @@ exports.handler = async function handler(event) {
           feedbackLevel,
         });
       } catch (err) {
-        if (schreiben.length && requestId) await refundAiCredits(event, 'writing_correction', `${requestId}:writing`);
-        if (sprechen.length && requestId) await refundAiCredits(event, 'speaking', `${requestId}:speaking`);
+        if (schreiben.length) await refundAiCredits(event, 'writing_correction', `${requestId}:writing`);
+        if (sprechen.length) await refundAiCredits(event, 'speaking', `${requestId}:speaking`);
         throw err;
       }
       console.log('[claude-chat] scoreProductionModules', {
@@ -505,9 +551,9 @@ exports.handler = async function handler(event) {
         ms: Date.now() - t0,
       });
       if (!result.ok) {
-        if (schreiben.length && requestId) await refundAiCredits(event, 'writing_correction', `${requestId}:writing`);
-        if (sprechen.length && requestId) await refundAiCredits(event, 'speaking', `${requestId}:speaking`);
-        return jsonResponse(200, cors, { ok: false, error: result.error || 'eval_failed' });
+        if (schreiben.length) await refundAiCredits(event, 'writing_correction', `${requestId}:writing`);
+        if (sprechen.length) await refundAiCredits(event, 'speaking', `${requestId}:speaking`);
+        return jsonResponse(200, cors, { ok: false, error: 'eval_unavailable', message: 'AI evaluation is temporarily unavailable. Please try again later.', requestId, billed: false });
       }
       const aiMeta = sMeta || wMeta;
       return jsonResponse(200, cors, {
@@ -522,8 +568,12 @@ exports.handler = async function handler(event) {
         plan: qState.plan,
       });
     } catch (err) {
-      console.error('[claude-chat] scoreProductionModules error:', err.message);
-      return jsonResponse(503, cors, { ok: false, error: 'eval_unavailable', message: err.message });
+      return publicAiErrorResponse(jsonResponse, cors, err, {
+        operation: 'score_production_modules',
+        code: 'eval_unavailable',
+        billed: false,
+        refund: 'released',
+      });
     }
   }
 
@@ -590,21 +640,17 @@ exports.handler = async function handler(event) {
         console.error('[claude-chat] startGeneration AI credit reserve failed:', err);
         return jsonResponse(503, cors, { error: 'quota_service_unavailable' });
       }
-      if (aiMeta?.error) {
-        return jsonResponse(402, cors, {
-          error: aiMeta.error,
-          aiUsed: aiMeta.aiUsed,
-          aiMax: aiMeta.aiMax,
-          remaining: aiMeta.remaining,
-          plan: access.plan,
+      if (creditConfirmFailed(aiMeta)) {
+        return publicAiErrorResponse(jsonResponse, cors, new Error(aiMeta?.error || 'credit_confirm_failed'), {
+          operation: 'start_generation_credit_confirm',
+          code: aiMeta?.error === 'ai_credits_exhausted' ? 'ai_credits_exhausted' : 'quota_service_unavailable',
+          statusCode: aiMeta?.error === 'ai_credits_exhausted' ? 402 : 503,
+          billed: false,
+          extra: { aiUsed: aiMeta?.aiUsed, aiMax: aiMeta?.aiMax, remaining: aiMeta?.remaining, plan: access.plan },
         });
       }
 
-      console.log('[claude-chat] startGeneration personal (AI credits)', {
-        scope,
-        maxChunks,
-        sub: sub.slice(0, 30),
-      });
+      console.log('[claude-chat] startGeneration personal (AI credits)', { scope, maxChunks });
       return jsonResponse(200, cors, {
         ticket,
         plan: access.plan,
@@ -645,10 +691,32 @@ exports.handler = async function handler(event) {
       });
     }
 
+    if (!quotaMeta || quotaMeta.error) {
+      return publicAiErrorResponse(jsonResponse, cors, new Error(quotaMeta?.error || 'quota_confirm_failed'), {
+        requestId: startRequestId,
+        operation: 'start_generation_quota_confirm',
+        code: quotaMeta?.error === 'quota_exceeded' ? 'quota_exceeded' : 'quota_service_unavailable',
+        statusCode: quotaMeta?.error === 'quota_exceeded' ? 429 : 503,
+        billed: false,
+        extra: { used: quotaMeta?.used, max: quotaMeta?.max, plan: quotaMeta?.plan },
+      });
+    }
     const { token: ticket, payload: ticketPayload } = createGenTicket(sub, scope, maxChunks, secret);
-    await linkTicketQuotaCharge(event, qState, ticketPayload.nonce, quotaMeta);
+    const linked = await linkTicketQuotaCharge(event, qState, ticketPayload.nonce, quotaMeta);
+    if (!linked) {
+      // Without the ticket->charge link a later failure could not be refunded
+      // reliably, so do not issue the ticket; refund the start charge instead.
+      await refundExamQuota(quotaCheck, startRequestId);
+      return publicAiErrorResponse(jsonResponse, cors, new Error('ticket_charge_link_failed'), {
+        requestId: startRequestId,
+        operation: 'start_generation_ticket_link',
+        code: 'quota_service_unavailable',
+        billed: false,
+        refund: 'released',
+      });
+    }
 
-    console.log('[claude-chat] startGeneration', { scope, maxChunks, sub: sub.slice(0, 30) });
+    console.log('[claude-chat] startGeneration', { scope, maxChunks });
     return jsonResponse(200, cors, {
       ticket,
       used: quotaMeta?.used,
@@ -728,17 +796,18 @@ exports.handler = async function handler(event) {
         const task = String(body.task || '').trim();
         const userText = String(body.userText || '').trim();
         if (!userText) {
-          return jsonResponse(400, cors, { error: 'userText is required' });
+          return jsonResponse(400, cors, { ok: false, error: 'invalid_request', message: 'Writing text is required.', requestId: newAiRequestId(), billed: false });
         }
-        const requestId = body.requestId || null;
+        const requestId = parseRequestId(body.requestId) || newAiRequestId();
         const aiMeta = await confirmAiCreditConsumption(event, 'writing_correction', { requestId });
-        if (aiMeta?.error) {
-          return jsonResponse(402, cors, {
-            error: aiMeta.error,
-            aiUsed: aiMeta.aiUsed,
-            aiMax: aiMeta.aiMax,
-            remaining: aiMeta.remaining,
-            plan: access.plan,
+        if (creditConfirmFailed(aiMeta)) {
+          return publicAiErrorResponse(jsonResponse, cors, new Error(aiMeta?.error || 'credit_confirm_failed'), {
+            requestId,
+            operation: 'writing_correction_credit_confirm',
+            code: aiMeta?.error === 'ai_credits_exhausted' ? 'ai_credits_exhausted' : 'quota_service_unavailable',
+            statusCode: aiMeta?.error === 'ai_credits_exhausted' ? 402 : 503,
+            billed: false,
+            extra: { aiUsed: aiMeta?.aiUsed, aiMax: aiMeta?.aiMax, remaining: aiMeta?.remaining, plan: access.plan },
           });
         }
 
@@ -768,7 +837,7 @@ exports.handler = async function handler(event) {
         console.log('[claude-chat] correctWriting', { ok: !!parsed, feedbackLevel, ms: Date.now() - t0 });
         if (!parsed || typeof parsed !== 'object') {
           await refundAiCredits(event, 'writing_correction', requestId);
-          return jsonResponse(200, cors, { ok: false, error: 'parse_failed' });
+          return jsonResponse(200, cors, { ok: false, error: 'parse_failed', message: 'AI returned an unusable result. No credits were used.', requestId, billed: false });
         }
         const scored = normalizeSchreibenItem({ ...parsed, id: 'writing' }, passPercent, feedbackLevel);
         const correction =
@@ -803,15 +872,16 @@ exports.handler = async function handler(event) {
       const sampleMistakes = Array.isArray(body.sampleMistakes)
         ? body.sampleMistakes.slice(0, 8)
         : [];
-      const requestId = body.requestId || null;
+      const requestId = parseRequestId(body.requestId) || newAiRequestId();
       const aiMeta = await confirmAiCreditConsumption(event, 'grammar_coaching', { requestId });
-      if (aiMeta?.error) {
-        return jsonResponse(402, cors, {
-          error: aiMeta.error,
-          aiUsed: aiMeta.aiUsed,
-          aiMax: aiMeta.aiMax,
-          remaining: aiMeta.remaining,
-          plan: access.plan,
+      if (creditConfirmFailed(aiMeta)) {
+        return publicAiErrorResponse(jsonResponse, cors, new Error(aiMeta?.error || 'credit_confirm_failed'), {
+          requestId,
+          operation: 'grammar_coaching_credit_confirm',
+          code: aiMeta?.error === 'ai_credits_exhausted' ? 'ai_credits_exhausted' : 'quota_service_unavailable',
+          statusCode: aiMeta?.error === 'ai_credits_exhausted' ? 402 : 503,
+          billed: false,
+          extra: { aiUsed: aiMeta?.aiUsed, aiMax: aiMeta?.aiMax, remaining: aiMeta?.remaining, plan: access.plan },
         });
       }
       const cert = certName(lang);
@@ -842,7 +912,7 @@ Max 4 topics, concise. Language: ${lang === 'de' ? 'German' : lang === 'es' ? 'S
       console.log('[claude-chat] grammarCoaching', { ok: !!parsed?.topics, ms: Date.now() - t0 });
       if (!parsed?.topics) {
         await refundAiCredits(event, 'grammar_coaching', requestId);
-        return jsonResponse(200, cors, { ok: false, error: 'parse_failed' });
+        return jsonResponse(200, cors, { ok: false, error: 'parse_failed', message: 'AI returned an unusable result. No credits were used.', requestId, billed: false });
       }
       return jsonResponse(200, cors, {
         ok: true,
@@ -853,8 +923,12 @@ Max 4 topics, concise. Language: ${lang === 'de' ? 'German' : lang === 'es' ? 'S
         aiRemaining: aiMeta?.aiRemaining ?? aiMeta?.remaining,
       });
     } catch (err) {
-      console.error('[claude-chat] pro AI mode failed:', err.message);
-      return jsonResponse(502, cors, { error: 'ai_unavailable' });
+      return publicAiErrorResponse(jsonResponse, cors, err, {
+        provider: err?.provider || 'anthropic',
+        operation: body.correctWriting === true ? 'writing_correction' : 'grammar_coaching',
+        billed: false,
+        refund: 'released',
+      });
     }
   }
 
@@ -885,7 +959,7 @@ Max 4 topics, concise. Language: ${lang === 'de' ? 'German' : lang === 'es' ? 'S
       const rawWords = Array.isArray(body.words) ? body.words : [];
       const words = [...new Set(rawWords.map((w) => String(w || '').trim()).filter(Boolean))].slice(0, 40);
       if (words.length < 4) {
-        return jsonResponse(400, cors, { error: 'need_at_least_4_words' });
+        return jsonResponse(400, cors, { ok: false, error: 'invalid_request', message: 'At least four words are required.', requestId: newAiRequestId(), billed: false });
       }
       const count = Math.min(Math.max(Number(body.count) || 10, 1), 10, words.length);
       const rawMeta = Array.isArray(body.wordMeta) ? body.wordMeta : [];
@@ -902,7 +976,7 @@ Max 4 topics, concise. Language: ${lang === 'de' ? 'German' : lang === 'es' ? 'S
         ? body.preferTargets.map((w) => String(w || '').trim()).filter(Boolean)
         : [];
       const targetPool = weightedPickQuizTargets(wordMeta, count, preferTargets);
-      const requestId = body.requestId || null;
+      const requestId = parseRequestId(body.requestId) || newAiRequestId();
 
       const sourceLangName = lang === 'de' ? 'German' : lang === 'es' ? 'Spanish' : 'English';
       const UI_LANG_NAMES = { en: 'English', es: 'Spanish', fr: 'French', it: 'Italian', de: 'German' };
@@ -1004,18 +1078,18 @@ Rules:
       });
 
       if (!questions.length) {
-        return jsonResponse(200, cors, { ok: false, error: 'parse_failed', billed: false });
+        return jsonResponse(200, cors, { ok: false, error: 'parse_failed', message: 'AI returned an unusable result. No credits were used.', requestId, billed: false });
       }
 
       const aiMeta = await confirmAiCreditConsumption(event, 'vocab_quiz', { requestId });
-      if (aiMeta?.error) {
-        return jsonResponse(402, cors, {
-          error: aiMeta.error,
-          aiUsed: aiMeta.aiUsed,
-          aiMax: aiMeta.aiMax,
-          remaining: aiMeta.remaining,
-          plan: access.plan,
+      if (creditConfirmFailed(aiMeta)) {
+        return publicAiErrorResponse(jsonResponse, cors, new Error(aiMeta?.error || 'credit_confirm_failed'), {
+          requestId,
+          operation: 'vocab_quiz_credit_confirm',
+          code: aiMeta?.error === 'ai_credits_exhausted' ? 'ai_credits_exhausted' : 'quota_service_unavailable',
+          statusCode: aiMeta?.error === 'ai_credits_exhausted' ? 402 : 503,
           billed: false,
+          extra: { aiUsed: aiMeta?.aiUsed, aiMax: aiMeta?.aiMax, remaining: aiMeta?.remaining, plan: access.plan },
         });
       }
 
@@ -1029,8 +1103,11 @@ Rules:
         aiRemaining: aiMeta?.aiRemaining ?? aiMeta?.remaining,
       });
     } catch (err) {
-      console.error('[claude-chat] generateVocabQuiz failed:', err.message);
-      return jsonResponse(502, cors, { error: 'ai_unavailable' });
+      return publicAiErrorResponse(jsonResponse, cors, err, {
+        provider: err?.provider || 'gemini',
+        operation: 'vocab_quiz',
+        billed: false,
+      });
     }
   }
 
@@ -1057,9 +1134,9 @@ Rules:
       const rawWords = Array.isArray(body.words) ? body.words : [];
       const words = [...new Set(rawWords.map((w) => String(w || '').trim()).filter(Boolean))].slice(0, 16);
       if (words.length < 3) {
-        return jsonResponse(400, cors, { error: 'need_at_least_3_words' });
+        return jsonResponse(400, cors, { ok: false, error: 'invalid_request', message: 'At least three words are required.', requestId: newAiRequestId(), billed: false });
       }
-      const requestId = body.requestId || null;
+      const requestId = parseRequestId(body.requestId) || newAiRequestId();
       const roundCount = LISTENING_AI_ROUND_COUNT;
       const useE2eFixture =
         process.env.ALLOW_LISTENING_E2E === '1' &&
@@ -1171,17 +1248,16 @@ ${extraHints.length ? `- ${extraHints.join(' ')}` : ''}`;
       let aiMeta = null;
       if (billed) {
         aiMeta = await confirmAiCreditConsumption(event, 'listening_game', { requestId });
-        if (aiMeta?.error) {
-          return jsonResponse(402, cors, {
-            error: aiMeta.error,
-            aiUsed: aiMeta.aiUsed,
-            aiMax: aiMeta.aiMax,
-            remaining: aiMeta.remaining,
-            plan: access.plan,
+        if (creditConfirmFailed(aiMeta)) {
+          // Withhold the complete session if its credit charge cannot be
+          // confirmed; delivering it would silently make billing inconsistent.
+          return publicAiErrorResponse(jsonResponse, cors, new Error(aiMeta?.error || 'credit_confirm_failed'), {
+            requestId,
+            operation: 'listening_game_credit_confirm',
+            code: aiMeta?.error === 'ai_credits_exhausted' ? 'ai_credits_exhausted' : 'quota_service_unavailable',
+            statusCode: aiMeta?.error === 'ai_credits_exhausted' ? 402 : 503,
             billed: false,
-            partial,
-            roundsGenerated,
-            rounds,
+            extra: { aiUsed: aiMeta?.aiUsed, aiMax: aiMeta?.aiMax, remaining: aiMeta?.remaining, plan: access.plan },
           });
         }
       }
@@ -1209,8 +1285,11 @@ ${extraHints.length ? `- ${extraHints.join(' ')}` : ''}`;
           : undefined,
       });
     } catch (err) {
-      console.error('[claude-chat] generateListeningGame failed:', err.message);
-      return jsonResponse(502, cors, { error: 'ai_unavailable', billed: false });
+      return publicAiErrorResponse(jsonResponse, cors, err, {
+        provider: err?.provider || 'gemini',
+        operation: 'listening_game',
+        billed: false,
+      });
     }
   }
 
@@ -1234,10 +1313,10 @@ ${extraHints.length ? `- ${extraHints.join(' ')}` : ''}`;
       const rawWords = Array.isArray(body.words) ? body.words : [];
       const words = [...new Set(rawWords.map((w) => String(w || '').trim()).filter(Boolean))].slice(0, 20);
       if (words.length < 2) {
-        return jsonResponse(400, cors, { error: 'need_at_least_2_words' });
+        return jsonResponse(400, cors, { ok: false, error: 'invalid_request', message: 'At least two words are required.', requestId: newAiRequestId(), billed: false });
       }
       const count = Math.min(Math.max(Number(body.count) || 4, 3), 5, words.length);
-      const requestId = body.requestId || null;
+      const requestId = parseRequestId(body.requestId) || newAiRequestId();
       const sourceLangName = lang === 'de' ? 'German' : lang === 'es' ? 'Spanish' : 'English';
       const phrasesModel = productGeminiModel();
       const separableRules = buildSeparablePromptRules(words);
@@ -1335,16 +1414,18 @@ Rules:
         }
       }
       if (phrases.length < 3) {
-        return jsonResponse(200, cors, { ok: false, error: 'parse_failed', rejected, billed: false });
+        return jsonResponse(200, cors, { ok: false, error: 'parse_failed', message: 'AI returned an unusable result. No credits were used.', requestId, billed: false });
       }
 
       const aiMeta = await confirmAiCreditConsumption(event, 'vocab_phrases', { requestId });
-      if (aiMeta?.error) {
-        return jsonResponse(402, cors, {
-          error: aiMeta.error,
-          remaining: aiMeta.remaining,
-          plan: access.plan,
+      if (creditConfirmFailed(aiMeta)) {
+        return publicAiErrorResponse(jsonResponse, cors, new Error(aiMeta?.error || 'credit_confirm_failed'), {
+          requestId,
+          operation: 'vocab_phrases_credit_confirm',
+          code: aiMeta?.error === 'ai_credits_exhausted' ? 'ai_credits_exhausted' : 'quota_service_unavailable',
+          statusCode: aiMeta?.error === 'ai_credits_exhausted' ? 402 : 503,
           billed: false,
+          extra: { remaining: aiMeta?.remaining, plan: access.plan },
         });
       }
 
@@ -1358,8 +1439,11 @@ Rules:
         aiRemaining: aiMeta?.aiRemaining ?? aiMeta?.remaining,
       });
     } catch (err) {
-      console.error('[claude-chat] generateVocabPhrases failed:', err.message);
-      return jsonResponse(502, cors, { error: 'ai_unavailable' });
+      return publicAiErrorResponse(jsonResponse, cors, err, {
+        provider: err?.provider || 'gemini',
+        operation: 'vocab_phrases',
+        billed: false,
+      });
     }
   }
 
@@ -1379,10 +1463,17 @@ Rules:
           reason: creditCheck.reason || undefined,
         });
       }
-      const requestId = body.requestId || null;
+      const requestId = parseRequestId(body.requestId) || newAiRequestId();
       const aiMeta = await confirmAiCreditConsumption(event, action, { requestId });
-      if (aiMeta?.error) {
-        return jsonResponse(402, cors, { error: aiMeta.error, ...aiMeta });
+      if (creditConfirmFailed(aiMeta)) {
+        return publicAiErrorResponse(jsonResponse, cors, new Error(aiMeta?.error || 'credit_confirm_failed'), {
+          requestId,
+          operation: 'consume_ai_action_credit_confirm',
+          code: aiMeta?.error === 'ai_credits_exhausted' ? 'ai_credits_exhausted' : 'quota_service_unavailable',
+          statusCode: aiMeta?.error === 'ai_credits_exhausted' ? 402 : 503,
+          billed: false,
+          extra: { remaining: aiMeta?.remaining, aiUsed: aiMeta?.aiUsed, aiMax: aiMeta?.aiMax },
+        });
       }
       return jsonResponse(200, cors, {
         ok: true,
@@ -1500,10 +1591,10 @@ Rules:
   // ── Prompt validation ────────────────────────────────────────────────────
   const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
   if (!prompt) {
-    return jsonResponse(400, cors, { error: 'prompt is required' });
+    return jsonResponse(400, cors, { ok: false, error: 'invalid_request', message: 'A prompt is required.', requestId: newAiRequestId(), billed: false });
   }
   if (prompt.length > MAX_PROMPT_LEN) {
-    return jsonResponse(400, cors, { error: `prompt exceeds ${MAX_PROMPT_LEN} characters` });
+    return jsonResponse(400, cors, { ok: false, error: 'invalid_request', message: 'That request is too long.', requestId: newAiRequestId(), billed: false });
   }
 
   // B-1: whitelist of allowed actions
@@ -1525,11 +1616,11 @@ Rules:
 
   if (!aiAction && !body.examGeneration) {
     console.warn('[claude-chat] B-1: blocked prompt call with no aiAction');
-    return jsonResponse(403, cors, { error: 'action_required' });
+    return jsonResponse(403, cors, { ok: false, error: 'invalid_request', message: 'An AI action is required.', requestId: newAiRequestId(), billed: false });
   }
   if (aiAction && !QUOTA_AI_ACTIONS.has(aiAction) && !CREDIT_AI_ACTIONS.has(aiAction)) {
     console.warn('[claude-chat] B-1: blocked unknown aiAction:', aiAction);
-    return jsonResponse(403, cors, { error: 'unknown_action' });
+    return jsonResponse(403, cors, { ok: false, error: 'invalid_request', message: 'That AI action is not available.', requestId: newAiRequestId(), billed: false });
   }
   let creditAccess = null;
   if (aiAction && CREDIT_AI_ACTIONS.has(aiAction)) {
@@ -1559,13 +1650,13 @@ Rules:
   // startGeneration. body.consumeQuota is NOT trusted from the client.
   let quotaMeta = null;
   let reservedQuotaCheck = null;
-  const requestId = body.requestId || null;
+  const requestId = parseRequestId(body.requestId) || newAiRequestId();
   let genTicketPayload = null;
 
   if (body.examGeneration) {
     if (!body.genTicket) {
       console.warn('[claude-chat] examGeneration without ticket — rejected');
-      return jsonResponse(403, cors, { error: 'ticket_required' });
+      return jsonResponse(403, cors, { ok: false, error: 'ticket_required', message: 'A generation ticket is required.', requestId, billed: false });
     }
 
     const secret = getJwtSecret();
@@ -1573,15 +1664,15 @@ Rules:
 
     const ticketPayload = verifyGenTicket(body.genTicket, secret);
     if (!ticketPayload) {
-      return jsonResponse(403, cors, { error: 'ticket_invalid' });
+      return jsonResponse(403, cors, { ok: false, error: 'ticket_invalid', message: 'That generation ticket is invalid.', requestId, billed: false });
     }
     genTicketPayload = ticketPayload;
     const owner = await assertGenerationTicketOwner(event, ticketPayload);
     if (!owner.ok) {
-      return jsonResponse(403, cors, { error: owner.error || 'ticket_owner_mismatch' });
+      return jsonResponse(403, cors, { ok: false, error: owner.error || 'ticket_owner_mismatch', message: 'That generation ticket cannot be used here.', requestId, billed: false });
     }
     if (!TICKETED_SCOPES.has(ticketPayload.scope)) {
-      return jsonResponse(403, cors, { error: 'ticket_scope_invalid' });
+      return jsonResponse(403, cors, { ok: false, error: 'ticket_scope_invalid', message: 'That generation ticket cannot be used for this exam.', requestId, billed: false });
     }
     const PERSONAL_LIVE_SCOPES = new Set(['personal_exam', 'personal_schreiben', 'personal_sprechen_gen']);
     if (PERSONAL_LIVE_SCOPES.has(ticketPayload.scope) && !isAllowLiveGenEnabled()) {
@@ -1595,6 +1686,12 @@ Rules:
       store,
       ticketKey,
       (current) => {
+        if (current?.released || current?.releaseState === 'pending' || current?.releaseState === 'completed') {
+          return { skip: true, result: { error: 'ticket_released' } };
+        }
+        if (current?.delivered) {
+          return { skip: true, result: { error: 'ticket_delivered' } };
+        }
         const used = (current?.chunksUsed || 0) + 1;
         if (used > ticketPayload.maxChunks) {
           return {
@@ -1603,7 +1700,7 @@ Rules:
           };
         }
         return {
-          payload: { chunksUsed: used, maxChunks: ticketPayload.maxChunks },
+          payload: { ...(current || {}), chunksUsed: used, maxChunks: ticketPayload.maxChunks },
           result: { ok: true, chunksUsed: used },
         };
       },
@@ -1614,7 +1711,13 @@ Rules:
     });
 
     if (counterResult?.error) {
-      return jsonResponse(403, cors, { error: counterResult.error });
+      return jsonResponse(403, cors, {
+        ok: false,
+        error: counterResult.error,
+        message: 'That generation ticket cannot generate more content.',
+        requestId,
+        billed: false,
+      });
     }
     // Quota was already charged via startGeneration — skip quota reserve below
   } else {
@@ -1642,12 +1745,15 @@ Rules:
       console.error('[claude-chat] quota reserve failed:', err);
       return jsonResponse(503, cors, { error: 'quota_service_unavailable' });
     }
-    if (quotaMeta?.error === 'quota_exceeded') {
-      return jsonResponse(429, cors, {
-        error: 'quota_exceeded',
-        used: quotaMeta.used,
-        max: quotaMeta.max,
-        plan: quotaMeta.plan,
+    if (quotaMeta?.error) {
+      const isQuota = quotaMeta.error === 'quota_exceeded';
+      return publicAiErrorResponse(jsonResponse, cors, new Error(quotaMeta.error), {
+        requestId,
+        operation: 'generic_quota_reserve',
+        code: isQuota ? 'quota_exceeded' : 'invalid_request',
+        statusCode: isQuota ? 429 : 400,
+        billed: false,
+        extra: { used: quotaMeta.used, max: quotaMeta.max, plan: quotaMeta.plan },
       });
     }
   }
@@ -1695,6 +1801,9 @@ Rules:
         max_tokens: maxTokens,
         messages: [{ role: 'user', content: prompt }],
       }),
+      signal: typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+        ? AbortSignal.timeout(body.examGeneration ? 55000 : 35000)
+        : undefined,
     });
 
     const data = await res.json().catch(() => ({}));
@@ -1705,24 +1814,44 @@ Rules:
         data?.error?.message ||
         (typeof data?.error === 'string' ? data.error : '') ||
         `Anthropic API error (${res.status})`;
-      console.error('[claude-chat] Anthropic error:', res.status, msg, {
-        key: anthropicKeyFingerprint(apiKey),
+      const providerErr = new ProviderError(msg, {
+        provider: 'anthropic',
+        status: res.status,
+        upstreamCode: data?.error?.type || data?.error?.code || null,
       });
       await refundExamQuota(reservedQuotaCheck, requestId);
       if (body.examGeneration) {
+        await releaseTicketAfterFailure(event, body.genTicket, requestId, 'provider_error');
         await logExamGenChunk(event, genTicketPayload, body, { ok: false, model, usage: anthropicUsage });
       }
-      return jsonResponse(res.status >= 500 ? 502 : 400, cors, { error: msg });
+      return publicAiErrorResponse(jsonResponse, cors, providerErr, {
+        requestId,
+        provider: 'anthropic',
+        operation: body.examGeneration ? 'exam_generation_chunk' : `generic_ai:${aiAction || 'unknown'}`,
+        billed: false,
+        refund: 'released',
+      });
     }
 
     const text = (data.content || []).map((part) => part.text || '').join('');
     const stopReason = data.stop_reason || data.stopReason || null;
-    if (!text) {
+    if (!String(text).trim()) {
       await refundExamQuota(reservedQuotaCheck, requestId);
       if (body.examGeneration) {
+        await releaseTicketAfterFailure(event, body.genTicket, requestId, 'empty_response');
         await logExamGenChunk(event, genTicketPayload, body, { ok: false, model, usage: anthropicUsage });
       }
-      return jsonResponse(502, cors, { error: 'Empty response from AI' });
+      return publicAiErrorResponse(jsonResponse, cors, new ProviderError('empty_anthropic_response', {
+        provider: 'anthropic',
+        upstreamCode: 'empty_response',
+        category: 'provider_empty_response',
+      }), {
+        requestId,
+        provider: 'anthropic',
+        operation: body.examGeneration ? 'exam_generation_chunk' : `generic_ai:${aiAction || 'unknown'}`,
+        billed: false,
+        refund: 'released',
+      });
     }
 
     let examChunkParsed = null;
@@ -1738,13 +1867,27 @@ Rules:
           outChars: text.length,
         });
         await refundExamQuota(reservedQuotaCheck, requestId);
+        await releaseTicketAfterFailure(event, body.genTicket, requestId, 'chunk_unparseable');
         await logExamGenChunk(event, genTicketPayload, body, { ok: false, model, usage: anthropicUsage });
+        logAiError({
+          requestId,
+          provider: 'anthropic',
+          operation: 'exam_generation_chunk_parse',
+          err: new ProviderError(stopReason === 'max_tokens' ? 'provider_response_truncated' : 'provider_parse_failed', {
+            provider: 'anthropic',
+            category: 'provider_parse_failed',
+          }),
+          billed: false,
+          refund: 'released',
+        });
         return jsonResponse(422, cors, {
+          ok: false,
           error: 'exam_chunk_unparseable',
           teil: Number.isFinite(chunkTeil) ? chunkTeil : null,
           slotType: chunkSlot || null,
-          stop_reason: stopReason,
-          message: stopReason === 'max_tokens' ? 'AI response truncated (max_tokens)' : 'Could not parse exam chunk JSON',
+          message: 'AI returned an unusable exam section. No quota was used.',
+          requestId,
+          billed: false,
         });
       }
     }
@@ -1755,9 +1898,15 @@ Rules:
       ).length;
       if (placeholderCount > 5) {
         console.warn('[claude-chat] exam has too many placeholders:', placeholderCount);
+        await refundExamQuota(reservedQuotaCheck, requestId);
+        await releaseTicketAfterFailure(event, body.genTicket, requestId, 'low_quality');
+        await logExamGenChunk(event, genTicketPayload, body, { ok: false, model, usage: anthropicUsage });
         return jsonResponse(422, cors, {
+          ok: false,
           error: 'exam_low_quality',
-          message: 'Generated exam contains placeholder content. Retry recommended.',
+          message: 'AI returned an unusable exam section. No quota was used.',
+          requestId,
+          billed: false,
         });
       }
     }
@@ -1780,24 +1929,28 @@ Rules:
           }));
           console.warn('[claude-chat] part gate rejected:', gateResult.gateId, blocking[0]?.message);
           await refundExamQuota(reservedQuotaCheck, requestId);
+          await releaseTicketAfterFailure(event, body.genTicket, requestId, 'part_gate_rejected');
           await logExamGenChunk(event, genTicketPayload, body, { ok: false, model, usage: anthropicUsage });
           return jsonResponse(422, cors, {
-            error: 'part_gate_rejected',
-            gate: gateResult.gateId,
-            blocking,
-            message: gateResult.message || 'Part failed quality gate',
+            ok: false,
+            error: 'exam_low_quality',
+            message: 'AI returned an unusable exam section. No quota was used.',
             teil: Number.isFinite(chunkTeil) ? chunkTeil : null,
+            requestId,
+            billed: false,
           });
         }
         examChunkParsed = gateResult.chunk;
         examResponseText = JSON.stringify(gateResult.chunk);
       } catch (gateErr) {
-        console.error('[claude-chat] part gate unavailable:', gateErr.message, gateErr.stack);
         await refundExamQuota(reservedQuotaCheck, requestId);
+        await releaseTicketAfterFailure(event, body.genTicket, requestId, 'part_gate_unavailable');
         await logExamGenChunk(event, genTicketPayload, body, { ok: false, model, usage: anthropicUsage });
-        return jsonResponse(503, cors, {
-          error: 'part_gate_unavailable',
-          message: gateErr.message || 'Part gate could not run',
+        return publicAiErrorResponse(jsonResponse, cors, gateErr, {
+          requestId,
+          operation: 'exam_part_gate',
+          billed: false,
+          refund: 'released',
         });
       }
     }
@@ -1807,7 +1960,23 @@ Rules:
       try {
         aiMeta = await confirmAiCreditConsumption(event, aiAction, { requestId });
       } catch (err) {
-        console.error('[claude-chat] ai credit confirm failed:', err);
+        aiMeta = null;
+        logAiError({ requestId, operation: `generic_ai_credit_confirm:${aiAction}`, err, billed: false });
+      }
+      if (creditConfirmFailed(aiMeta)) {
+        await refundExamQuota(reservedQuotaCheck, requestId);
+        if (body.examGeneration) {
+          await releaseTicketAfterFailure(event, body.genTicket, requestId, 'credit_confirm_failed');
+        }
+        return publicAiErrorResponse(jsonResponse, cors, new Error(aiMeta?.error || 'credit_confirm_failed'), {
+          requestId,
+          operation: `generic_ai_credit_confirm:${aiAction}`,
+          code: aiMeta?.error === 'ai_credits_exhausted' ? 'ai_credits_exhausted' : 'quota_service_unavailable',
+          statusCode: aiMeta?.error === 'ai_credits_exhausted' ? 402 : 503,
+          billed: false,
+          refund: 'released',
+          extra: { remaining: aiMeta?.remaining, aiUsed: aiMeta?.aiUsed, aiMax: aiMeta?.aiMax },
+        });
       }
     }
 
@@ -1825,6 +1994,8 @@ Rules:
     }
 
     return jsonResponse(200, cors, {
+      requestId,
+      billed: true,
       text: examResponseText,
       model,
       usage: data.usage || null,
@@ -1836,11 +2007,24 @@ Rules:
       aiRemaining: aiMeta?.aiRemaining ?? aiMeta?.remaining,
     });
   } catch (err) {
-    console.error('[claude-chat] request failed:', err, { ms: Date.now() - t0 });
     await refundExamQuota(reservedQuotaCheck, requestId);
     if (body.examGeneration) {
+      await releaseTicketAfterFailure(event, body.genTicket, requestId, 'provider_exception');
       await logExamGenChunk(event, genTicketPayload, body, { ok: false, model, usage: anthropicUsage });
     }
-    return jsonResponse(502, cors, { error: err.message || 'Internal server error' });
+    const providerErr = err instanceof ProviderError
+      ? err
+      : new ProviderError(err?.message || 'anthropic_fetch_failed', {
+          provider: 'anthropic',
+          upstreamCode: err?.name || err?.code || 'fetch_failed',
+          category: err?.name === 'TimeoutError' || err?.name === 'AbortError' ? 'provider_timeout' : 'provider_unavailable',
+        });
+    return publicAiErrorResponse(jsonResponse, cors, providerErr, {
+      requestId,
+      provider: 'anthropic',
+      operation: body.examGeneration ? 'exam_generation_chunk' : `generic_ai:${aiAction || 'unknown'}`,
+      billed: false,
+      refund: 'released',
+    });
   }
 };

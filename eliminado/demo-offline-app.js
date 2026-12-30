@@ -2,12 +2,21 @@
   'use strict';
 
   var VOCAB_KEY = 'lexicoil_demo_vocab';
+  var demoCompletedTracked = false;
+  function trackDemoEvent(method, exam) {
+    var tries = 0;
+    (function attempt() {
+      if (window.LcAnalytics && window.LcAnalytics[method]) {
+        if (window.LcAnalytics[method]({ lang: exam.lang, level: exam.level, surface: 'demo' })) return;
+      }
+      if (++tries < 40) setTimeout(attempt, 500);
+    })();
+  }
   var LANGS = {
     de: { name: 'Goethe', flag: '🇩🇪', board: 'Goethe-Institut' },
-    en: { name: 'Cambridge', flag: '🇬🇧', board: 'Cambridge English' },
-    es: { name: 'DELE', flag: '🇪🇸', board: 'Instituto Cervantes' }
+    en: { name: 'Cambridge', flag: '🇬🇧', board: 'Cambridge English' }
   };
-  var LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+  var LEVELS = ['B1'];
   var TR_LANG = 'en';
 
   var BRUSH = {
@@ -15,11 +24,6 @@
       cert: 'Cambridge B1 Preliminary',
       q: 'Which activity does the writer enjoy most on weekends?',
       answer: 'B) Walking in the park with friends'
-    },
-    es: {
-      cert: 'DELE B1',
-      q: '¿Qué recomienda el artículo sobre el transporte urbano?',
-      answer: 'C) Usar la bicicleta para trayectos cortos'
     }
   };
 
@@ -51,18 +55,6 @@
         { day: 'Tue', text: 'Vocab review — saved words', tag: 'review' },
         { day: 'Wed', text: 'Use of English — weak tags', tag: 'weak' }
       ]
-    },
-    es: {
-      bars: [
-        { label: 'Comprensión lectora', pct: 82, tone: 'good' },
-        { label: 'Comprensión auditiva', pct: 54, tone: 'weak' },
-        { label: 'Vocabulario', pct: 61, tone: 'mid' },
-        { label: 'Gramática', pct: 48, tone: 'weak' }
-      ],
-      plan: [
-        { day: 'Lun', text: 'Audición — diálogos cortos', tag: 'weak' },
-        { day: 'Mar', text: 'Repaso de vocabulario guardado', tag: 'review' }
-      ]
     }
   };
 
@@ -76,11 +68,6 @@
       { label: 'Passive', pct: 68, tone: 'good' },
       { label: 'Conditionals', pct: 52, tone: 'mid' },
       { label: 'Reported speech', pct: 43, tone: 'weak' }
-    ],
-    es: [
-      { label: 'Voz pasiva', pct: 68, tone: 'good' },
-      { label: 'Condicional', pct: 52, tone: 'mid' },
-      { label: 'Subjuntivo', pct: 43, tone: 'weak' }
     ]
   };
 
@@ -219,8 +206,9 @@
   function passageHtml(text, markable, lang){
     if (!text) return '';
     var saved = loadVocab();
+    // QA #15: sorted last-first while the scan below walks forward, so only one word was found.
     var marks = (markable || []).slice().sort(function(a, b){
-      return text.indexOf(b.word) - text.indexOf(a.word);
+      return text.indexOf(a.word) - text.indexOf(b.word);
     });
     var chunks = [];
     var pos = 0;
@@ -251,19 +239,19 @@
     var langChips = Object.keys(LANGS).map(function(code){
       var avail = code === 'de';
       return '<button type="button" class="chip' + (state.lang === code ? ' on' : '') + '" data-lang="' + code + '">' +
-        LANGS[code].flag + ' ' + esc(LANGS[code].name) + (avail ? '' : ' <span class="chip-soon">Soon</span>') + '</button>';
+        LANGS[code].flag + ' ' + esc(LANGS[code].name) + (avail ? '' : ' <span class="chip-soon">In app</span>') + '</button>';
     }).join('');
     var lvlBtns = LEVELS.map(function(lv){
       var open = isOpenCell(state.lang, lv);
       var cls = 'chip' + (state.level === lv ? ' on' : '') + (open ? '' : ' chip--locked');
-      var soon = open ? '' : ' <span class="chip-soon">Soon</span>';
+      var soon = '';
       return '<button type="button" class="' + cls + '" data-level="' + lv + '"' + (open ? '' : ' disabled aria-disabled="true"') + '>' + lv + soon + '</button>';
     }).join('');
     var canStart = isOpenCell(state.lang, state.level);
     root.innerHTML =
       '<div class="demo-intro">' +
         '<h1 class="h1">Try LexiCoil — the full learning loop</h1>' +
-        '<p class="lede">Simulate official exams (Goethe, Cambridge, DELE), save vocabulary from real texts, turn your words into personalised practice, and get a weakness plan — preview it all offline, no account.</p>' +
+        '<p class="lede">Try a Goethe B1 sample exam, save vocabulary from real texts, turn your words into personalised practice, and get a weakness plan — preview it all offline, no account. Cambridge B1 is available in the full app.</p>' +
         '<ol class="demo-loop-outline">' +
           '<li>Take an official-format exam</li>' +
           '<li>Save words to your vocabulary</li>' +
@@ -277,7 +265,7 @@
         '<p class="seclbl" style="margin-top:14px">Level</p>' +
         '<div class="level-grid">' + lvlBtns + '</div>' +
         '<button type="button" class="btn btn-primary btn-block" id="btnStart"' + (canStart ? '' : ' disabled') + '>Start demo →</button>' +
-        (canStart ? '' : '<p class="note" style="margin-top:10px">Full interactive preview: <strong>German B1 (Goethe)</strong>. Other certifications and levels coming soon.</p>') +
+        (canStart ? '' : '<p class="note" style="margin-top:10px">This offline demo uses a <strong>Goethe B1</strong> sample. <strong>Cambridge B1</strong> is available in the full app.</p>') +
       '</div>' +
       '<p class="note">100% offline preview · sample content only · the live app syncs progress to your account.</p>';
     root.querySelectorAll('[data-lang]').forEach(function(btn){
@@ -308,6 +296,8 @@
       state.revealed = {};
       state.taskRevealed = {};
       badge.textContent = 'Demo · ' + LANGS[state.exam.lang].name + ' ' + state.exam.level;
+      demoCompletedTracked = false;
+      trackDemoEvent('trackDemoStarted', state.exam);
       setUrl();
       renderDemo();
     } catch (err) {
@@ -338,7 +328,7 @@
     var horen = moduleById(exam, 'horen');
     var schreiben = moduleById(exam, 'schreiben');
     var sprechen = moduleById(exam, 'sprechen');
-    var html = stepHeader('B', 'Simulate an official exam') +
+    var html = stepHeader('1', 'Simulate an official exam') +
       '<p class="note demo-sec-sub">Sample tasks from each skill — same layout as the live exam. Tap <em>Reveal answer</em> to check.</p>';
 
     if (lesen && lesen.parts) {
@@ -384,12 +374,10 @@
       '<b>Sample structure:</b> Ziel nennen → Transport → Highlight → Empfehlung (ca. 1–2 Minuten).');
 
     html += '<div class="demo-brush card">' +
-      '<p class="seclbl">Also in English &amp; Spanish</p>' +
+      '<p class="seclbl">Also available: Cambridge B1</p>' +
       '<p class="demo-brush-row"><span class="demo-brush-flag">🇬🇧</span> <b>' + esc(BRUSH.en.cert) + '</b> — ' + esc(BRUSH.en.q) +
       ' <span class="demo-brush-ans">→ ' + esc(BRUSH.en.answer) + '</span></p>' +
-      '<p class="demo-brush-row"><span class="demo-brush-flag">🇪🇸</span> <b>' + esc(BRUSH.es.cert) + '</b> — ' + esc(BRUSH.es.q) +
-      ' <span class="demo-brush-ans">→ ' + esc(BRUSH.es.answer) + '</span></p>' +
-      '<p class="note" style="margin:8px 0 0">Same loop in the full app for Cambridge and DELE.</p></div>';
+      '<p class="note" style="margin:8px 0 0">Same loop in the full app for Cambridge B1.</p></div>';
 
     return html;
   }
@@ -411,7 +399,8 @@
     var tr = wordTr(meta, state.popTrLang);
     var saved = isWordSaved(meta.word, state.exam.lang);
     return '<div class="demo-pop card" id="demoPop">' +
-      '<p class="demo-pop-word"><b>' + esc(meta.word) + '</b></p>' +
+      // QA #34: the card showed "Gesundheit" without its article.
+      '<p class="demo-pop-word">' + (artFor(state.exam.lang, meta.gender) ? '<span class="demo-art ' + artClass(artFor(state.exam.lang, meta.gender)) + '">' + esc(artFor(state.exam.lang, meta.gender)) + '</span> ' : '') + '<b>' + esc(meta.word) + '</b></p>' +
       '<div class="demo-tr-toggle">' + toggle + '</div>' +
       '<p class="demo-pop-tr">' + esc(tr) + '</p>' +
       '<button type="button" class="btn btn-primary btn-block" id="btnSaveWord"' + (saved ? ' disabled' : '') + '>' +
@@ -423,7 +412,7 @@
   function renderVocabList(exam){
     var vocab = loadVocab().filter(function(v){ return v.lang === exam.lang; });
     if (!vocab.length) {
-      return '<p class="note">Tap highlighted words in the passage below to save them here.</p>';
+      return '<p class="note">Tap highlighted words in the passage above to save them here.</p>';
     }
     return '<div class="demo-vocab-list">' + vocab.map(function(v){
       var art = artFor(v.lang, v.gender);
@@ -436,7 +425,7 @@
   function renderSectionC(exam){
     var part = readingPart(exam);
     if (!part) return '';
-    return stepHeader('C', 'Save your vocabulary') +
+    return stepHeader('2', 'Save your vocabulary') +
       '<p class="note demo-sec-sub">Tap any highlighted word for translations in EN/ES — then save it to your deck.</p>' +
       '<div class="card demo-reading">' +
         '<p class="seclbl">' + esc(moduleById(exam, 'lesen').title) + ' · ' + esc(part.label || 'Teil 1') + '</p>' +
@@ -473,7 +462,7 @@
         return { word: w.word, translations: w.translations, lang: exam.lang };
       }) : [];
     }
-    if (pairs.length < 2) return '<span class="note">Save two words in section C to see a match preview.</span>';
+    if (pairs.length < 2) return '<span class="note">Save two words in step 2 to see a match preview.</span>';
     return pairs.map(function(p){
       return '<span class="demo-match-pair"><b>' + esc(p.word) + '</b> ⇄ ' + esc(wordTr(p, TR_LANG)) + '</span>';
     }).join('<span class="demo-match-sep"> · </span>');
@@ -484,7 +473,7 @@
     var art = artFor(sample.lang, sample.gender);
     var artHtml = art ? '<span class="demo-art ' + artClass(art) + '">' + esc(art) + '</span>' : '';
     var tr = wordTr(sample, TR_LANG);
-    return stepHeader('D', 'Turn your words into practice') +
+    return stepHeader('3', 'Turn your words into practice') +
       '<p class="note demo-sec-sub">From saved vocabulary the app builds these outputs — try the mini previews.</p>' +
       '<div class="demo-practice-grid">' +
         '<div class="demo-practice-card card">' +
@@ -539,7 +528,7 @@
         '<div class="demo-mastery-track"><div class="demo-mastery-fill demo-mastery-fill--' + b.tone + '" style="width:' + b.pct + '%"></div></div>' +
         '<span class="demo-mastery-pct">' + b.pct + '%</span></div>';
     }).join('');
-    return stepHeader('E', 'Spot weaknesses · get a plan') +
+    return stepHeader('4', 'Spot weaknesses · get a plan') +
       '<p class="note demo-sec-sub">Sample dashboard — the app tracks skills &amp; grammar tags from your mistakes.</p>' +
       '<div class="card demo-weakness-panel">' +
         '<p class="seclbl">Skill breakdown</p>' + barsHtml +
@@ -553,10 +542,10 @@
   }
 
   function renderSectionF(exam){
-    return stepHeader('F', 'Unlock the full path') +
+    return stepHeader('5', 'Unlock the full path') +
       '<div class="demo-reg-block">' +
         '<h2 class="h2">Create a free account to unlock the complete loop</h2>' +
-        '<p class="demo-reg-lede">Full exams for Goethe, Cambridge and DELE · cloud sync · weakness plans · no card required on free tier.</p>' +
+        '<p class="demo-reg-lede">Full exams for Goethe B1 and Cambridge B1 · cloud sync · weakness plans · no card required on free tier.</p>' +
         '<div class="demo-mode-pair">' +
           '<div class="demo-mode-card">' +
             '<p class="demo-mode-name">Exam mode</p>' +
@@ -588,6 +577,17 @@
       '<section class="demo-journey-section">' + renderSectionE(exam) + '</section>' +
       '<section class="demo-journey-section">' + renderSectionF(exam) + '</section>';
 
+    var finalSection = root.querySelectorAll('.demo-journey-section')[4];
+    if (finalSection && 'IntersectionObserver' in window) {
+      var demoObserver = new IntersectionObserver(function(entries) {
+        if (!demoCompletedTracked && entries.some(function(e) { return e.isIntersecting; })) {
+          demoCompletedTracked = true;
+          trackDemoEvent('trackDemoCompleted', exam);
+          demoObserver.disconnect();
+        }
+      }, { threshold: 0.35 });
+      demoObserver.observe(finalSection);
+    }
     document.getElementById('btnBack').addEventListener('click', function(){
       state.exam = null;
       renderPick();

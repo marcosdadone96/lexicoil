@@ -9,18 +9,29 @@ function isAllowLiveGenEnabled() {
   return v === '1' || v === 'true' || v === 'yes';
 }
 
+const { newAiRequestId, logAiError } = require('./aiErrors.js');
+
 function liveGenDisabledResponse(jsonResponse, cors) {
   return jsonResponse(503, cors, {
+    ok: false,
     error: 'live_gen_disabled',
     message: 'Live AI exam generation is temporarily unavailable.',
+    requestId: newAiRequestId(),
+    billed: false,
   });
 }
 
 function verifyUnavailableResponse(jsonResponse, cors, reason) {
+  const requestId = newAiRequestId();
+  // `reason` may be an upstream provider message. Keep it server-side only.
+  const err = reason instanceof Error ? reason : new Error(String(reason || 'verify_unavailable'));
+  logAiError({ requestId, provider: 'ai', operation: 'exam_verify', err, billed: false });
   return jsonResponse(503, cors, {
+    ok: false,
     error: 'verify_unavailable',
     message: 'Exam verification could not run. The exam was not delivered.',
-    reason: reason || 'unavailable',
+    requestId,
+    billed: false,
   });
 }
 

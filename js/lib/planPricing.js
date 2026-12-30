@@ -276,7 +276,7 @@
 
       return (
 
-        `Free account: <b>${p.freeExamsPerMonth}</b> official mock exams per month on one certification (${typeof getFreeCombo === 'function' && getFreeCombo() && typeof freeComboLabel === 'function' ? `yours: ${freeComboLabel(getFreeCombo())}` : 'Goethe, Cambridge, or DELE'}). Pro: <b>${p.proExamsPerMonth}</b> exams/month, all languages & levels, plus <b>${p.aiCreditsPro} AI credits/month</b> (roll over up to ${p.proRolloverMax} unused). Pro Max: <b>${p.aiCreditsProMax} AI credits/month</b>. Packs from <b>${p.formatEur(p.minPackPriceEur())}</b>.`
+        `Free account: <b>${p.freeExamsPerMonth}</b> official mock exams per month on one certification (${typeof getFreeCombo === 'function' && getFreeCombo() && typeof freeComboLabel === 'function' ? `yours: ${freeComboLabel(getFreeCombo())}` : 'Goethe B1 or Cambridge B1'}). Pro: <b>${p.proExamsPerMonth}</b> exams/month across Goethe B1 and Cambridge B1, plus <b>${p.aiCreditsPro} AI credits/month</b> (roll over up to ${p.proRolloverMax} unused). Pro Max: <b>${p.aiCreditsProMax} AI credits/month</b>. Packs from <b>${p.formatEur(p.minPackPriceEur())}</b>.`
 
       );
 

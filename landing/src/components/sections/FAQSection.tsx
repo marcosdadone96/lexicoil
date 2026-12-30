@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { PLAN_PRICING } from '@/lib/constants';
+import { AI_CREDIT_COSTS, PLAN_PRICING } from '@/lib/constants';
 import { Container } from '@/components/ui/Container';
 
 const FAQS = [
@@ -11,15 +11,15 @@ const FAQS = [
   },
   {
     q: 'What is the difference between a practice exam and a personalized exam?',
-    a: 'A practice exam is a general mock test on an official topic — your baseline assessment. A personalized exam is generated from vocabulary you saved during practice and targets only your weak words. Personalized exams require Pro (3 AI credits each).',
+    a: `A practice exam is a general mock test on an official topic — your baseline assessment. A personalized exam is generated from vocabulary you saved during practice and targets only your weak words. Personalized exams require Pro (${AI_CREDIT_COSTS.personalizedExam} AI credits each).`,
   },
   {
     q: 'What can I do with free AI credits?',
     a: `Free accounts get ${PLAN_PRICING.free.aiCreditsPerMonth} AI credits every month — not just the first month. Use them for AI vocab quizzes (2 credits), speaking practice (2), basic writing feedback (1), and the listening game (2). Personalized exams and grammar coaching stay Pro-only.`,
   },
   {
-    q: 'Can I use LexiCoil for Goethe B2?',
-    a: 'Goethe B1 is fully available at launch. Other Goethe levels (A1–C2), Cambridge, and DELE are on the roadmap — create a free Goethe B1 account now and we will add your goal as it goes live.',
+    q: 'Which certifications are available?',
+    a: 'LexiCoil currently offers Goethe B1 and Cambridge B1. Free includes one of those certifications; Pro and Pro Max include both.',
   },
   {
     q: 'How many exams can I generate?',

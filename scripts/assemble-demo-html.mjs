@@ -46,6 +46,7 @@ ${fs.readFileSync(demoAppPath, 'utf8')}
 <script src="/js/i18n/consentLocale.js"></script>
 <script src="/js/ui/consent/analyticsConfig.js"></script>
 <script src="/js/ui/consent/cookieConsent.js"></script>
+<script src="/js/analytics/lcAnalytics.js"></script>
 <script src="/js/ui/consent/googleAnalytics.js"></script>
 </body>
 </html>

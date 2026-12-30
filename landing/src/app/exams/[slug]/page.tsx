@@ -5,6 +5,7 @@ import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { Button } from '@/components/ui/Button';
 import { Container } from '@/components/ui/Container';
+import { AnalyticsFunnel } from '@/components/analytics/AnalyticsFunnel';
 import {
   DEMO_URL,
   EXAM_SEO_PAGES,
@@ -28,7 +29,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const title = `${page.title} Practice Test - Adaptive Exam Prep`;
   const description = live
     ? `Prepare for ${page.cert} with personalized practice tests. Save vocabulary you miss and generate new exams focused on your weaknesses.`
-    : `${page.cert} prep is coming soon on LexiCoil. Try the free Goethe B1 demo now or start Goethe B1 practice while we finish this level.`;
+    : `${page.cert} is not part of the current LexiCoil catalogue. Goethe B1 and Cambridge B1 are available now.`;
 
   return {
     title,
@@ -49,6 +50,9 @@ export default async function ExamLandingPage({ params }: Props) {
 
   return (
     <>
+      <AnalyticsFunnel
+        certification={page.level === 'B1' && page.lang === 'de' ? 'goethe_b1' : page.level === 'B1' && page.lang === 'en' ? 'cambridge_b1' : undefined}
+      />
       <Header />
       <main>
         <section
@@ -65,7 +69,7 @@ export default async function ExamLandingPage({ params }: Props) {
             <p className="lc-badge mt-6">{page.cert}</p>
             {!live && (
               <p className="lc-badge mt-3 w-fit border border-[var(--border)] !bg-[var(--bg-elevated)] !text-[var(--text-secondary)]">
-                Coming soon
+                Not currently offered
               </p>
             )}
             <h1 className="font-display mt-3 max-w-3xl text-4xl tracking-tight text-[var(--text-primary)] md:text-5xl">
@@ -80,8 +84,8 @@ export default async function ExamLandingPage({ params }: Props) {
                 </>
               ) : (
                 <>
-                  We are building {page.title} on LexiCoil. Try the free 5-minute Goethe B1 demo without an
-                  account, or start Goethe B1 practice today while this certification is in development.
+                  {page.title} is not part of the current LexiCoil catalogue. Goethe B1 and Cambridge B1
+                  are available now.
                 </>
               )}
             </p>

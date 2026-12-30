@@ -2,8 +2,10 @@
 /**
  * Build data/exams/availability.json — single source of truth for served exam levels.
  *
- * live   — file exists, >=1 exam, all pass validate:fidelity
- * beta   — file exists with exams but fidelity fails
+ * live   — commercially offered (Goethe B1 / Cambridge B1 only), file exists,
+ *          >=1 exam, all pass validate:fidelity
+ * beta   — content exists but is not part of the current commercial offer,
+ *          or fidelity fails; internal opt-in only
  * hidden — no file or empty
  */
 import fs from 'node:fs';
@@ -20,6 +22,9 @@ import {
 
 const require = createRequire(import.meta.url);
 const OUT = path.join(ROOT, 'data/exams/availability.json');
+
+/** Commercial launch scope decided 2026-12-29: sell only Goethe B1 + Cambridge B1. */
+const COMMERCIAL_LIVE = new Set(['de:B1', 'en:B1']);
 
 /** Feature flags merged after fidelity assessment (preserved across rebuilds). */
 const LEVEL_OVERRIDES = {
@@ -134,6 +139,10 @@ function assessCombo(lang, level, cap) {
     status = 'live';
   }
   const exams = Math.max(entries.length, publishedLive);
+  if (status === 'live' && !COMMERCIAL_LIVE.has(`${lang}:${level}`)) {
+    // Keep non-launch content available for internal beta opt-in, never as a public offer.
+    status = 'beta';
+  }
   if (
     cap?.capStatus &&
     cap.capLang === lang &&

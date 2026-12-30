@@ -157,6 +157,15 @@ function quotaRefundIdemKey(scopeKey, requestId) {
   return `${scopeKey}:idem:refund:${requestId}`;
 }
 
+function ledgerEntry(record, id) {
+  return (Array.isArray(record?.billingLedger) ? record.billingLedger : []).find((e) => e?.id === id) || null;
+}
+
+function withLedgerEntry(record, entry) {
+  const ledger = Array.isArray(record?.billingLedger) ? record.billingLedger : [];
+  return [...ledger.filter((e) => e?.id !== entry.id), entry].slice(-200);
+}
+
 // Call after a successful AI generation to persist the new count (CAS + optional idempotency).
 async function incrementQuota(quotaCheck, opts = {}) {
   if (!quotaCheck) return null;
@@ -168,6 +177,16 @@ async function incrementQuota(quotaCheck, opts = {}) {
   const month = getMonthKey();
 
   if (requestId) {
+    const priorRefund = await readIdempotentResult(s.store, quotaRefundIdemKey(scopeKey, requestId));
+    if (priorRefund) {
+      return {
+        used: priorRefund.used,
+        max: priorRefund.max ?? s.max,
+        plan: priorRefund.plan ?? s.plan,
+        error: 'quota_charge_already_refunded',
+        refunded: true,
+      };
+    }
     const idemKey = quotaIdemKey(scopeKey, requestId);
     const prior = await readIdempotentResult(s.store, idemKey);
     if (prior) return prior;
@@ -191,6 +210,18 @@ async function incrementQuota(quotaCheck, opts = {}) {
       }
 
       const cappedUsed = Math.min(used, s.max);
+      if (requestId && ledgerEntry(current, `quota_refund:${requestId}`)) {
+        return {
+          skip: true,
+          result: { used: cappedUsed, max: s.max, plan: s.plan, error: 'quota_charge_already_refunded', refunded: true },
+        };
+      }
+      if (requestId && ledgerEntry(current, `quota_charge:${requestId}`)) {
+        return {
+          skip: true,
+          result: { used: cappedUsed, max: s.max, plan: s.plan, duplicate: true },
+        };
+      }
       if (cappedUsed >= s.max) {
         return {
           skip: true,
@@ -209,7 +240,10 @@ async function incrementQuota(quotaCheck, opts = {}) {
 
       if (s.authenticated) {
         const normalized = applyMonthlyAiReset(current, aiMax, month);
-        const payload = buildQuotaPayload({ ...normalized, used: newUsed }, true);
+        const withLedger = requestId
+          ? { ...normalized, billingLedger: withLedgerEntry(normalized, { id: `quota_charge:${requestId}`, kind: 'quota_charge', requestId, month, at: Date.now() }) }
+          : normalized;
+        const payload = buildQuotaPayload({ ...withLedger, used: newUsed }, true);
         return {
           payload,
           result: {
@@ -225,6 +259,9 @@ async function incrementQuota(quotaCheck, opts = {}) {
         createdAt: current?.createdAt || Date.now(),
         expiresAt: expiresAt || Date.now() + GUEST_TTL_SEC * 1000,
         version,
+        billingLedger: requestId
+          ? withLedgerEntry(current, { id: `quota_charge:${requestId}`, kind: 'quota_charge', requestId, month, at: Date.now() })
+          : (Array.isArray(current?.billingLedger) ? current.billingLedger.slice(-200) : []),
       };
 
       return {
@@ -239,7 +276,7 @@ async function incrementQuota(quotaCheck, opts = {}) {
     { logTag: '[quota-cas]' },
   );
 
-  if (requestId) {
+  if (requestId && result && !result.error) {
     const idemKey = quotaIdemKey(scopeKey, requestId);
     return writeIdempotentResult(s.store, idemKey, result);
   }
@@ -361,9 +398,9 @@ async function decrementQuota(quotaCheck, opts = {}) {
 
     const incIdemKey = quotaIdemKey(scopeKey, requestId);
     const incPrior = await readIdempotentResult(s.store, incIdemKey);
-    if (!incPrior) {
-      return { skipped: true, reason: 'no_increment', used: s.used, max: s.max, plan: s.plan };
-    }
+    // The authoritative charge may be only in the quota record ledger if the
+    // mirror write failed; the CAS below checks both.
+    var hasExternalIncrement = !!incPrior;
   }
 
   const result = await casWriteJson(
@@ -383,13 +420,28 @@ async function decrementQuota(quotaCheck, opts = {}) {
           expiresAt && Date.now() > expiresAt ? 0 : Number(current.used) || 0;
       }
 
+      if (requestId && ledgerEntry(current, `quota_refund:${requestId}`)) {
+        return {
+          skip: true,
+          result: { used: Math.min(used, s.max), max: s.max, plan: s.plan, refunded: true, duplicate: true },
+        };
+      }
+      if (requestId && !hasExternalIncrement && !ledgerEntry(current, `quota_charge:${requestId}`)) {
+        return {
+          skip: true,
+          result: { skipped: true, reason: 'no_increment', used: Math.min(used, s.max), max: s.max, plan: s.plan },
+        };
+      }
       const newUsed = Math.max(0, Math.min(used, s.max) - 1);
       const version = (current?.version || 0) + 1;
       const aiMax = s.aiMax ?? aiMaxForPlan(s.plan, s.user, month);
 
       if (s.authenticated) {
         const normalized = applyMonthlyAiReset(current, aiMax, month);
-        const payload = buildQuotaPayload({ ...normalized, used: newUsed }, true);
+        const withLedger = requestId
+          ? { ...normalized, billingLedger: withLedgerEntry(normalized, { id: `quota_refund:${requestId}`, kind: 'quota_refund', requestId, month, at: Date.now() }) }
+          : normalized;
+        const payload = buildQuotaPayload({ ...withLedger, used: newUsed }, true);
         return {
           payload,
           result: {
@@ -406,6 +458,9 @@ async function decrementQuota(quotaCheck, opts = {}) {
         createdAt: current?.createdAt || Date.now(),
         expiresAt: expiresAt || Date.now() + GUEST_TTL_SEC * 1000,
         version,
+        billingLedger: requestId
+          ? withLedgerEntry(current, { id: `quota_refund:${requestId}`, kind: 'quota_refund', requestId, month, at: Date.now() })
+          : (Array.isArray(current?.billingLedger) ? current.billingLedger.slice(-200) : []),
       };
 
       return {
@@ -422,14 +477,11 @@ async function decrementQuota(quotaCheck, opts = {}) {
   );
 
   if (requestId) {
+    if (result?.skipped) return result;
     const refundIdemKey = quotaRefundIdemKey(scopeKey, requestId);
-    const written = await writeIdempotentResult(s.store, refundIdemKey, result);
-    try {
-      await s.store.delete(quotaIdemKey(scopeKey, requestId));
-    } catch (_) {
-      /* non-fatal — retry may skip re-charge until idem expires */
-    }
-    return written;
+    // Keep the charge mirror/ledger so the same request id cannot be charged
+    // again after its refund.
+    return writeIdempotentResult(s.store, refundIdemKey, result);
   }
   return result;
 }

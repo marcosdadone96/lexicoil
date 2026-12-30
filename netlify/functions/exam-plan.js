@@ -10,6 +10,7 @@
  * GET ?lang=&level=&module=&topic=&vocab=word1,word2&teils=1,2,3,4,5
  */
 const path = require('path');
+const { publicAiErrorResponse } = require('./lib/aiErrors.js');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 const { getStoreForEvent } = require('./lib/blobStore.js');
@@ -182,8 +183,11 @@ exports.handler = async (event) => {
 
     return jsonResponse(405, cors, { error: 'method_not_allowed' });
   } catch (err) {
-    console.error('[exam-plan] error:', err.message, err.stack);
-    return jsonResponse(500, cors, { error: 'plan_failed', message: err.message });
+    return publicAiErrorResponse(jsonResponse, cors, err, {
+      operation: 'exam_plan',
+      code: 'ai_unavailable',
+      billed: false,
+    });
   }
 };
 

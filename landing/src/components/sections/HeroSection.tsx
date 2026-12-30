@@ -27,7 +27,7 @@ export function HeroSection() {
       <Container className="relative max-w-[1120px]">
         <div className="grid items-center gap-12 lg:grid-cols-2 lg:gap-16">
           <div className="animate-fade-up">
-            <p className="lc-badge mb-5 w-fit">Goethe B1 · available now</p>
+            <p className="lc-badge mb-5 w-fit">Goethe B1 · Cambridge B1 · available now</p>
 
             <h1 className="font-display text-[2.75rem] leading-[1.08] tracking-tight text-[var(--text-primary)] md:text-[3.5rem] lg:text-[4rem]">
               Every mistake becomes your{' '}
@@ -36,8 +36,8 @@ export function HeroSection() {
 
             <p className="mt-6 max-w-xl text-lg font-semibold leading-relaxed text-[var(--text-secondary)] md:text-xl">
               LexiCoil turns the questions you get wrong into a personalized path to your language
-              certification — reading, listening, writing, and speaking. Launching with Goethe B1; more
-              levels and languages follow.
+              certification — reading, listening, writing, and speaking. Available for Goethe B1 and
+              Cambridge B1.
             </p>
 
             <div className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-[15px] font-bold text-[var(--text-primary)]">

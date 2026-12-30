@@ -5,6 +5,7 @@
  */
 const { acquire, DailyQuotaError, isDailyQuotaMessage } = require('./geminiRateLimit.js');
 const { geminiApiKey } = require('./freeTranslate.js');
+const { ProviderError, publicAiErrorResponse } = require('./aiErrors.js');
 
 const DEFAULT_MODEL = 'gemini-2.5-flash';
 const TIMEOUT_MS = Number(process.env.GEMINI_PRODUCT_TIMEOUT_MS) || 45000;
@@ -69,9 +70,11 @@ function normalizeGeminiContents(messages) {
 async function callGeminiPartnerChat({ system, messages, maxTokens, model }) {
   const key = geminiApiKey();
   if (!key) {
-    const err = new Error('gemini_key_missing');
-    err.code = 'gemini_key_missing';
-    throw err;
+    throw new ProviderError('gemini_key_missing', {
+      provider: 'gemini',
+      upstreamCode: 'gemini_key_missing',
+      category: 'provider_auth_or_config',
+    });
   }
   await acquire();
   const modelId = String(model || speakingGeminiModel()).trim() || speakingGeminiModel();
@@ -92,27 +95,41 @@ async function callGeminiPartnerChat({ system, messages, maxTokens, model }) {
   const sys = String(system || '').trim();
   if (sys) payload.systemInstruction = { parts: [{ text: sys }] };
 
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-    signal: fetchTimeoutSignal(TIMEOUT_MS),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (res.status === 429) {
-    const msg = data?.error?.message || 'Rate limit exceeded';
-    const err = new Error(msg);
-    err.status = 429;
-    err.daily = isDailyQuotaMessage(msg);
-    throw err;
+  let res;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: fetchTimeoutSignal(TIMEOUT_MS),
+    });
+  } catch (err) {
+    throw new ProviderError(err?.message || 'gemini_fetch_failed', {
+      provider: 'gemini',
+      upstreamCode: err?.name || err?.code || 'fetch_failed',
+      category: err?.name === 'TimeoutError' || err?.name === 'AbortError' ? 'provider_timeout' : 'provider_unavailable',
+    });
   }
+  const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const msg = data?.error?.message || res.statusText || `HTTP ${res.status}`;
-    throw new Error(msg);
+    throw new ProviderError(msg, {
+      provider: 'gemini',
+      status: res.status,
+      upstreamCode: data?.error?.status || data?.error?.code || null,
+      daily: res.status === 429 && isDailyQuotaMessage(msg),
+    });
   }
   const parts = data?.candidates?.[0]?.content?.parts || [];
   const text = parts.map((p) => p.text || '').join('').trim();
-  if (!text) throw new Error('empty_gemini_response');
+  if (!text) {
+    throw new ProviderError('empty_gemini_response', {
+      provider: 'gemini',
+      upstreamCode: 'empty_response',
+      category: 'provider_empty_response',
+      finishReason: data?.candidates?.[0]?.finishReason,
+    });
+  }
   return {
     text,
     model: modelId,
@@ -141,10 +158,16 @@ function generationConfigFor(modelId, maxOutputTokens, jsonMode = true) {
 
 function rejectMissingGeminiKey(jsonResponse, cors) {
   if (geminiApiKey()) return null;
-  return jsonResponse(503, cors, {
-    error: 'gemini_key_missing',
+  const err = new ProviderError('gemini_key_missing', {
+    provider: 'gemini',
+    upstreamCode: 'gemini_key_missing',
+    category: 'provider_auth_or_config',
+  });
+  return publicAiErrorResponse(jsonResponse, cors, err, {
+    provider: 'gemini',
+    operation: 'gemini_key_check',
     billed: false,
-    userMessage: 'AI is temporarily unavailable. Please try again later.',
+    extra: { userMessage: 'AI is temporarily unavailable. Please try again later.' },
   });
 }
 
@@ -158,9 +181,11 @@ async function callGeminiGenerate({
 }) {
   const key = geminiApiKey();
   if (!key) {
-    const err = new Error('gemini_key_missing');
-    err.code = 'gemini_key_missing';
-    throw err;
+    throw new ProviderError('gemini_key_missing', {
+      provider: 'gemini',
+      upstreamCode: 'gemini_key_missing',
+      category: 'provider_auth_or_config',
+    });
   }
 
   await acquire();
@@ -177,38 +202,47 @@ async function callGeminiGenerate({
     payload.systemInstruction = { parts: [{ text: sys }] };
   }
 
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-    signal: fetchTimeoutSignal(timeoutMs),
-  });
+  let res;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: fetchTimeoutSignal(timeoutMs),
+    });
+  } catch (err) {
+    throw new ProviderError(err?.message || 'gemini_fetch_failed', {
+      provider: 'gemini',
+      upstreamCode: err?.name || err?.code || 'fetch_failed',
+      category: err?.name === 'TimeoutError' || err?.name === 'AbortError' ? 'provider_timeout' : 'provider_unavailable',
+    });
+  }
 
   const data = await res.json().catch(() => ({}));
 
-  if (res.status === 429) {
-    const msg = data?.error?.message || 'Rate limit exceeded';
-    const err = new Error(msg);
-    err.status = 429;
-    err.daily = isDailyQuotaMessage(msg);
-    throw err;
-  }
-
   if (!res.ok) {
     const msg = data?.error?.message || res.statusText || `HTTP ${res.status}`;
-    const err = new Error(msg);
-    err.status = res.status;
-    if (res.status === 400 && /api key not valid/i.test(msg)) err.code = 'invalid_api_key';
-    throw err;
+    throw new ProviderError(msg, {
+      provider: 'gemini',
+      status: res.status,
+      upstreamCode:
+        res.status === 400 && /api key not valid/i.test(msg)
+          ? 'invalid_api_key'
+          : data?.error?.status || data?.error?.code || null,
+      daily: res.status === 429 && isDailyQuotaMessage(msg),
+    });
   }
 
   const parts = data?.candidates?.[0]?.content?.parts || [];
   const text = parts.map((p) => p.text || '').join('').trim();
   const usage = data?.usageMetadata || null;
   if (!text) {
-    const err = new Error('empty_gemini_response');
-    err.finishReason = data?.candidates?.[0]?.finishReason;
-    throw err;
+    throw new ProviderError('empty_gemini_response', {
+      provider: 'gemini',
+      upstreamCode: 'empty_response',
+      category: 'provider_empty_response',
+      finishReason: data?.candidates?.[0]?.finishReason,
+    });
   }
   return { text, model: modelId, usage };
 }

@@ -6,7 +6,7 @@ export function JsonLd() {
     applicationCategory: 'EducationalApplication',
     operatingSystem: 'Web',
     description:
-      'Adaptive language exam preparation for German, English, Spanish and other CEFR certifications. Turn mistakes into personalized practice tests.',
+      'Adaptive exam preparation for Goethe B1 and Cambridge B1. Turn mistakes into personalized practice tests.',
     offers: {
       '@type': 'Offer',
       price: '0',

@@ -1,0 +1,298 @@
+{
+  "schema": "served-content-quarantine/v1",
+  "certifications": {
+    "goethe-b1": {
+      "lang": "de",
+      "level": "B1",
+      "total": 19,
+      "servableCount": 19,
+      "quarantinedCount": 0,
+      "servable": [
+        {
+          "examId": "official-de-B1-e1",
+          "hash": "22302c53c8e17faf"
+        },
+        {
+          "examId": "official-de-B1-e2",
+          "hash": "5f2020409d0e0223"
+        },
+        {
+          "examId": "official-de-B1-e3",
+          "hash": "d2f01936396c14f7"
+        },
+        {
+          "examId": "official-de-B1-e4",
+          "hash": "a9cbec84918460f2"
+        },
+        {
+          "examId": "official-de-B1-e5",
+          "hash": "843191b69be0dbe0"
+        },
+        {
+          "examId": "official-de-B1-e6",
+          "hash": "0d9621b66c91c58e"
+        },
+        {
+          "examId": "official-de-B1-e7",
+          "hash": "a18742680d2836ef"
+        },
+        {
+          "examId": "official-de-B1-e8",
+          "hash": "54130603825cf191"
+        },
+        {
+          "examId": "official-de-B1-e9",
+          "hash": "f548279e3685df2d"
+        },
+        {
+          "examId": "official-de-B1-e10",
+          "hash": "acc48477674b460d"
+        },
+        {
+          "examId": "official-de-B1-e11",
+          "hash": "2a1ce86baf1b28c7"
+        },
+        {
+          "examId": "official-de-B1-e12",
+          "hash": "e19419b7aea88a2d"
+        },
+        {
+          "examId": "official-de-B1-e13",
+          "hash": "e326c7a3851cd400"
+        },
+        {
+          "examId": "official-de-B1-e14",
+          "hash": "1c728bf5258fc2e3"
+        },
+        {
+          "examId": "official-de-B1-e15",
+          "hash": "3eb4d70831699866"
+        },
+        {
+          "examId": "official-de-B1-e16",
+          "hash": "35ffd85f74ed70ce"
+        },
+        {
+          "examId": "official-de-B1-e17",
+          "hash": "6150556036552483"
+        },
+        {
+          "examId": "official-de-B1-e18",
+          "hash": "de440b121fdcb7de"
+        },
+        {
+          "examId": "official-de-B1-e19",
+          "hash": "17fc436669e7f8bf"
+        }
+      ],
+      "quarantined": [],
+      "warnings": [
+        {
+          "examId": "official-de-B1-e14",
+          "code": "ads_key_review_suspected",
+          "module": "lesen",
+          "teil": 3,
+          "questionId": "gen-q-3-claudetest01-3",
+          "message": "Situation matches another ad better than its keyed ad; human review"
+        }
+      ],
+      "semanticAudit": "pending-human-review"
+    },
+    "cambridge-b1": {
+      "lang": "en",
+      "level": "B1",
+      "total": 16,
+      "servableCount": 16,
+      "quarantinedCount": 0,
+      "servable": [
+        {
+          "examId": "official-en-B1-265a91d95c9d",
+          "hash": "46a9561de9f1d259"
+        },
+        {
+          "examId": "official-en-B1-2db2385bdc63",
+          "hash": "eb2f1e60f84f9812"
+        },
+        {
+          "examId": "official-en-B1-69b490d83b08",
+          "hash": "122c29f52b7fd742"
+        },
+        {
+          "examId": "official-en-B1-f946fa2f9efe",
+          "hash": "352b91a3066d6c9f"
+        },
+        {
+          "examId": "official-en-B1-6ac5cc17d8b3",
+          "hash": "11a0268844d3aad8"
+        },
+        {
+          "examId": "official-en-B1-2bd673aae1df",
+          "hash": "e311707de34bc7a6"
+        },
+        {
+          "examId": "official-en-B1-80b23768c3ba",
+          "hash": "d04cc085c118d883"
+        },
+        {
+          "examId": "official-en-B1-9d06e5aab9a5",
+          "hash": "2712fa1259f708c0"
+        },
+        {
+          "examId": "official-en-B1-6003e110b2d8",
+          "hash": "f9e557c5d0c5a5a8"
+        },
+        {
+          "examId": "official-en-B1-a937ecccaa1c",
+          "hash": "4d84219718fe93e8"
+        },
+        {
+          "examId": "official-en-B1-00590c325318",
+          "hash": "f706d53f6ea7eea8"
+        },
+        {
+          "examId": "official-en-B1-6c330744627b",
+          "hash": "d707950a93de83c9"
+        },
+        {
+          "examId": "official-en-B1-746520c4957f",
+          "hash": "81228dc4e433a29a"
+        },
+        {
+          "examId": "official-en-B1-856e485e0e8a",
+          "hash": "9cde04cad47ffefc"
+        },
+        {
+          "examId": "official-en-B1-34414e2406c1",
+          "hash": "32c513de0712c65b"
+        },
+        {
+          "examId": "official-en-B1-7f8bbf6915a1",
+          "hash": "2a3a4a037a3181a0"
+        }
+      ],
+      "quarantined": [],
+      "warnings": [
+        {
+          "examId": "official-en-B1-265a91d95c9d",
+          "code": "speaking_photo_text_fallback",
+          "module": "sprechen",
+          "teil": 2,
+          "message": "Photo prompt served as text description; no photo asset"
+        },
+        {
+          "examId": "official-en-B1-2db2385bdc63",
+          "code": "speaking_photo_text_fallback",
+          "module": "sprechen",
+          "teil": 2,
+          "message": "Photo prompt served as text description; no photo asset"
+        },
+        {
+          "examId": "official-en-B1-69b490d83b08",
+          "code": "speaking_photo_text_fallback",
+          "module": "sprechen",
+          "teil": 2,
+          "message": "Photo prompt served as text description; no photo asset"
+        },
+        {
+          "examId": "official-en-B1-f946fa2f9efe",
+          "code": "speaking_photo_text_fallback",
+          "module": "sprechen",
+          "teil": 2,
+          "message": "Photo prompt served as text description; no photo asset"
+        },
+        {
+          "examId": "official-en-B1-6ac5cc17d8b3",
+          "code": "speaking_photo_text_fallback",
+          "module": "sprechen",
+          "teil": 2,
+          "message": "Photo prompt served as text description; no photo asset"
+        },
+        {
+          "examId": "official-en-B1-2bd673aae1df",
+          "code": "speaking_photo_text_fallback",
+          "module": "sprechen",
+          "teil": 2,
+          "message": "Photo prompt served as text description; no photo asset"
+        },
+        {
+          "examId": "official-en-B1-80b23768c3ba",
+          "code": "speaking_photo_text_fallback",
+          "module": "sprechen",
+          "teil": 2,
+          "message": "Photo prompt served as text description; no photo asset"
+        },
+        {
+          "examId": "official-en-B1-9d06e5aab9a5",
+          "code": "speaking_photo_text_fallback",
+          "module": "sprechen",
+          "teil": 2,
+          "message": "Photo prompt served as text description; no photo asset"
+        },
+        {
+          "examId": "official-en-B1-6003e110b2d8",
+          "code": "speaking_photo_text_fallback",
+          "module": "sprechen",
+          "teil": 2,
+          "message": "Photo prompt served as text description; no photo asset"
+        },
+        {
+          "examId": "official-en-B1-a937ecccaa1c",
+          "code": "speaking_photo_text_fallback",
+          "module": "sprechen",
+          "teil": 2,
+          "message": "Photo prompt served as text description; no photo asset"
+        },
+        {
+          "examId": "official-en-B1-00590c325318",
+          "code": "speaking_photo_text_fallback",
+          "module": "sprechen",
+          "teil": 2,
+          "message": "Photo prompt served as text description; no photo asset"
+        },
+        {
+          "examId": "official-en-B1-00590c325318",
+          "code": "speaking_photo_text_fallback",
+          "module": "sprechen",
+          "teil": 3,
+          "message": "Photo prompt served as text description; no photo asset"
+        },
+        {
+          "examId": "official-en-B1-6c330744627b",
+          "code": "speaking_photo_text_fallback",
+          "module": "sprechen",
+          "teil": 2,
+          "message": "Photo prompt served as text description; no photo asset"
+        },
+        {
+          "examId": "official-en-B1-746520c4957f",
+          "code": "speaking_photo_text_fallback",
+          "module": "sprechen",
+          "teil": 2,
+          "message": "Photo prompt served as text description; no photo asset"
+        },
+        {
+          "examId": "official-en-B1-856e485e0e8a",
+          "code": "speaking_photo_text_fallback",
+          "module": "sprechen",
+          "teil": 2,
+          "message": "Photo prompt served as text description; no photo asset"
+        },
+        {
+          "examId": "official-en-B1-34414e2406c1",
+          "code": "speaking_photo_text_fallback",
+          "module": "sprechen",
+          "teil": 2,
+          "message": "Photo prompt served as text description; no photo asset"
+        },
+        {
+          "examId": "official-en-B1-7f8bbf6915a1",
+          "code": "speaking_photo_text_fallback",
+          "module": "sprechen",
+          "teil": 2,
+          "message": "Photo prompt served as text description; no photo asset"
+        }
+      ],
+      "semanticAudit": "pending-human-review"
+    }
+  }
+}
