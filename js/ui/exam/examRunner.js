@@ -37,12 +37,18 @@ function writeGuestExamProgress() {
   } catch (_) {}
 }
 
+/** QA #77: after submitting, S.examData stays loaded for the results page. Hiding or closing
+ *  the tab then autosaved it as 'in_progress', which reopened a finished exam and lost its score. */
+function isExamSubmitted() {
+  return !!S.examData && S._submittedExam === S.examData;
+}
+
 function flushExamAutosave() {
   if (_examAutosaveTimer) {
     clearTimeout(_examAutosaveTimer);
     _examAutosaveTimer = null;
   }
-  if (!S.examData || S.isDemo || S.quickMod) return;
+  if (!S.examData || S.isDemo || S.quickMod || isExamSubmitted()) return;
   if (typeof saveCurrentExam === 'function') {
     saveCurrentExam('in_progress', { silent: true });
   }

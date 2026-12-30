@@ -201,7 +201,7 @@ function renderWsExamsHtml(goal){
       <button class="quick-btn" onclick="startQuickForGoal('${gid}','reading')">${esc(qLbl.reading)}</button>
       <button class="quick-btn" onclick="startQuickForGoal('${gid}','listening')">${esc(qLbl.listening)}</button>
       <button class="quick-btn" onclick="startQuickForGoal('${gid}','writing')">${esc(qLbl.writing)}</button>
-      <button class="quick-btn" onclick="startQuickForGoal('${gid}','gapfill')">${esc(qLbl.speaking)}</button>
+      <button class="quick-btn" onclick="startQuickForGoal('${gid}','speaking')">${esc(qLbl.speaking)}</button>
     </div>`
     :'';
   return`${resumeHtml}

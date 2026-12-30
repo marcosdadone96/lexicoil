@@ -747,6 +747,7 @@ async function submitExam(){
     }
   }
   S._officialInProgress=null;
+  S._submittedExam=S.examData;
   clearActiveSession();
   renderResults(displayScore,moduleResults,d,isDE,writeAns,speakAns,entry.id,correction,speakingEvals,savedWords,S.lastMarkedWords,entry,summary);
 }

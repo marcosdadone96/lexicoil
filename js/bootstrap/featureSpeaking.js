@@ -65,6 +65,9 @@ For every error with type "grammar", include grammarCategory from the closed tax
       }));
     }
     const out = [];
+    // One id per submission: a fixed id per field made the server treat every later attempt as
+    // the first one, and refuse it for good once that first charge had been refunded.
+    const runId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     for (const p of parts) {
       const txt = document.getElementById(p.fieldId)?.value.trim() || '';
       if (!txt) {
@@ -81,7 +84,7 @@ For every error with type "grammar", include grammarCategory from the closed tax
       try {
         const raw = await callAI(buildSpeakingEvalPrompt(p, txt, isDE), 1200, {
           aiAction: 'speaking',
-          requestId: `speak-${p.fieldId || p.teil || Date.now()}`,
+          requestId: `speak-${runId}-${p.fieldId || p.teil || out.length}`,
         });
         const data = JSON.parse(raw.replace(/```json|```/g, '').trim());
         const errors =
