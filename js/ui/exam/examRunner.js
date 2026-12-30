@@ -541,7 +541,7 @@ function renderGoetheLesenPart(part,pi,isPrac,ui){
     const ex=part.example||part.solvedExample;
     if(ex&&(ex.situation||ex.question||ex.text)){
       const exLbl=ex.label||(ui.lang==='de'?'Beispiel':'Example');
-      h+=`<div class="off-sign off-sign-example"><div class="off-sign-label">${esc(exLbl)} ${ex.number!=null?esc(String(ex.number)):''}</div>${wrapW(ex.situation||ex.question||ex.text,'lesen_'+pi+'_ex',isPrac)}<div class="off-example-ans" style="margin-top:8px;font-size:13px;color:var(--text-muted)">${ui.lang==='de'?'Lösung:':'Answer:'} <b>0</b></div></div>`;
+      h+=`<div class="off-sign off-sign-example"><div class="off-sign-label">${esc(exLbl)} ${ex.number!=null?esc(String(ex.number)):''}</div>${wrapW(ex.situation||ex.question||ex.text,'lesen_'+pi+'_ex',isPrac)}<div class="off-example-ans" style="margin-top:8px;font-size:13px;color:var(--text-muted)">${ui.lang==='de'?'Lösung:':'Answer:'} <b>0</b> ${ui.lang==='de'?'(keine passende Anzeige). Das Beispiel zählt nicht zu den Aufgaben.':'(no match). The example is not one of the questions.'}</div></div>`;
     }
     h+=`<div class="pt-situations-header">${esc(sitHdr)}</div>`;
     const adLetters=part.ads.map((a,i)=>String(a.key||String.fromCharCode(65+i)).toUpperCase());
@@ -938,6 +938,7 @@ function forEachGoetheNotes(d,fn){
 function renderExam(){
   if(typeof AdminContentReview!=='undefined'&&AdminContentReview.resetTargets)AdminContentReview.resetTargets();
 
+  S._submittedExam=null; // a new attempt starts: autosave applies again
   if(S.examData&&typeof normalizeExam==='function'){
     S.examData=normalizeExam(S.examData);
   }

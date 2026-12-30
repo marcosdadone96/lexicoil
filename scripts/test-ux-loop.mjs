@@ -78,8 +78,8 @@ const examData = {
   ],
 };
 
-AnalyticsStore.recordExamResult(goal, { id: 1 }, examData, { q1: 'x', q2: 'x', q3: 'a', q4: 'c' });
-AnalyticsStore.recordExamResult(goal, { id: 2 }, examData, { q1: 'x', q2: 'x', q3: 'x', q4: 'c' });
+AnalyticsStore.recordExamResult(goal, { id: 1 }, examData, { lesen_0_q1: 'x', lesen_0_q2: 'x', lesen_0_q3: 'a', lesen_0_q4: 'c' });
+AnalyticsStore.recordExamResult(goal, { id: 2 }, examData, { lesen_0_q1: 'x', lesen_0_q2: 'x', lesen_0_q3: 'x', lesen_0_q4: 'c' });
 
 assert(MasteryView.canRunWeaknessExam(goal), 'canRunWeaknessExam when library + weak tags');
 const rec = MasteryView.getRecommendedExam(goal);

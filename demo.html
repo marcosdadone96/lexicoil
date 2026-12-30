@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500});</script>
-<title>LexiCoil — Product demo (offline)</title>
+<title>LexiCoil — Product demo</title>
 <meta name="description" content="Explore the full LexiCoil loop offline: official exam simulation, vocabulary capture, personalised practice, weakness tracking, and spaced review. No account required.">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -15,7 +15,7 @@
 <header class="appbar">
   <a class="brand" href="/"><span class="logo" aria-hidden="true"></span>LexiCoil</a>
   <span class="spacer"></span>
-  <span class="badge-soft" id="badgeLabel">Demo · offline · no account</span>
+  <span class="badge-soft" id="badgeLabel">Demo · no account needed</span>
 </header>
 <main class="container demo-narrow" id="root">
   <p class="lede" style="margin-top:8px">Loading…</p>
@@ -258,7 +258,7 @@
 
   function renderPick(){
     state.view = 'pick';
-    badge.textContent = 'Demo · offline · no account';
+    badge.textContent = 'Demo · no account needed';
     setUrl();
     var langChips = Object.keys(LANGS).map(function(code){
       var avail = code === 'de';
@@ -360,7 +360,7 @@
       lesen.parts.slice(0, 2).forEach(function(part){
         html += '<p class="demo-skill-teil">' + esc(part.label || '') + '</p>';
         if (part.passage) {
-          html += '<div class="passage demo-passage demo-passage--sample">' + esc(part.passage.slice(0, 220)) + (part.passage.length > 220 ? '…' : '') + '</div>';
+          html += '<div class="passage demo-passage demo-passage--sample">' + esc(part.passage) + '</div>';
         }
         (part.items || []).slice(0, 2).forEach(function(item, i){ html += renderRevealItem(item, part, i); });
       });
@@ -465,14 +465,14 @@
   function practiceGap(exam, sample){
     var w = sample.word;
     var tr = wordTr(sample, TR_LANG);
-    if (exam.lang === 'de') return 'Ich engagiere mich im <span class="loop-gap">___</span>. <span class="loop-reveal">→ ' + esc(w) + '</span>';
+    if (exam.lang === 'de') return 'Im Text steht das Wort <span class="loop-gap">___</span>. <span class="loop-reveal">→ ' + esc(w) + '</span>';
     if (exam.lang === 'es') return 'Me interesa el <span class="loop-gap">___</span>. <span class="loop-reveal">→ ' + esc(w) + '</span>';
     return 'Many students value a good <span class="loop-gap">___</span>. <span class="loop-reveal">→ ' + esc(w) + '</span>';
   }
 
   function practicePhrase(exam, sample){
     var w = sample.word;
-    if (exam.lang === 'de') return '„Ich möchte ein ' + esc(w) + ' übernehmen."';
+    if (exam.lang === 'de') return '„In dem Text geht es um das Wort ‚' + esc(w) + '‘."';
     if (exam.lang === 'es') return '«Me gustaría hacer un ' + esc(w) + ' en mi barrio.»';
     return '"I would like to improve my ' + esc(w) + ' this year."';
   }

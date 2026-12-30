@@ -420,7 +420,7 @@ async function submitManualVocab(context){
   const te=document.getElementById(els.t);
   const word=we?.value.trim();
   const trans=te?.value.trim();
-  if(!word){we?.focus();return;}
+  if(!word){lcToast('Type a word to add it.','warn');we?.focus();return;}
   const goal=context==='hub'?getActiveGoal():null;
   const subject=goal?.subject||S.deckGoalFilter||S.subject||'de';
   const level=goal?.level||S.level||'B1';

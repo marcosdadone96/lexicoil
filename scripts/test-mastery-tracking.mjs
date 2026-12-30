@@ -213,7 +213,10 @@ const server = {
 };
 const merged = AnalyticsStore.mergeProfiles(local, server);
 const m = merged.profiles[goal.id];
-assert(m.grammarTags[PASSIV].correct === 5 && m.grammarTags[PASSIV].total === 9, 'sync merge sums tag stats');
+// Each sync uploads the totals, so both sides hold the same attempts: summing doubled them.
+assert(m.grammarTags[PASSIV].correct === 3 && m.grammarTags[PASSIV].total === 5, 'sync merge keeps the fuller tag stats');
+const again = AnalyticsStore.mergeProfiles(merged, merged).profiles[goal.id];
+assert(again.grammarTags[PASSIV].total === 5 && again.modules.lesen.total === 5, 'syncing twice does not inflate the counters');
 assert(m.topicTags.umwelt.total === 2, 'sync merge keeps topic tags');
 assert(m.vocabularyGaps.Nachhaltigkeit === 2, 'sync merge sums vocab gaps');
 assert(m.examsTaken === 3, 'sync merge keeps max examsTaken');

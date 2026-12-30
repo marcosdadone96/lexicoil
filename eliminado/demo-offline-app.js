@@ -336,7 +336,7 @@
       lesen.parts.slice(0, 2).forEach(function(part){
         html += '<p class="demo-skill-teil">' + esc(part.label || '') + '</p>';
         if (part.passage) {
-          html += '<div class="passage demo-passage demo-passage--sample">' + esc(part.passage.slice(0, 220)) + (part.passage.length > 220 ? '…' : '') + '</div>';
+          html += '<div class="passage demo-passage demo-passage--sample">' + esc(part.passage) + '</div>';
         }
         (part.items || []).slice(0, 2).forEach(function(item, i){ html += renderRevealItem(item, part, i); });
       });
@@ -441,14 +441,14 @@
   function practiceGap(exam, sample){
     var w = sample.word;
     var tr = wordTr(sample, TR_LANG);
-    if (exam.lang === 'de') return 'Ich engagiere mich im <span class="loop-gap">___</span>. <span class="loop-reveal">→ ' + esc(w) + '</span>';
+    if (exam.lang === 'de') return 'Im Text steht das Wort <span class="loop-gap">___</span>. <span class="loop-reveal">→ ' + esc(w) + '</span>';
     if (exam.lang === 'es') return 'Me interesa el <span class="loop-gap">___</span>. <span class="loop-reveal">→ ' + esc(w) + '</span>';
     return 'Many students value a good <span class="loop-gap">___</span>. <span class="loop-reveal">→ ' + esc(w) + '</span>';
   }
 
   function practicePhrase(exam, sample){
     var w = sample.word;
-    if (exam.lang === 'de') return '„Ich möchte ein ' + esc(w) + ' übernehmen."';
+    if (exam.lang === 'de') return '„In dem Text geht es um das Wort ‚' + esc(w) + '‘."';
     if (exam.lang === 'es') return '«Me gustaría hacer un ' + esc(w) + ' en mi barrio.»';
     return '"I would like to improve my ' + esc(w) + ' this year."';
   }

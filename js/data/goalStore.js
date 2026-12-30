@@ -192,7 +192,12 @@ const GoalStore = (() => {
     const hist = examHistoryFor(goal);
     if (!hist.length) return 0;
     const MG = typeof ModuleGrading !== 'undefined' ? ModuleGrading : null;
-    const recent = hist.slice(0, 5);
+    // Latest five by date, whatever order the sync left them in (QA #82).
+    const timeOf = (h) => {
+      const t = typeof historyEntryTime === 'function' ? historyEntryTime(h) : Date.parse(h?.date || '');
+      return Number.isFinite(t) ? t : 0;
+    };
+    const recent = hist.slice().sort((a, b) => timeOf(b) - timeOf(a)).slice(0, 5);
     const scores = recent
       .map((h) => (MG ? MG.resolveHistoryScore(h) : Number(h.score)))
       .filter((n) => Number.isFinite(n));

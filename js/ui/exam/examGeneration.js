@@ -1847,7 +1847,8 @@ function coalesceHorenPartSegments(part){
   const qs=(part.questions||[]).map(q=>({...q}));
   if(!qs.length&&!part.transcript)return;
   part.segments=[{
-    label:part.context||'Aufnahme 1',
+    // QA #66/#99: one recording needs its own title, not "Aufnahme 1" in every part.
+    label:part.context||part.textTitle||part.title||part.passage?.title||'Aufnahme',
     transcript:part.transcript||part.audioScript||'',
     questions:qs,
   }];

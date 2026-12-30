@@ -68,7 +68,7 @@ export function HeroSection() {
 
           <div className="relative animate-fade-up">
             <ProductFrame
-              url="app.lexicoil.com · Language exams"
+              url="lexicoil.com/app.html"
               caption="Dashboard coach — readiness, KPIs, and your next step in one view"
             >
               <AppScreenshotDashboard />
