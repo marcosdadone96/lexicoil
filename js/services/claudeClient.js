@@ -1098,9 +1098,14 @@ async function fetchExamPartVocab(lang, level, module, opts = {}) {
 }
 
 async function fetchVocabCache(from, to, text, context, signal) {
-  const params = new URLSearchParams({ from, to, text: String(text || "") });
+  const rawText = String(text || "");
+  // Short vocab text: structured validated lookup. Long passage: legacy
+  // translate action (authenticated server-side, never cached as vocab).
+  const isVocab = rawText.trim().length <= 80;
+  const params = new URLSearchParams({ from, to, text: rawText });
+  if (isVocab) params.set("action", "lookup");
   const ctx = String(context || "").trim();
-  if (ctx) params.set("context", ctx.slice(0, 4000));
+  if (ctx) params.set("context", ctx.slice(0, 500));
   const ctrl = signal ? null : typeof AbortController !== "undefined" ? new AbortController() : null;
   const useSignal = signal || ctrl?.signal;
   const timer = ctrl ? setTimeout(() => ctrl.abort(), 11000) : null;
@@ -1199,15 +1204,10 @@ async function fetchVocabGender(word, opts) {
   }
 }
 
-async function putVocabCache(from, to, text, translation, source = "manual") {
-  const res = await lcFetch(VOCAB_CACHE_ENDPOINT, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ from, to, text, translation, source }),
-  });
-  if (!res.ok) return false;
-  const data = await res.json().catch(() => ({}));
-  return !!data.saved;
+async function putVocabCache() {
+  // Shared cache is server-written only (validated structured entries);
+  // client writes are disabled so nobody can overwrite other learners' data.
+  return false;
 }
 
 const TTS_ENDPOINT = "/.netlify/functions/tts";

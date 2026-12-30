@@ -3,9 +3,10 @@
  */
 (function () {
   function fcKey(fc) {
+    if (typeof VocabQuality !== 'undefined' && VocabQuality.identityKey) return VocabQuality.identityKey(fc);
     const w = String(fc?.word || '').trim().toLowerCase();
     const lang = String(fc?.sourceLang || fc?.lang || '').trim().toLowerCase();
-    return `${w}|${lang}`;
+    return lang ? `${w}|${lang}` : `legacy|${w}`;
   }
 
   function mergeFlashcards(local, server, tombstones) {
@@ -22,6 +23,7 @@
   }
 
   function isFcTombstoned(fc, tombstones) {
+    if (typeof VocabQuality !== 'undefined' && VocabQuality.isTombstoned) return VocabQuality.isTombstoned(fc, tombstones);
     const key = fcKey(fc);
     const fcTs = Number(fc.savedAt || fc.nextReview || 0);
     for (const t of tombstones || []) {

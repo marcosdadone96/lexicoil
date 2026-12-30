@@ -56,7 +56,7 @@ const ArticleLexicon = (() => {
       if (g === 'm' || g === 'masc' || g === 'masculine' || g === 'der') return { gender: 'm', article: 'der' };
       if (g === 'f' || g === 'fem' || g === 'feminine' || g === 'die') return { gender: 'f', article: 'die' };
       if (g === 'n' || g === 'neut' || g === 'neuter' || g === 'das') return { gender: 'n', article: 'das' };
-      if (g === 'p' || g === 'pl' || g === 'plural') return { gender: 'f', article: 'die', plural: true };
+      if (g === 'p' || g === 'pl' || g === 'plural') return { gender: 'p', article: 'die', plural: true };
     }
     if (lang === 'es') {
       if (g === 'm' || g === 'masc' || g === 'el') return { gender: 'm', article: 'el' };
@@ -174,25 +174,46 @@ const ArticleLexicon = (() => {
     return [...new Set(out.filter(Boolean))];
   }
 
+  let _vq = null;
+  function vocabQuality() {
+    if (typeof VocabQuality !== 'undefined' && VocabQuality.DE_NOUNS) return VocabQuality;
+    if (_vq) return _vq;
+    if (typeof require !== 'undefined') {
+      try { _vq = require('../engine/vocabQuality.js'); } catch (_) { _vq = null; }
+    }
+    return _vq;
+  }
+
   function lookupGender(word, lang) {
     const sub = String(lang || 'de').toLowerCase();
     const low = norm(word);
     if (!low) return null;
+    // Verified noun table first: plural surfaces (Kinder/Probleme/Menschen)
+    // are plural ('p' -> die), never the singular gender of a lexicon entry
+    // that happened to encode the plural form as f/n.
+    if (sub === 'de') {
+      const VQ = vocabQuality();
+      if (VQ) {
+        const r = VQ.resolveSurface(word, '', { lang: 'de' });
+        if (r.verified && r.pos === 'noun') {
+          if (r.pluralOnly || r.surfaceForm === 'plural' || r.surfaceForm === 'plural-dative') return 'p';
+          return r.gender || null;
+        }
+      }
+    }
 
     // 1. Direct lexicon lemma (singular entry beats plural heuristics — e.g. Schüler → m not p)
     let g = lookupLemma(low, sub);
     if (g && g !== 'p') return g;
 
-    // 2. Inflected / plural surface → singular lemma (e.g. Geräten → Gerät)
+    // 2. Inflected / plural surface → singular lemma (e.g. Geräten → Gerät).
+    //    A surface that is lemma+plural-ending is plural ('p' → die), never
+    //    the singular gender: Menschen/Probleme/Frauen/Tage are not der/das.
     if (sub === 'de') {
       for (const cand of singularCandidatesDe(low)) {
         g = lookupLemma(cand, sub);
         if (g && g !== 'p') {
-          // Nachbar + n = Nachbarn — weak masc plural, not singular lookup
-          if (g === 'm' && cand.endsWith('r') && low === `${cand}n`) {
-            g = null;
-            continue;
-          }
+          if (low === `${cand}en` || low === `${cand}n` || low === `${cand}e`) return 'p';
           break;
         }
       }
@@ -227,6 +248,16 @@ const ArticleLexicon = (() => {
     fc.gender = hit.gender;
     fc.article = hit.article;
     fc.plural = !!hit.plural;
+    const VQ = vocabQuality();
+    if (VQ && sub === 'de') {
+      const r = VQ.resolveSurface(fc.word, fc.context || '', { lang: 'de' });
+      if (r.verified && r.pos === 'noun') {
+        fc.pluralForm = r.pluralForm || r.plural || null;
+        fc.pluralOnly = !!r.pluralOnly;
+        fc.noPlural = !!r.noPlural;
+        if (!hit.plural) { fc.article = r.article; fc.gender = r.gender; }
+      }
+    }
     return fc;
   }
 

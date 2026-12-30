@@ -1,38 +1,66 @@
 'use strict';
 
+/**
+ * vocab-cache — validated vocabulary lookup cache (Goethe/Cambridge B1).
+ *
+ * Security/quality contract:
+ *  - Allowlisted B1 language pairs and strict length limits only.
+ *  - Validated cache / local resolution is served anonymously and without
+ *    any provider key (demo/local keep working with no balance).
+ *  - A cache miss that would call the AI provider requires authentication
+ *    plus a per-user/IP rate limit. Anonymous AI spend is impossible.
+ *  - AI answers are structured JSON, parsed and validated server-side
+ *    (VocabQuality) before being shown, saved or cached. Unvalidated
+ *    third-party glosses are never served or cached as truth.
+ *  - Cache keys include context/sense/POS/version, so different senses of
+ *    the same surface never overwrite each other.
+ *  - Shared-cache PUT is disabled: no client can overwrite entries that
+ *    other learners see.
+ *  - Error reasons are generic; provider/model/config details never leak.
+ */
 const crypto = require('crypto');
 const { clientIp } = require('./lib/clientIp.js');
-const { getStoreForEvent } = require('./lib/blobStore.js');
-const { corsHeaders, parseJsonBody, jsonResponse, getBearer } = require('./lib/http.js');
+let getStoreForEvent = () => null;
+try { ({ getStoreForEvent } = require('./lib/blobStore.js')); } catch (_) { /* offline/local: memory cache only */ }
+const { corsHeaders, jsonResponse, getBearer } = require('./lib/http.js');
 const { verifyAuthToken } = require('./lib/authLib.js');
-const { freeTranslate, isJunkTranslation } = require('./lib/freeTranslate.js');
-const {
-  isPassageText,
-  isCompletePassageTranslation,
-} = require('../../js/engine/passageTranslate.js');
+const { freeTranslate, isJunkTranslation, lookupVocabStructured } = require('./lib/freeTranslate.js');
+const VocabQuality = require('../../js/engine/vocabQuality.js');
+const { isPassageText, isCompletePassageTranslation } = require('../../js/engine/passageTranslate.js');
 
 const PASSAGE_MAX = 4000;
-const PUT_LIMIT = 40;
-const PUT_WINDOW_MS = 60 * 60 * 1000;
+const VOCAB_TEXT_MAX = 80;
+const CONTEXT_MAX = 500;
+const AI_LIMIT = 60; // AI misses per identity per hour
+const AI_WINDOW_MS = 60 * 60 * 1000;
+
+// B1 product pairs only (subject de/en → UI languages; en→en = definition).
+const ALLOWED_PAIRS = new Set([
+  'de>en', 'de>es', 'de>fr', 'de>it',
+  'en>es', 'en>fr', 'en>it', 'en>en', 'en>de',
+]);
 
 const memCache = global.__lexicoilVocabMemCache || (global.__lexicoilVocabMemCache = new Map());
+const memRate = global.__lexicoilVocabRate || (global.__lexicoilVocabRate = new Map());
 
 function normalizeText(text) {
-  return String(text || '').trim().toLowerCase();
+  return String(text || '').trim().normalize('NFC').toLowerCase().replace(/\s+/g, ' ');
 }
-
 function textHash(text) {
-  return crypto.createHash('sha256').update(normalizeText(text)).digest('hex').slice(0, 16);
+  return crypto.createHash('sha256').update(normalizeText(text)).digest('hex').slice(0, 24);
 }
-
-function cacheKey(from, to, text) {
-  return `xlat:${from}:${to}:${textHash(text)}`;
+/** Cache identity: version + pair + surface + context + POS + sense. */
+function cacheKey(from, to, text, context, pos, senseKey) {
+  const parts = [
+    VocabQuality.CACHE_VERSION, from, to,
+    textHash(text), textHash(String(context || '').slice(0, CONTEXT_MAX)),
+    VocabQuality.normPos(pos || '') || '-', String(senseKey || 'default').toLowerCase(),
+  ];
+  return `vocab:${parts.join(':')}`;
 }
-
 function ipHash(ip) {
   return crypto.createHash('sha256').update(String(ip)).digest('hex').slice(0, 16);
 }
-
 async function cacheGet(store, key) {
   if (memCache.has(key)) return memCache.get(key);
   if (!store) return null;
@@ -44,7 +72,6 @@ async function cacheGet(store, key) {
     return null;
   }
 }
-
 async function cacheSet(store, key, payload) {
   memCache.set(key, payload);
   if (!store) return;
@@ -54,264 +81,217 @@ async function cacheSet(store, key, payload) {
     /* in-memory fallback for this process */
   }
 }
-
-async function checkPutRateLimit(store, event) {
-  if (!store) return true;
-  const key = `ratelimit_vocab_put:${ipHash(clientIp(event))}`;
-  let entry = null;
-  try {
-    entry = await store.get(key, { type: 'json' });
-  } catch (_) {
-    entry = null;
-  }
+async function checkAiRateLimit(store, event, auth) {
+  const identity = auth?.userId || auth?.email || ipHash(clientIp(event));
+  const key = `ratelimit_vocab_ai:${identity}`;
   const now = Date.now();
-  if (!entry || now - entry.since > PUT_WINDOW_MS) {
-    try {
-      await store.setJSON(key, { count: 1, since: now });
-    } catch (_) {
-      return true;
-    }
-    return true;
+  let entry = memRate.get(key) || null;
+  if (!entry && store) {
+    try { entry = await store.get(key, { type: 'json' }); } catch (_) { entry = null; }
   }
-  if (entry.count >= PUT_LIMIT) return false;
-  entry.count += 1;
-  try {
-    await store.setJSON(key, entry);
-  } catch (_) {
-    return true;
+  if (!entry || now - entry.since > AI_WINDOW_MS) {
+    entry = { count: 1, since: now };
+  } else if (entry.count >= AI_LIMIT) {
+    return false;
+  } else {
+    entry = { count: entry.count + 1, since: entry.since };
+  }
+  memRate.set(key, entry);
+  if (store) {
+    try { await store.setJSON(key, entry); } catch (_) { /* memory limiter still applies */ }
   }
   return true;
 }
-
-function validLang(lang) {
-  return /^[a-z]{2}$/.test(String(lang || ''));
+function genericReason(reason) {
+  if (reason === 'quota' || reason === 'rate_limited') return 'quota';
+  if (reason === 'timeout') return 'timeout';
+  return 'unavailable';
 }
-
-function validateEntry(from, to, text, translation) {
-  if (!validLang(from) || !validLang(to) || from === to) return 'invalid_lang';
-  const t = String(text || '').trim();
-  const tr = String(translation || '').trim();
-  if (!t || !tr) return 'empty';
-  if (t.length > PASSAGE_MAX || tr.length > PASSAGE_MAX) return 'too_long';
-  if (isJunkTranslation(tr)) return 'junk_translation';
-  return null;
+function publicEntry(entry) {
+  if (!entry) return null;
+  const { ...rest } = entry;
+  delete rest.locallyVerified;
+  return { ...rest, source: entry.source === 'gemini' ? 'ai' : entry.source };
 }
-
-function lemmaCacheKey(surface, context) {
-  const s = normalizeText(surface);
-  const c = normalizeText(String(context || '').slice(0, 500));
-  return `lemma:de:${textHash(`${s}||${c}`)}`;
-}
-
-function genderCacheKey(word) {
-  return `gender:de:${textHash(normalizeText(word))}`;
-}
-
-function articleToGender(article) {
-  const a = String(article || '').toLowerCase();
-  if (a === 'der') return 'm';
-  if (a === 'die') return 'f';
-  if (a === 'das') return 'n';
+/** A cached payload is servable only if structured+validated, or a legacy
+ *  provider translation (display-only, verified:false). Dict/MyMemory and
+ *  junk payloads are never served. */
+function servableCache(entry) {
+  if (!entry || typeof entry !== 'object') return null;
+  if (entry.entry && entry.entry.verified) {
+    const v = VocabQuality.validateEntry(entry.entry);
+    if (v.ok) return { entry: publicEntry(v.entry), translation: v.entry.translation, verified: true };
+    return null;
+  }
+  if (entry.translation && !isJunkTranslation(entry.translation)
+    && ['gemini', 'ai', 'manual', 'cache'].includes(String(entry.source || ''))) {
+    return { entry: null, translation: entry.translation, verified: false };
+  }
   return null;
 }
 
 exports.handler = async (event) => {
   const cors = corsHeaders(event, 'GET, PUT, OPTIONS');
   if (event.httpMethod === 'OPTIONS') return { statusCode: 204, headers: cors };
-
   try {
     const store = getStoreForEvent(event);
 
-    if (event.httpMethod === 'GET') {
+    if (event.httpMethod === 'PUT') {
+      // Shared cache is server-written only (validated entries). Client PUT
+      // previously let any signed-in user overwrite everyone else's gloss.
+      return jsonResponse(403, cors, { error: 'shared_cache_write_disabled', saved: false });
+    }
+    if (event.httpMethod !== 'GET') return jsonResponse(405, cors, { error: 'method_not_allowed' });
+
     const params = event.queryStringParameters || {};
     const action = String(params.action || 'translate').trim().toLowerCase();
-    const from = String(params.from || '').trim().toLowerCase();
-    const to = String(params.to || '').trim().toLowerCase();
-    const text = String(params.text || '');
-    const context = String(params.context || '').trim().slice(0, PASSAGE_MAX);
+    const from = String(params.from || '').trim().toLowerCase().slice(0, 2);
+    const to = String(params.to || '').trim().toLowerCase().slice(0, 2);
+    const text = String(params.text || '').trim();
+    const context = String(params.context || '').trim().slice(0, CONTEXT_MAX);
+    const pos = VocabQuality.normPos(params.pos || '');
+    const senseKey = String(params.senseKey || '').trim().slice(0, 60);
+    const level = String(params.level || 'B1').trim().toUpperCase().slice(0, 4);
+    const auth = verifyAuthToken(getBearer(event));
+    const authed = !!auth.ok;
 
-    // Separable-verb lemma safety net (only used when client allowlist reunify failed)
+    const requireAiAccess = async () => {
+      if (!authed) return jsonResponse(200, cors, { found: false, reason: 'login_required_for_lookup' });
+      const allowed = await checkAiRateLimit(store, event, auth);
+      if (!allowed) return jsonResponse(200, cors, { found: false, reason: 'quota' });
+      return null;
+    };
+
+    // ── structured lookup (primary path) ────────────────────────────────
+    if (action === 'lookup') {
+      if (!ALLOWED_PAIRS.has(`${from}>${to}`) || !text || text.length > VOCAB_TEXT_MAX) {
+        return jsonResponse(400, cors, { error: 'invalid_params' });
+      }
+      const key = cacheKey(from, to, text, context, pos, senseKey);
+      const cached = servableCache(await cacheGet(store, key));
+      if (cached?.entry) {
+        return jsonResponse(200, { ...cors, 'Cache-Control': 'public, max-age=86400' },
+          { found: true, entry: cached.entry, translation: cached.translation, verified: true, source: 'cache' });
+      }
+      const blocked = await requireAiAccess();
+      if (blocked) return blocked;
+      const result = await lookupVocabStructured({ surface: text, context, lang: from, to, level });
+      if (result.entry) {
+        await cacheSet(store, key, { entry: result.entry, source: 'ai', createdAt: Date.now(), version: VocabQuality.CACHE_VERSION });
+        return jsonResponse(200, { ...cors, 'Cache-Control': 'public, max-age=86400' },
+          { found: true, entry: publicEntry(result.entry), translation: result.entry.translation, verified: true, source: 'ai' });
+      }
+      const resolved = VocabQuality.resolveSurface(text, context, { lang: from, level, pos, senseKey });
+      return jsonResponse(200, cors, {
+        found: false, reason: genericReason(result.reason),
+        resolved: resolved.verified ? { lemma: resolved.lemma, pos: resolved.pos, forms: resolved.forms, article: resolved.article, pluralForm: resolved.pluralForm } : null,
+      });
+    }
+
+    // ── separable lemma safety net ──────────────────────────────────────
     if (action === 'lemma') {
-      if (from !== 'de' || !text.trim() || context.length < 8) {
+      if (from !== 'de' || !text || text.length > VOCAB_TEXT_MAX || context.length < 8) {
         return jsonResponse(400, cors, { error: 'invalid_params' });
       }
-      const { geminiApiKey, resolveSeparableLemma } = require('./lib/freeTranslate.js');
-      if (!geminiApiKey()) {
-        return jsonResponse(200, cors, { found: false, reason: 'no_api_key' });
+      const local = VocabQuality.resolveSurface(text, context, { lang: 'de', level });
+      if (local.verified && local.pos === 'verb') {
+        return jsonResponse(200, cors, { found: true, lemma: local.lemma.replace(/^sich\s+/, ''), source: 'local' });
       }
-      const key = lemmaCacheKey(text, context);
-      const entry = await cacheGet(store, key);
-      if (entry?.lemma && !isJunkTranslation(entry.lemma)) {
-        return jsonResponse(
-          200,
-          { ...cors, 'Cache-Control': 'public, max-age=86400' },
-          { found: true, lemma: entry.lemma, source: entry.source || 'cache' },
-        );
+      const key = cacheKey('de', 'lemma', text, context, 'verb', senseKey);
+      const cached = await cacheGet(store, key);
+      if (cached?.lemma && VocabQuality.DE_VERBS.has(String(cached.lemma).toLowerCase())) {
+        return jsonResponse(200, cors, { found: true, lemma: cached.lemma, source: 'cache' });
       }
-      const result = await resolveSeparableLemma(text.trim(), context);
-      if (result?.lemma && !isJunkTranslation(result.lemma)) {
-        await cacheSet(store, key, {
-          lemma: result.lemma,
-          source: result.source || 'gemini',
-          createdAt: Date.now(),
-        });
-        return jsonResponse(
-          200,
-          { ...cors, 'Cache-Control': 'public, max-age=86400' },
-          { found: true, lemma: result.lemma, source: result.source || 'gemini' },
-        );
+      const blocked = await requireAiAccess();
+      if (blocked) return blocked;
+      const { resolveSeparableLemma } = require('./lib/freeTranslate.js');
+      const result = await resolveSeparableLemma(text, context);
+      const lemma = String(result?.lemma || '').toLowerCase();
+      // Accept only a verified verb lemma or a coherent separable reunification.
+      const coherent = lemma && (VocabQuality.DE_VERBS.has(lemma)
+        || VocabQuality.resolveSurface(lemma, context, { lang: 'de' }).verified);
+      if (coherent && !isJunkTranslation(lemma)) {
+        await cacheSet(store, key, { lemma, source: 'ai', createdAt: Date.now(), version: VocabQuality.CACHE_VERSION });
+        return jsonResponse(200, cors, { found: true, lemma, source: 'ai' });
       }
-      return jsonResponse(200, cors, { found: false, reason: result?.reason || 'lemma_failed' });
+      return jsonResponse(200, cors, { found: false, reason: genericReason(result?.reason) });
     }
 
-    // German noun gender safety net (only when client lexicon missed)
+    // ── German noun article safety net ──────────────────────────────────
     if (action === 'gender') {
-      if (from !== 'de' || !text.trim()) {
+      if (from !== 'de' || !text || text.length > VOCAB_TEXT_MAX) {
         return jsonResponse(400, cors, { error: 'invalid_params' });
       }
-      const likelyPlural =
-        params.likelyPlural === '1' ||
-        params.likelyPlural === 'true' ||
-        params.likelyPlural === true;
-      const { geminiApiKey, resolveGermanGender } = require('./lib/freeTranslate.js');
-      if (!geminiApiKey()) {
-        return jsonResponse(200, cors, { found: false, reason: 'no_api_key' });
-      }
-      const key = genderCacheKey(text);
-      const entry = await cacheGet(store, key);
-      if (entry?.article && articleToGender(entry.article)) {
-        return jsonResponse(
-          200,
-          { ...cors, 'Cache-Control': 'public, max-age=86400' },
-          {
-            found: true,
-            article: entry.article,
-            gender: entry.gender || articleToGender(entry.article),
-            plural: !!entry.plural,
-            source: entry.source || 'cache',
-          },
-        );
-      }
-      const result = await resolveGermanGender(text.trim(), { likelyPlural });
-      const gender = articleToGender(result?.article);
-      if (result?.article && gender) {
-        await cacheSet(store, key, {
-          article: result.article,
-          gender,
-          plural: !!result.plural,
-          source: result.source || 'gemini',
-          createdAt: Date.now(),
+      const local = VocabQuality.resolveSurface(text, context, { lang: 'de', level });
+      if (local.verified && local.pos === 'noun') {
+        const plural = local.pluralOnly || local.surfaceForm === 'plural' || local.surfaceForm === 'plural-dative';
+        return jsonResponse(200, cors, {
+          found: true, article: plural ? 'die' : local.article,
+          gender: plural ? 'p' : local.gender, plural: !!plural,
+          lemma: local.lemma, pluralForm: local.pluralForm, source: 'local',
         });
-        return jsonResponse(
-          200,
-          { ...cors, 'Cache-Control': 'public, max-age=86400' },
-          {
-            found: true,
-            article: result.article,
-            gender,
-            plural: !!result.plural,
-            source: result.source || 'gemini',
-          },
-        );
       }
-      return jsonResponse(200, cors, { found: false, reason: result?.reason || 'gender_failed' });
+      const key = cacheKey('de', 'gender', text, context, 'noun', senseKey);
+      const cached = await cacheGet(store, key);
+      if (cached?.article && ['der', 'die', 'das'].includes(cached.article) && cached.verified) {
+        return jsonResponse(200, cors, { found: true, article: cached.article, gender: cached.gender, plural: !!cached.plural, source: 'cache' });
+      }
+      const blocked = await requireAiAccess();
+      if (blocked) return blocked;
+      // Article alone is not verification: require a full structured entry.
+      const result = await lookupVocabStructured({ surface: text, context, lang: 'de', to: 'es', level });
+      if (result.entry?.pos === 'noun' && result.entry.article) {
+        const payload = {
+          article: result.entry.article, gender: result.entry.gender,
+          plural: !!result.entry.pluralOnly, verified: true, source: 'ai', createdAt: Date.now(),
+        };
+        await cacheSet(store, key, payload);
+        return jsonResponse(200, cors, { found: true, ...payload });
+      }
+      return jsonResponse(200, cors, { found: false, reason: genericReason(result.reason) });
     }
 
-    if (!validLang(from) || !validLang(to) || !text.trim()) {
+    // ── legacy translate / passage ──────────────────────────────────────
+    if (action !== 'translate') return jsonResponse(400, cors, { error: 'invalid_params' });
+    if (!ALLOWED_PAIRS.has(`${from}>${to}`) || !text) {
       return jsonResponse(400, cors, { error: 'invalid_params' });
     }
-    const { geminiApiKey } = require('./lib/freeTranslate.js');
-    if (!geminiApiKey()) {
-      return jsonResponse(200, cors, { found: false, reason: 'no_api_key' });
+    if (text.length > PASSAGE_MAX) return jsonResponse(400, cors, { error: 'too_long' });
+    const key = cacheKey(from, to, text, context, pos, senseKey);
+    const cached = servableCache(await cacheGet(store, key));
+    if (cached && (!isPassageText(text) || isCompletePassageTranslation(text, cached.translation))) {
+      return jsonResponse(200, { ...cors, 'Cache-Control': 'public, max-age=86400' }, {
+        found: true, translation: cached.translation, entry: cached.entry,
+        verified: cached.verified, source: 'cache',
+      });
     }
-    if (text.trim().length > PASSAGE_MAX) {
-      return jsonResponse(400, cors, { error: 'too_long' });
-    }
-
-      const key = cacheKey(from, to, text);
-      const entry = await cacheGet(store, key);
-
-    // Serve cache only if translation looks like a real gloss (drop poisoned MyMemory spam)
-    if (entry?.translation && !isJunkTranslation(entry.translation)) {
-      if (
-        !isPassageText(text) ||
-        isCompletePassageTranslation(text, entry.translation)
-      ) {
-        return jsonResponse(
-          200,
-          { ...cors, 'Cache-Control': 'public, max-age=86400' },
-          { found: true, translation: entry.translation, source: entry.source || 'cache' },
-        );
+    // Short vocab text goes through structured lookup, never bare gloss AI.
+    if (!isPassageText(text) && text.length <= VOCAB_TEXT_MAX) {
+      const blocked = await requireAiAccess();
+      if (blocked) return blocked;
+      const result = await lookupVocabStructured({ surface: text, context, lang: from, to, level });
+      if (result.entry) {
+        await cacheSet(store, key, { entry: result.entry, source: 'ai', createdAt: Date.now(), version: VocabQuality.CACHE_VERSION });
+        return jsonResponse(200, cors, {
+          found: true, translation: result.entry.translation,
+          entry: publicEntry(result.entry), verified: true, source: 'ai',
+        });
       }
+      return jsonResponse(200, cors, { found: false, reason: genericReason(result.reason) });
     }
-
-    // Long passages: never use word-level freeTranslate (200-char cap / 128 output tokens).
-    if (isPassageText(text)) {
-      return jsonResponse(200, cors, { found: false, reason: 'passage_requires_ai' });
+    // Passage translation: authenticated + rate-limited, never cached as vocab truth.
+    const blocked = await requireAiAccess();
+    if (blocked) return blocked;
+    const result = await freeTranslate(text, from, to, context || undefined);
+    if (result?.translation && !isJunkTranslation(result.translation)
+      && isCompletePassageTranslation(text, result.translation)) {
+      return jsonResponse(200, cors, { found: true, translation: result.translation, verified: false, source: 'ai' });
     }
-
-    const result = await freeTranslate(text.trim(), from, to, context || undefined);
-    const translated = result?.translation;
-    if (translated && !isJunkTranslation(translated)) {
-      const payload = {
-        translation: translated,
-        source: result.source || 'gemini',
-        from,
-        to,
-        textHash: textHash(text),
-        createdAt: Date.now(),
-      };
-        await cacheSet(store, key, payload);
-      return jsonResponse(
-        200,
-        { ...cors, 'Cache-Control': 'public, max-age=86400' },
-        { found: true, translation: translated, source: result.source || 'gemini' },
-      );
-    }
-
-    return jsonResponse(200, cors, { found: false, reason: result?.reason || 'translate_failed' });
-  }
-
-  if (event.httpMethod === 'PUT') {
-    // The cache is shared by every user. Anonymous writes let anyone replace the
-    // translation other learners see for any word; the app only writes while signed in.
-    const auth = verifyAuthToken(getBearer(event));
-    if (!auth.ok) return jsonResponse(401, cors, { error: 'login_required' });
-
-    const allowed = await checkPutRateLimit(store, event);
-    if (!allowed) return jsonResponse(429, cors, { error: 'rate_limited' });
-
-    let body;
-    try {
-      body = parseJsonBody(event);
-    } catch (_) {
-      return jsonResponse(400, cors, { error: 'invalid_json' });
-    }
-
-    const from = String(body.from || '').trim().toLowerCase();
-    const to = String(body.to || '').trim().toLowerCase();
-    const text = String(body.text || '');
-    const translation = String(body.translation || '');
-    const source = String(body.source || 'manual').slice(0, 24);
-
-    const err = validateEntry(from, to, text, translation);
-    if (err) return jsonResponse(400, cors, { error: err });
-
-      const key = cacheKey(from, to, text);
-      await cacheSet(store, key, {
-      translation: translation.trim(),
-      source,
-      from,
-      to,
-      textHash: textHash(text),
-      createdAt: Date.now(),
-    });
-    return jsonResponse(200, cors, { saved: true });
-  }
-
-    return jsonResponse(405, cors, { error: 'method_not_allowed' });
+    return jsonResponse(200, cors, { found: false, reason: genericReason(result?.reason) });
   } catch (err) {
     console.error('[vocab-cache]', err?.message || err);
-    return jsonResponse(200, cors, { found: false, error: 'lookup_failed' });
+    return jsonResponse(200, cors, { found: false, reason: 'unavailable' });
   }
 };
+
+exports._test = { cacheKey, servableCache, ALLOWED_PAIRS, normalizeText, textHash };

@@ -12,34 +12,14 @@ const require = createRequire(import.meta.url);
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sb = require(path.join(ROOT, 'netlify/functions/lib/supabaseAdmin.js'));
 
-const TOMBSTONE_MAX_AGE_MS = 180 * 24 * 60 * 60 * 1000;
+const VocabQuality = require(path.join(ROOT, 'js/engine/vocabQuality.js'));
 
 function fcKey(fc) {
-  const w = String(fc?.word || '').trim().toLowerCase();
-  const lang = String(fc?.sourceLang || fc?.lang || '').trim().toLowerCase();
-  return `${w}|${lang}`;
-}
-
-function isFcTombstoned(fc, tombstones) {
-  const key = fcKey(fc);
-  const fcTs = Number(fc.savedAt || fc.nextReview || 0);
-  for (const t of tombstones || []) {
-    if (String(t.key) === key && Number(t.deletedAt) >= fcTs) return true;
-  }
-  return false;
+  return VocabQuality.identityKey(fc);
 }
 
 function mergeFlashcardsForGet(blobCards, sbCards, tombstones) {
-  const map = new Map();
-  for (const fc of [...(sbCards || []), ...(blobCards || [])]) {
-    if (!fc || !fc.word) continue;
-    const key = fcKey(fc);
-    const prev = map.get(key);
-    const ts = Number(fc.savedAt || fc.nextReview || 0);
-    const prevTs = Number(prev?.savedAt || prev?.nextReview || 0);
-    if (!prev || ts >= prevTs) map.set(key, fc);
-  }
-  return [...map.values()].filter((fc) => !isFcTombstoned(fc, tombstones)).slice(0, 500);
+  return VocabQuality.mergeCards(blobCards, sbCards, tombstones);
 }
 
 function mapWriteLang(f) {
@@ -76,14 +56,14 @@ console.log('OK  write maps lang from sourceLang');
 
 const readDe = mapReadFc({ word: 'Baum', lang: 'de' });
 assert.equal(readDe.sourceLang, 'de');
-assert.equal(fcKey(readDe), 'baum|de');
+assert.ok(fcKey(readDe).startsWith('de|goethe|'), fcKey(readDe));
 console.log('OK  read adds sourceLang for stable merge key');
 
 const mergedBoth = mergeFlashcardsForGet([deFc], [enFc], []);
 assert.equal(mergedBoth.length, 2, 'de/en same word coexist');
 console.log('OK  de/en same word coexist without collision');
 
-const tombstones = [{ key: 'baum|de', deletedAt: Date.now() }];
+const tombstones = [{ key: VocabQuality.tombstoneKey(deFc), deletedAt: Date.now() }];
 const afterDel = mergeFlashcardsForGet([deFc, enFc], [], tombstones);
 assert.equal(afterDel.length, 1);
 assert.equal(afterDel[0].sourceLang, 'en');

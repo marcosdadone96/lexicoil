@@ -11,7 +11,27 @@ const ManualVocab = (() => {
     }
   }
 
-  function isFunctionWord(word) {
+  let _vq = null;
+  function vocabQuality() {
+    if (typeof VocabQuality !== 'undefined' && VocabQuality.isFunctionWord) return VocabQuality;
+    if (_vq) return _vq;
+    if (typeof require !== 'undefined') {
+      try { _vq = require('../engine/vocabQuality.js'); } catch (_) { _vq = null; }
+    }
+    return _vq;
+  }
+
+  /** Language-aware: EN die/man are lexical, DE die/man are function words. */
+  function isFunctionWord(word, lang) {
+    const sub = String(lang || 'de').toLowerCase();
+    const VQ = vocabQuality();
+    if (VQ && (sub === 'de' || sub === 'en')) {
+      if (!VQ.isFunctionWord(word, sub)) return false;
+      // lexical homographs stay saveable (EN die=verb, man=noun)
+      const r = VQ.resolveSurface(word, '', { lang: sub });
+      return !(r.verified && r.saveable);
+    }
+    if (sub !== 'de') return false;
     const fw = functionWordsLib();
     return fw ? fw.isFunctionWord(word) : false;
   }
@@ -221,7 +241,18 @@ const ManualVocab = (() => {
     const low = normToken(parsed.word || raw);
     let stored = typeof normWordType === 'function' ? normWordType(fc?.type || fc?.pos) : '';
 
-    if (sub === 'de' && low && isFunctionWord(low)) return 'other';
+    if (low && isFunctionWord(low, sub)) return 'other';
+    // Verified local POS and reliable stored POS are never overwritten by
+    // suffix heuristics (EN family/table=noun, give=verb; DE Kinder=noun).
+    const VQ = vocabQuality();
+    if (VQ && (sub === 'de' || sub === 'en') && raw) {
+      const r = VQ.resolveSurface(raw, fc?.context || '', { lang: sub, pos: stored });
+      if (r.verified && r.pos) {
+        if (['preposition', 'conjunction', 'article', 'pronoun', 'function'].includes(r.pos)) return 'other';
+        return r.pos === 'phrasal verb' ? 'verb' : r.pos;
+      }
+      if (stored && stored !== 'other' && (fc?.source === 'ai' || fc?.source === 'dictionary' || fc?.verified)) return stored;
+    }
 
     if (sub === 'de' && low) {
       if (/^[A-ZÄÖÜ]/.test(raw)) {
@@ -342,6 +373,27 @@ const ManualVocab = (() => {
     const pos = inferPos(fc, sub);
     fc.type = pos;
     fc.pos = pos;
+    const VQ = vocabQuality();
+    if (VQ && (sub === 'de' || sub === 'en') && fc.word) {
+      const r = VQ.resolveSurface(fc.surface || fc.word, fc.context || '', { lang: sub, pos });
+      if (r.verified && r.pos === pos) {
+        if (r.lemma && r.lemma !== fc.word && fc.surface) fc.word = r.lemma;
+        fc.lemma = r.lemma;
+        fc.forms = { ...(fc.forms || {}), ...(r.forms || {}) };
+        if (r.article) fc.article = fc.articleUserLocked ? fc.article : r.article;
+        if (r.gender) fc.gender = fc.articleUserLocked ? fc.gender : r.gender;
+        if (r.pluralForm !== undefined) fc.pluralForm = r.pluralForm;
+        if (r.pluralOnly !== undefined) fc.pluralOnly = r.pluralOnly;
+        if (r.noPlural !== undefined) fc.noPlural = r.noPlural;
+        if (r.countability) fc.countability = r.countability;
+        if (r.separability) fc.separability = r.separability;
+        if (r.reflexive !== undefined) fc.reflexive = r.reflexive;
+        if (r.prefixType) fc.prefixType = r.prefixType;
+        if (r.comparative !== undefined) fc.comparative = r.comparative;
+        if (r.superlative !== undefined) fc.superlative = r.superlative;
+        fc.certification = fc.certification || r.certification;
+      }
+    }
     if (pos === 'noun') {
       if (typeof ArticleLexicon !== 'undefined' && ArticleLexicon.applyToFlashcard) {
         ArticleLexicon.applyToFlashcard(fc, sub);
@@ -479,7 +531,7 @@ const ManualVocab = (() => {
     if (trimmed.length < 2) return { ok: false, reason: 'too_short' };
     const parsed = parseLeadingArticle(trimmed, subject);
     const core = parsed.word;
-    if ((subject || 'de') === 'de' && (isFunctionWord(core) || isFunctionWord(trimmed))) {
+    if (isFunctionWord(core, subject || 'de') || isFunctionWord(trimmed, subject || 'de')) {
       return { ok: false, reason: 'function_word' };
     }
     const lookupForms = [...new Set([trimmed, core].filter(Boolean))];
@@ -660,7 +712,13 @@ const ManualVocab = (() => {
     return before !== fc.word;
   }
 
-  function isDuplicate(word, subject, level) {
+  function isDuplicate(word, subject, level, pos, senseKey) {
+    const VQ = vocabQuality();
+    if (VQ && (subject === 'de' || subject === 'en')) {
+      const r = VQ.resolveSurface(word, '', { lang: subject, pos });
+      const cand = { word: r.lemma || word, lemma: r.lemma || word, pos: pos || r.pos, senseKey: senseKey || '', sourceLang: subject, sourceLevel: String(level || '').toUpperCase() || 'B1' };
+      return (typeof S !== 'undefined' ? S.flashcards || [] : []).some((f) => VQ.identityKey(f) === VQ.identityKey(cand));
+    }
     const key = wordKey(word, subject);
     const goalLevel = String(level || (typeof S !== 'undefined' ? S.level : '') || '').toUpperCase();
     return (S.flashcards || []).some((f) => {
@@ -679,9 +737,10 @@ const ManualVocab = (() => {
     let dirty = false;
     const kept = [];
     S.flashcards.forEach((fc) => {
-      const sub = fc?.sourceLang || 'de';
+      const sub = fc?.sourceLang || fc?.lang || '';
       const low = normToken(fc?.word);
-      if (sub === 'de' && isFunctionWord(low)) {
+      if (!sub) { fc.legacyQuarantine = true; kept.push(fc); return; }
+      if (isFunctionWord(low, sub)) {
         dirty = true;
         return;
       }
