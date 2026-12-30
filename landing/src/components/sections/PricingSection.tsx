@@ -2,7 +2,7 @@
 
 import { useAuthUi } from '@/context/AuthUiContext';
 import { tryExamAsGuest } from '@/lib/tryExam';
-import { AI_CREDIT_COSTS, PLAN_PRICING } from '@/lib/constants';
+import { AI_CREDIT_COSTS, AI_LIVE, PLAN_PRICING } from '@/lib/constants';
 import { Container } from '@/components/ui/Container';
 import { useEffect, useRef } from 'react';
 import { trackWhenReady } from '@/components/analytics/AnalyticsFunnel';
@@ -59,7 +59,40 @@ const PLANS = [
   },
 ];
 
+type Plan = Omit<(typeof PLANS)[number], 'price'> & { price: string };
+
+const BETA_PLANS: Plan[] = [
+  {
+    ...PLANS[0],
+    name: 'Free beta',
+    desc: 'Everything open while we test. No credit card required.',
+    features: [
+      'Goethe B1 or Cambridge B1 mock exams',
+      'Automatic corrections for writing and speaking (rule-based, a guide only)',
+      'Built-in dictionary: English and Spanish',
+      'Vocabulary deck, quizzes and grammar drills',
+      'Retake saved exams (free)',
+    ],
+  },
+  {
+    name: 'Pro with AI',
+    price: 'Coming soon',
+    period: '',
+    desc: 'The next version. Not on sale yet.',
+    features: [
+      'Writing corrected sentence by sentence by an AI tutor',
+      'A speaking partner that really answers you',
+      'Full-text translation in context',
+      'Personalized exams from your vocabulary',
+    ],
+    cta: 'Join the beta meanwhile',
+    popular: true,
+    guest: false,
+  },
+];
+
 export function PricingSection() {
+  const plans: Plan[] = AI_LIVE ? PLANS : BETA_PLANS;
   const { openAuth } = useAuthUi();
   const sectionRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -83,31 +116,34 @@ export function PricingSection() {
       <Container>
         <div className="mx-auto max-w-2xl text-center">
           <h2 className="font-display text-3xl tracking-tight text-[var(--text-primary)] md:text-4xl lg:text-5xl">
-            Simple, transparent pricing
+            {AI_LIVE ? 'Simple, transparent pricing' : 'Free while in beta'}
           </h2>
           <p className="mt-4 text-lg font-semibold text-[var(--text-secondary)]">
-            Free includes {PLAN_PRICING.free.aiCreditsPerMonth} AI credits every month. Upgrade for personalized
-            exams and higher monthly limits.
+            {AI_LIVE
+              ? `Free includes ${PLAN_PRICING.free.aiCreditsPerMonth} AI credits every month. Upgrade for personalized exams and higher monthly limits.`
+              : 'Practise now with automatic corrections. The AI tutor arrives in the next version.'}
           </p>
         </div>
 
-        <div className="mx-auto mt-14 grid max-w-5xl gap-8 md:grid-cols-2 lg:grid-cols-3">
-          {PLANS.map((plan) => (
+        <div className="mx-auto mt-14 grid max-w-5xl gap-8 md:grid-cols-2 lg:grid-cols-3" style={AI_LIVE ? undefined : { maxWidth: 820, gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))' }}>
+          {plans.map((plan) => (
             <div
               key={plan.name}
               className={`surface-card relative p-8 ${
-                plan.popular ? 'border-[var(--brand)] ring-2 ring-[var(--brand)]/20 md:col-span-2 lg:col-span-1' : ''
+                plan.popular ? `border-[var(--brand)] ring-2 ring-[var(--brand)]/20 ${AI_LIVE ? 'md:col-span-2 lg:col-span-1' : ''}` : ''
               }`}
             >
               {plan.popular && (
                 <span className="lc-badge absolute -top-3 left-1/2 -translate-x-1/2 !bg-[var(--brand)] !text-white">
-                  Most popular
+                  {AI_LIVE ? 'Most popular' : 'Next version'}
                 </span>
               )}
               <h3 className="text-lg font-bold text-[var(--text-primary)]">{plan.name}</h3>
               <div className="mt-3 flex items-baseline gap-1">
                 <span className="text-4xl font-bold text-[var(--text-primary)]">{plan.price}</span>
-                <span className="text-sm font-semibold text-[var(--text-muted)]">/ {plan.period}</span>
+                {plan.period && (
+                  <span className="text-sm font-semibold text-[var(--text-muted)]">/ {plan.period}</span>
+                )}
               </div>
               <p className="mt-3 text-sm font-semibold text-[var(--text-secondary)]">{plan.desc}</p>
               <ul className="mt-6 space-y-3">
@@ -129,12 +165,12 @@ export function PricingSection() {
           ))}
         </div>
 
-        <p className="mx-auto mt-8 max-w-2xl text-center text-xs font-semibold text-[var(--text-muted)]">
+        {AI_LIVE && <p className="mx-auto mt-8 max-w-2xl text-center text-xs font-semibold text-[var(--text-muted)]">
           AI credits renew monthly. Speaking costs {AI_CREDIT_COSTS.speaking} credits · vocab quiz{' '}
           {AI_CREDIT_COSTS.vocabQuiz} · listening game {AI_CREDIT_COSTS.listeningGame} · writing{' '}
           {AI_CREDIT_COSTS.writing} · personalized exams {AI_CREDIT_COSTS.personalizedExam} (Pro only).
           Sample demos never use your quota.
-        </p>
+        </p>}
       </Container>
     </section>
   );

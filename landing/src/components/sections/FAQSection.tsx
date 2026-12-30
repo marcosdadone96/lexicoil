@@ -1,10 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { AI_CREDIT_COSTS, PLAN_PRICING } from '@/lib/constants';
+import { AI_CREDIT_COSTS, AI_LIVE, PLAN_PRICING } from '@/lib/constants';
 import { Container } from '@/components/ui/Container';
 
-const FAQS = [
+const LIVE_FAQS = [
   {
     q: 'Do I need an account to start?',
     a: `No. Start the 5-minute product demo to experience the product without an account. Create a free account afterward to save vocabulary, exam history, and readiness tracking — plus ${PLAN_PRICING.free.examsPerMonth} official mock exams and ${PLAN_PRICING.free.aiCreditsPerMonth} AI credits per month on one certification.`,
@@ -30,6 +30,27 @@ const FAQS = [
     a: 'No — it complements them. Use official Modellsätze for familiarity, then use LexiCoil to target vocabulary you personally struggle with.',
   },
 ];
+
+const BETA_FAQS = [
+  {
+    q: 'Do I need an account to start?',
+    a: 'No. Start the 5-minute product demo without an account. Create a free account afterward to save vocabulary, exam history and readiness tracking.',
+  },
+  {
+    q: 'What does “beta” mean?',
+    a: 'LexiCoil is free while we test it. Writing and speaking are checked automatically with fixed rules, without AI. They catch common mistakes, not all of them, so scores are only a guide.',
+  },
+  {
+    q: 'When can I get Pro?',
+    a: 'Pro opens with the next version, which adds an AI tutor: detailed corrections, a speaking partner that answers you and exams built from your vocabulary. It is not on sale during the beta.',
+  },
+  {
+    q: 'Which certifications are available?',
+    a: 'Goethe B1 and Cambridge B1. Free includes one of them.',
+  },
+  LIVE_FAQS[LIVE_FAQS.length - 1],
+];
+const FAQS = AI_LIVE ? LIVE_FAQS : BETA_FAQS;
 
 export function FAQSection() {
   const [open, setOpen] = useState<number | null>(0);

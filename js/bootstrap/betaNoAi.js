@@ -113,12 +113,56 @@
     return realFetch.call(this, url, options);
   };
 
+  // ── Words: reviewed local dictionary first, then what the server already has saved ──
+  const remoteLookup = window.fetchVocabCache;
+  window.fetchVocabCache = async function (from, to, text, context, signal) {
+    const D = window.BetaDictionary;
+    const hit = D && String(text || '').trim().length <= 80 ? await D.lookup(from, to, text, context) : null;
+    if (hit) return { found: true, translation: hit.translation, source: hit.source, entry: { ...hit, verified: true } };
+    if (!['es', 'en'].includes(to)) return { found: false, reason: 'beta_language' };
+    return typeof remoteLookup === 'function' ? remoteLookup.call(this, from, to, text, context, signal) : { found: false, reason: 'not_in_beta_dictionary' };
+  };
+  const realRenderTT = window.renderTT;
+  if (typeof realRenderTT === 'function') {
+    window.renderTT = function (data, ...rest) {
+      const out = realRenderTT.call(this, data, ...rest);
+      if (data?.source === 'wikdict') {
+        document.querySelector('.vt-body')?.insertAdjacentHTML('beforeend',
+          '<div style="font-size:10px;margin-top:6px;color:var(--text-muted)">Dictionary: <a class="vt-interactive" href="https://www.wikdict.com" target="_blank" rel="noopener" style="color:inherit">WikDict</a>, CC BY-SA, edited</div>');
+      }
+      return out;
+    };
+  }
+
+  // ── Pro cannot be bought in the beta: the same window announces the AI version ──
+  const comingSoon = () => {
+    if (typeof lcToast === 'function') lcToast('Pro arrives with the AI version. It cannot be bought during the beta.', 'info', 6000);
+  };
+  window.activatePro = window.activateProMax = window.startStripeCheckout = async () => comingSoon();
+  if (window.PlanPricing?.renderUpgradeModal) {
+    const realRender = PlanPricing.renderUpgradeModal;
+    PlanPricing.renderUpgradeModal = function () {
+      realRender.call(this);
+      const set = (id, html) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
+      set('upgradeModalTitle', 'Coming next: <em>LexiCoil with AI</em>');
+      set('upgradeModalIntro', 'You are using the free beta. The next version adds an AI tutor, and Pro opens with it.');
+      const card = document.querySelector('#upgradeModal .plan-cards');
+      if (card) {
+        card.innerHTML = '<div class="plan-card" style="grid-column:1/-1;text-align:left"><div class="plan-card-label">In the AI version</div><div class="plan-features">'
+          + ['Writing corrected sentence by sentence, with explanations', 'A speaking partner that really answers you', 'Full-text translation in context', 'Exams built from your own vocabulary'].map((t) => '✦ ' + t).join('<br>')
+          + '</div></div>';
+      }
+      document.querySelectorAll('#upgradeModal .upgrade-actions, #upgradeModalNote, #upgradeCreditPacksSection, #upgradeModal .upgrade-box > p.u-text-caption').forEach((el) => { el.style.display = 'none'; });
+    };
+  }
+
   // ── Whole-text translation needs AI: the button is hidden instead of failing ──
   window.passageToolbarHtml = () => '';
 
   // ── Say it plainly on screen ──
   document.documentElement.classList.add('lc-beta-no-ai');
   const RULES = [
+    [/^Upgrade$/, 'Coming soon'], [/^Upgrade to Pro$/, 'See what is coming'], [/ Upgrade to Pro for [^.]*\./g, ' Pro opens with the AI version.'], [/ and \d+ AI credits/g, ''],
     [/\bAI evaluated\b/g, 'Automatic check'], [/Orientative AI feedback/g, 'Automatic feedback'],
     [/\bWith AI partner\b/g, 'With practice partner'], [/Mit KI-Partner/g, 'Mit Übungspartner'],
     [/Schreibaufgaben mit KI \(2 Credits\)/g, 'Schreibaufgaben'], [/Mündliche Aufgaben mit KI \(2 Credits\)/g, 'Mündliche Aufgaben'],
@@ -131,7 +175,7 @@
   const clean = (root) => {
     const it = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let n = it.nextNode(); n; n = it.nextNode()) {
-      if (!/AI|KI|redit/.test(n.nodeValue) || /^(SCRIPT|STYLE|TEXTAREA)$/.test(n.parentNode?.nodeName || '')) continue;
+      if (!/AI|KI|redit|Upgrade/.test(n.nodeValue) || /^(SCRIPT|STYLE|TEXTAREA)$/.test(n.parentNode?.nodeName || '')) continue;
       const next = RULES.reduce((t, [re, to]) => t.replace(re, to), n.nodeValue);
       if (next !== n.nodeValue) n.nodeValue = next;
     }

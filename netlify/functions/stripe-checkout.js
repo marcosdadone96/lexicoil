@@ -1,5 +1,6 @@
 'use strict';
 
+const { aiLive } = require('../../js/config/aiMode.js');
 const { listPayingSubscriptions, bestPlan } = require('./lib/stripeLib.js');
 const { getStoreForEvent } = require('./lib/blobStore.js');
 const { requireAuth } = require('./lib/authLib.js');
@@ -12,6 +13,9 @@ exports.handler = async (event) => {
   if (event.httpMethod !== 'POST') {
     return jsonResponse(405, cors, { error: 'method_not_allowed' });
   }
+
+  // Pro is sold with the AI version. The billing portal stays open for existing subscribers.
+  if (!aiLive()) return jsonResponse(503, cors, { error: 'pro_unavailable_in_beta' });
 
   const secret = process.env.STRIPE_SECRET_KEY;
   if (!secret) {

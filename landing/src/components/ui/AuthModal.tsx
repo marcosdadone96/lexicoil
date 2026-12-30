@@ -2,7 +2,7 @@
 
 import Image from 'next/image';
 import { FormEvent, useEffect, useState } from 'react';
-import { APP_URL, LIVE_EXAMS, PLAN_PRICING } from '@/lib/constants';
+import { AI_LIVE, APP_URL, LIVE_EXAMS, PLAN_PRICING } from '@/lib/constants';
 import {
   forgotPassword,
   loginWithEmail,
@@ -219,7 +219,7 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login' }: Props) {
                 </p>
                 <p className="text-xs font-semibold text-[var(--text-muted)]">
                   {PLAN_PRICING.free.examsPerMonth} official mock exams/month ·{' '}
-                  {PLAN_PRICING.free.aiCreditsPerMonth} AI credits/month ·{' '}
+                  {AI_LIVE && <>{PLAN_PRICING.free.aiCreditsPerMonth} AI credits/month ·{' '}</>}
                   {PLAN_PRICING.free.poolPreview} curated pool exams as a preview.
                 </p>
               </>

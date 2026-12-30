@@ -122,6 +122,38 @@ await test('drills, coaching, phrases and partner always answer', () => {
     }
   }
 });
+await test('dictionary: known traps, context and size of the approved word list', () => {
+  const D = require('../js/engine/betaDictionary.js');
+  const dict = Object.fromEntries(D.PAIRS.map((p) => [p, JSON.parse(read(`data/dictionary/${p}.json`))]));
+  const t = (p, w, ctx = '') => D.find(dict[p], p.slice(0, 2), w, ctx)?.translation || '';
+  assert.match(t('de-es', 'aufstehen'), /^levantarse/);
+  assert.match(t('de-es', 'toll'), /genial/);
+  assert.match(t('en-es', 'or'), /^o$/);
+  assert.match(t('en-es', 'went'), /^ir$/);
+  assert.match(t('de-en', 'Häuser'), /^house/);
+  assert.match(t('de-en', 'Essen', 'Das Essen ist gut'), /food|meal/);
+  assert.match(t('en-es', 'book', 'I want to book a room'), /reservar/);
+  assert.match(t('en-es', 'book', 'This book is good'), /libro/);
+  assert.match(t('de-es', 'Stadt'), /ciudad/);
+  assert.equal(t('de-es', 'Müller'), '');
+  assert.equal(t('de-es', 'Quatschwortxyz'), '');
+  assert.equal(t('en-es', 'constructor'), '');
+  for (const p of D.PAIRS) {
+    const rows = Object.values(dict[p].entries);
+    assert.ok(rows.length > 3000, `${p}: ${rows.length}`);
+    assert.ok(dict[p].license.includes('BY-SA'));
+    for (const [, text] of rows) assert.ok(text && !/https?:|<|undefined/.test(text), text);
+    for (const ids of Object.values(dict[p].index)) for (const id of ids) assert.ok(dict[p].entries[id], id);
+  }
+});
+await test('Pro and credits cannot be bought while AI is off', async () => {
+  process.env.LC_AI_MODE = 'off';
+  process.env.STRIPE_SECRET_KEY = 'x';
+  for (const f of ['stripe-checkout', 'stripe-credit-checkout']) {
+    const r = await require(`../netlify/functions/${f}.js`).handler({ httpMethod: 'POST', headers: {}, body: '{}' });
+    assert.equal(r.statusCode, 503, f);
+  }
+});
 await test('the page loads the switch first and the replacements last', () => {
   const html = read('index.html');
   const at = (s) => { const i = html.indexOf(s); assert.ok(i > 0, s); return i; };
