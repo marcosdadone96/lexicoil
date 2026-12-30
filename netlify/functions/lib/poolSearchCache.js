@@ -14,7 +14,7 @@ const {
 } = require('./officialReservedIndex.js');
 
 const MODULE_CACHE = new Map();
-const INDEX_READ_BATCH = 25;
+const INDEX_READ_BATCH = 64;
 
 function cacheKey(lang, level, module) {
   return `${String(lang).toLowerCase()}:${String(level).toUpperCase()}:${String(module).toLowerCase()}`;
@@ -85,24 +85,18 @@ async function readIndexRows(store, lang, level, module) {
       try {
         const idx = await store.get(blob.key, { type: 'json' });
         if (!idx?.id || !idx.partKey) return null;
-        return { ...idx, indexKey: blob.key };
+        const row = { ...idx, indexKey: blob.key };
+        if (Array.isArray(idx.vocabKeys) && idx.vocabKeys.length && partPassesPublishGate(idx)) {
+          return rowFromIndex(row, null);
+        }
+        // Read here, inside the batch: one by one, a cold start took up to 28 s for de/B1 Lesen.
+        const partMeta = await store.get(idx.partKey, { type: 'json' }).catch(() => null);
+        return partPassesPublishGate(partMeta || idx) ? rowFromIndex(row, partMeta) : null;
       } catch (_) {
         return null;
       }
     }));
-    for (const idx of chunk) {
-      if (!idx) continue;
-      if (Array.isArray(idx.vocabKeys) && idx.vocabKeys.length && partPassesPublishGate(idx)) {
-        out.push(rowFromIndex(idx, null));
-        continue;
-      }
-      let partMeta = null;
-      try {
-        partMeta = await store.get(idx.partKey, { type: 'json' });
-      } catch (_) { /* skip */ }
-      if (!partPassesPublishGate(partMeta || idx)) continue;
-      out.push(rowFromIndex(idx, partMeta));
-    }
+    out.push(...chunk.filter(Boolean));
   }
   return out;
 }
