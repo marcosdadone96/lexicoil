@@ -4,9 +4,11 @@ import Image from 'next/image';
 import { FormEvent, useEffect, useState } from 'react';
 import { AI_LIVE, APP_URL, LIVE_EXAMS, PLAN_PRICING } from '@/lib/constants';
 import {
+  AuthError,
   forgotPassword,
   loginWithEmail,
   registerWithEmail,
+  rememberInviteCode,
   signInWithGoogle,
 } from '@/lib/landingAuth';
 import { tryExamAsGuest } from '@/lib/tryExam';
@@ -42,6 +44,7 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login' }: Props) {
   const [password2, setPassword2] = useState('');
   const [name, setName] = useState('');
   const [inviteCode, setInviteCode] = useState('');
+  const [askInvite, setAskInvite] = useState(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -93,7 +96,7 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login' }: Props) {
 
       if (mode === 'register') {
         trackSignup('trackSignupStarted', registerCombo);
-        try { localStorage.setItem('lc_beta_invite', inviteCode.trim()); } catch {}
+        rememberInviteCode(inviteCode);
         const result = await registerWithEmail(name, email, password, registerCombo, inviteCode.trim());
         if (result.pendingConfirmation) {
           setPendingEmail(result.email);
@@ -106,9 +109,11 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login' }: Props) {
         return;
       }
 
-      await loginWithEmail(email, password);
+      await loginWithEmail(email, password, inviteCode.trim());
       goPortal();
     } catch (err) {
+      if (err instanceof AuthError && err.code === 'email_taken') setMode('login');
+      if (err instanceof AuthError && err.code === 'beta_invite_required') setAskInvite(true);
       setError(err instanceof Error ? err.message : 'Something went wrong');
     } finally {
       setLoading(false);
@@ -119,6 +124,7 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login' }: Props) {
     setError('');
     setLoading(true);
     try {
+      rememberInviteCode(inviteCode);
       await signInWithGoogle();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Google sign-in failed');
@@ -273,6 +279,18 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login' }: Props) {
                 required
                 minLength={6}
                 autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+              />
+            )}
+
+            {mode === 'login' && askInvite && (
+              <input
+                className="auth-input"
+                type="text"
+                placeholder="Beta invite code"
+                aria-label="Beta invite code"
+                value={inviteCode}
+                onChange={(e) => setInviteCode(e.target.value)}
+                autoComplete="off"
               />
             )}
 

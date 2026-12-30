@@ -29,6 +29,10 @@
       <input id="recoveryPass2" type="password" placeholder="Repeat password" style="width:100%;padding:12px;border-radius:10px;border:1px solid var(--border);background:#0a0a0b;color:var(--text);margin-bottom:12px">
       <button id="recoveryBtn" type="button" style="width:100%;padding:12px;border:none;border-radius:10px;background:var(--accent);color:#000;font-weight:700;cursor:pointer">Save password</button>
     </div>
+    <div id="inviteBox" hidden style="text-align:left;margin-top:16px">
+      <input id="inviteCode" type="text" placeholder="Beta invite code" aria-label="Beta invite code" autocomplete="off" style="width:100%;padding:12px;border-radius:10px;border:1px solid var(--border);background:#0a0a0b;color:var(--text);margin-bottom:12px">
+      <button id="inviteBtn" type="button" style="width:100%;padding:12px;border:none;border-radius:10px;background:var(--accent);color:#000;font-weight:700;cursor:pointer">Continue</button>
+    </div>
     <p id="actions" hidden><a id="homeLink" href="https://lexicoil.com/">Go to LexiCoil</a></p>
   </div>
 
@@ -44,6 +48,8 @@
         noCfg: 'Authentication is not configured.',
         redirect: 'Redirecting to LexiCoil\u2026',
         recovery: 'Link verified. Redirecting\u2026',
+        invite: 'Your email is confirmed, but the invite code is not valid. Write it again.',
+        full: 'The beta is full (50 places). Thanks for your interest.',
         unexpected: 'Unexpected error.'
       };
 
@@ -64,14 +70,43 @@
         actions.hidden = false;
       }
 
-      async function exchangeAndRedirect(accessToken) {
+      function askInvite(accessToken) {
+        var box = document.getElementById('inviteBox');
+        var btn = document.getElementById('inviteBtn');
+        title.textContent = 'Invite code';
+        msg.innerHTML = '<span class="err">' + T.invite + '</span>';
+        document.getElementById('recoveryBox').hidden = true;
+        box.hidden = false;
+        btn.disabled = false;
+        btn.onclick = async function () {
+          var code = document.getElementById('inviteCode').value.trim();
+          if (!code) return;
+          btn.disabled = true;
+          try {
+            await exchangeAndRedirect(accessToken, code);
+          } catch (_) {
+            msg.innerHTML = '<span class="err">' + T.saveFail + '</span>';
+            btn.disabled = false;
+          }
+        };
+      }
+
+      async function exchangeAndRedirect(accessToken, inviteCode) {
         var exRes = await fetch('/.netlify/functions/auth-supabase-session', {
           method: 'POST',
           credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ access_token: accessToken }),
+          body: JSON.stringify({ access_token: accessToken, inviteCode: inviteCode || '' }),
         });
         var exData = await exRes.json().catch(function () { return {}; });
+        if (exData.error === 'beta_invite_required') {
+          askInvite(accessToken);
+          return;
+        }
+        if (exData.error === 'beta_full') {
+          showError(T.full);
+          return;
+        }
         if (!exRes.ok || !exData.user) {
           showError(T.saveFail + (exData.error ? ' (' + exData.error + ')' : ''));
           return;
@@ -89,6 +124,7 @@
           }));
         }
         try { history.replaceState({}, document.title, location.pathname); } catch (_) {}
+        document.getElementById('inviteBox').hidden = true;
         showSuccess(T.redirect);
         setTimeout(function () { location.replace(HOME + '/app.html'); }, 700);
       }

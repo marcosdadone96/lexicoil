@@ -196,6 +196,7 @@ gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personali
     <form id="loginForm" novalidate onsubmit="event.preventDefault();doLogin();">
       <input class="auth-field" type="email" id="lEmail" placeholder="Email address" autocomplete="email" required>
       <input class="auth-field" type="password" id="lPass" placeholder="Password" autocomplete="current-password" required>
+      <input class="auth-field" type="text" id="lInvite" placeholder="Beta invite code" aria-label="Beta invite code" autocomplete="off" style="display:none">
       <button class="btn-auth" id="btnLogin" type="submit">Sign In →</button>
       <p style="text-align:center;margin-top:10px"><a href="#" onclick="doForgotPassword();return false;" class="u-auth-link">Forgot password?</a></p>
     </form>
@@ -479,7 +480,7 @@ gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personali
 <script src="js/services/supabaseClient.js?v=9"></script>
 <script src="js/data/activityTrack.js?v=5"></script>
 <script src="js/services/syncMerge.js?v=7"></script>
-<script src="js/services/authClient.js?v=23"></script>
+<script src="js/services/authClient.js?v=24"></script>
 <script src="js/library/adminAccess.js?v=1"></script>
 <script src="js/services/claudeClient.js?v=34"></script>
 <script src="js/engine/domain/lexicoilDomain.js?v=1"></script>
@@ -600,7 +601,7 @@ gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personali
 <script src="js/bootstrap/state.js?v=19"></script>
 <script src="js/lib/planPricing.js?v=4"></script>
 <script src="js/bootstrap/quota.js?v=3"></script>
-<script src="js/bootstrap/auth.js?v=7"></script>
+<script src="js/bootstrap/auth.js?v=8"></script>
 <script src="js/bootstrap/theme.js?v=2"></script>
 <script src="js/ui/workspace/vocabHub.js?v=22"></script>
 <script src="js/ui/exam/examConfig.js?v=17"></script>
@@ -651,7 +652,7 @@ window.LEXICOIL_EXAM_SOURCE='published';</script>
 <script src="js/ui/vocabulary/flashcards.js?v=29"></script>
 <script src="js/library/personalPoolQuota.js?v=1"></script>
 <script src="js/bootstrap/featureQuota.js?v=21"></script>
-<script src="js/bootstrap/init.js?v=6"></script>
+<script src="js/bootstrap/init.js?v=7"></script>
 <script src="js/bootstrap/featureNotebook.js?v=1"></script>
 <script src="js/bootstrap/featurePayments.js?v=5"></script>
 <script src="js/bootstrap/featurePdf.js?v=1"></script>
