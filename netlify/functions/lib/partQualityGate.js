@@ -1,5 +1,7 @@
 'use strict';
 
+const { assertAiLive } = require('../../../js/config/aiMode.js');
+
 /**
  * partQualityGate — validate and AI-verify items in a reusable part before storing.
  *
@@ -478,6 +480,7 @@ async function repairItemsWithAI(count, part, { blueprint, validItems, isAdsMatc
   const model = String(process.env.CLAUDE_VERIFY_MODEL || 'claude-sonnet-4-6').trim();
 
   try {
+    assertAiLive('anthropic');
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: {

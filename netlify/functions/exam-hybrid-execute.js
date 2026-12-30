@@ -1,5 +1,7 @@
 'use strict';
 
+const { aiLive } = require('../../js/config/aiMode.js');
+
 /**
  * exam-hybrid-execute — hybrid Lesen EXECUTION (pool + Gemini factory).
  *
@@ -167,6 +169,10 @@ exports.handler = async (event) => {
       skipLive: parsed.skipLive,
       planTeils: parsed.plan?.toGenerate?.map((c) => c.teil),
     };
+
+    if (!aiLive()) {
+      return jsonResponse(503, cors, { ok: false, error: 'ai_unavailable', message: 'AI features are switched off in this beta.', requestId, billed: false });
+    }
 
     const access = await requireActionAccess(event, 'personal_exam');
     if (!access.ok) {

@@ -1,5 +1,7 @@
 'use strict';
 
+const { aiLive, assertAiLive } = require('../../js/config/aiMode.js');
+
 const { checkQuota, incrementQuota, decrementQuota, getQuotaState, checkPersonalPoolQuota, incrementPersonalPoolQuota } = require('./lib/quotaLib.js');
 const { corsHeaders, jsonResponse } = require('./lib/http.js');
 const { validateGeneratedExam, verifyAnswerKeysWithAI, verifyAndSanitizePersonalExam } = require('./lib/examQualityGate.js');
@@ -236,6 +238,12 @@ function parseBody(event) {
   return JSON.parse(raw || '{}');
 }
 
+/** Requests that end in a paid model call. Quota reads, refunds and exam validation are not. */
+function isPaidAiRequest(body) {
+  return ['spellCheckWord', 'scoreProductionModules', 'startGeneration', 'correctWriting', 'grammarCoaching', 'generateVocabQuiz', 'generateListeningGame', 'generateVocabPhrases', 'generateGrammarDrill', 'consumeAiAction']
+    .some((k) => body?.[k] === true) || (typeof body?.prompt === 'string' && body.prompt.trim() !== '');
+}
+
 exports.handler = async function handler(event) {
   const cors = corsHeaders(event, 'POST, OPTIONS');
 
@@ -251,6 +259,11 @@ exports.handler = async function handler(event) {
     body = parseBody(event);
   } catch (_) {
     return jsonResponse(400, cors, { error: 'invalid_json' });
+  }
+
+  // Beta without AI: answer before any credit is reserved or any provider is contacted.
+  if (!aiLive() && isPaidAiRequest(body)) {
+    return jsonResponse(200, cors, { ok: false, error: 'ai_unavailable', message: 'AI features are switched off in this beta.', billed: false, correct: true, suggestion: null, skipped: true });
   }
 
   // ── spellCheckWord (lightweight Haiku hint — no credits) ─────────────────
@@ -1789,6 +1802,7 @@ Rules:
   let anthropicOk = false;
   let anthropicUsage = null;
   try {
+    assertAiLive('anthropic');
     const res = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: {

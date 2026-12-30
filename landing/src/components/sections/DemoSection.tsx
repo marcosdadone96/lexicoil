@@ -1,4 +1,4 @@
-import { DEMO_URL } from '@/lib/constants';
+import { AI_LIVE, DEMO_URL } from '@/lib/constants';
 import { Container } from '@/components/ui/Container';
 import { ProductFrame } from '@/components/ui/ProductFrame';
 import { AppScreenshotWorkspace } from '@/components/ui/AppScreenshotWorkspace';
@@ -6,7 +6,7 @@ import { AppScreenshotWorkspace } from '@/components/ui/AppScreenshotWorkspace';
 const LOOP = [
   { step: '1', label: 'Take a practice exam', detail: 'Official or adaptive mode from your goal workspace.' },
   { step: '2', label: 'Save words you miss', detail: 'Click difficult words in practice mode — they enter your deck.' },
-  { step: '3', label: 'Practice with AI', detail: 'Free: quiz, speaking & listening game with monthly credits. Pro: personalized exams from your gaps.' },
+  { step: '3', label: AI_LIVE ? 'Practice with AI' : 'Practice your gaps', detail: AI_LIVE ? 'Free: quiz, speaking & listening game with monthly credits. Pro: personalized exams from your gaps.' : 'Quizzes, speaking practice and listening games from the words you saved.' },
   { step: '4', label: 'Track readiness', detail: 'Skills, score trend, and coach recommendations on your dashboard.' },
 ];
 

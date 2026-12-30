@@ -1281,6 +1281,7 @@ button.ws-exam-card:disabled:hover{border-color:var(--border);transform:none}
 .coach-card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius-lg);padding:20px;transition:border-color .2s}
 .coach-card--action{grid-column:1/-1;border-color:var(--brand);background:var(--brand-light);cursor:pointer}
 .coach-card--action:hover{border-color:var(--brand);transform:translateY(-1px)}
+.route-recovery-only>:not(#navRouteRecovery){display:none!important}
 .nav-route-recovery{margin:0 0 20px;padding:16px 18px;border-radius:var(--radius-lg);background:var(--surface2);border:1px solid var(--border)}
 .nav-route-recovery__title{font-size:16px;font-weight:700;margin:0 0 8px;color:var(--text)}
 .nav-route-recovery__msg{font-size:13px;font-weight:600;color:var(--text-secondary);margin:0 0 12px;line-height:1.5}

@@ -1,5 +1,7 @@
 'use strict';
 
+const { aiLive } = require('../../js/config/aiMode.js');
+
 /**
  * exam-part — serve and ingest reusable exam sections.
  *
@@ -397,6 +399,8 @@ exports.handler = async (event) => {
     if (!auth.ok) {
       return jsonResponse(auth.status || 401, cors, { error: auth.error || 'login_required' });
     }
+    // The quality gate for contributed parts needs AI review.
+    if (!aiLive()) return jsonResponse(503, cors, { error: 'ai_unavailable', saved: false });
 
     let body;
     try {

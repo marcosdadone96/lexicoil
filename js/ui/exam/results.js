@@ -370,7 +370,7 @@ function renderWritingAiBlock(wa, isDE) {
       : { erfuellung: 'Task fulfilment', kohaerenz: 'Coherence', wortschatz: 'Vocabulary', strukturen: 'Structures' };
     h += `<div style="font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px">Goethe rubric</div><ul style="font-size:12px;color:var(--text-secondary);line-height:1.65;padding-left:18px;margin:0 0 10px">`;
     for (const [k, label] of Object.entries(rubricLabels)) {
-      if (c.rubric[k] != null) h += `<li>${esc(label)}: ${c.rubric[k]}/25</li>`;
+      if (c.rubric[k] != null) h += `<li>${esc(label)}: ${c.rubric[k]}/${c.rubricMax?.[k] || 25}</li>`;
     }
     h += '</ul>';
   }

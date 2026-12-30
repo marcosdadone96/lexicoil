@@ -18,6 +18,7 @@ const require = createRequire(import.meta.url);
 const FN = (p) => path.join(ROOT, 'netlify/functions', p);
 
 for (const k of ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'RESEND_API_KEY', 'STRIPE_TAX_ENABLED', 'STRIPE_PRICE_PRO', 'STRIPE_PRICE_PRO_MAX', 'STRIPE_PRICE_ID']) delete process.env[k];
+process.env.LC_AI_MODE = 'on'; // Pro is only on sale with AI
 process.env.AUTH_JWT_SECRET = 'test-secret-for-stripe-upgrade-0123456789';
 process.env.STRIPE_SECRET_KEY = 'sk_test_mock';
 process.env.STRIPE_WEBHOOK_SECRET = 'whsec_mock';

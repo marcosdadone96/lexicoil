@@ -1,3 +1,4 @@
+import { AI_LIVE } from '@/lib/constants';
 import { Container } from '@/components/ui/Container';
 
 const STEPS = [
@@ -13,7 +14,7 @@ const STEPS = [
   },
   {
     title: 'Practice what matters',
-    desc: 'Flashcards on every plan. Free uses AI credits for quiz & speaking; Pro adds personalized exams from your weak areas.',
+    desc: AI_LIVE ? 'Flashcards on every plan. Free uses AI credits for quiz & speaking; Pro adds personalized exams from your weak areas.' : 'Flashcards, quizzes and speaking practice from the words you missed.',
     tag: 'Personalized exam',
   },
   {

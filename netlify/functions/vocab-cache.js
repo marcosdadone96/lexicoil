@@ -19,6 +19,7 @@
  *  - Error reasons are generic; provider/model/config details never leak.
  */
 const crypto = require('crypto');
+const { aiLive } = require('../../js/config/aiMode.js');
 const { clientIp } = require('./lib/clientIp.js');
 let getStoreForEvent = () => null;
 try { ({ getStoreForEvent } = require('./lib/blobStore.js')); } catch (_) { /* offline/local: memory cache only */ }
@@ -156,6 +157,7 @@ exports.handler = async (event) => {
     const authed = !!auth.ok;
 
     const requireAiAccess = async () => {
+      if (!aiLive()) return jsonResponse(200, cors, { found: false, reason: 'not_in_beta_dictionary' });
       if (!authed) return jsonResponse(200, cors, { found: false, reason: 'login_required_for_lookup' });
       const allowed = await checkAiRateLimit(store, event, auth);
       if (!allowed) return jsonResponse(200, cors, { found: false, reason: 'quota' });

@@ -1,5 +1,6 @@
 'use strict';
 
+const { aiLive } = require('../../js/config/aiMode.js');
 const { getStoreForEvent } = require('./lib/blobStore.js');
 const { verifyAuthToken } = require('./lib/authLib.js');
 const { getQuotaState } = require('./lib/quotaLib.js');
@@ -131,6 +132,8 @@ exports.handler = async (event) => {
     const existing = await loadCachedAudio(store, voice, text, lang);
     // Cached / bundled audio is free — no auth required (POST body avoids URL length limits)
     if (existing) return audioResponse(cors, existing);
+
+    if (!aiLive()) return jsonResponse(200, cors, { found: false, unavailable: true, error: 'ai_unavailable', billed: false });
 
     // Official B1 exam listening is not a Pro feature. The committed manifest
     // allowlists exact served voice+transcript hashes; arbitrary text cannot

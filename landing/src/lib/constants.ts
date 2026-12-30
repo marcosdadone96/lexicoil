@@ -43,6 +43,9 @@ export const LAUNCH_APP_URL = appUrlForExam(LAUNCH_LIVE_EXAM.lang, LAUNCH_LIVE_E
   },
 } as const;
 
+/** False during the beta without AI: Pro and credits are announced, not sold. */
+export const AI_LIVE = process.env.NEXT_PUBLIC_AI_LIVE === '1';
+
 /** Server/client AI credit costs shown publicly (netlify/functions/lib/aiCredits.js). */
 export const AI_CREDIT_COSTS = {
   speaking: 2,

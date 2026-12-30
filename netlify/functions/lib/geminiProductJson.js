@@ -1,5 +1,7 @@
 'use strict';
 
+const { assertAiLive } = require('../../../js/config/aiMode.js');
+
 /**
  * Gemini generation for live product (quiz, listening, Schreiben, exams, verify gates).
  */
@@ -78,6 +80,7 @@ async function callGeminiPartnerChat({ system, messages, maxTokens, model }) {
   }
   await acquire();
   const modelId = String(model || speakingGeminiModel()).trim() || speakingGeminiModel();
+  assertAiLive('gemini');
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(key)}`;
   const contents = normalizeGeminiContents(messages);
   if (!contents.length) {
@@ -191,6 +194,7 @@ async function callGeminiGenerate({
   await acquire();
 
   const modelId = String(model || productGeminiModel()).trim() || productGeminiModel();
+  assertAiLive('gemini');
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(key)}`;
 
   const payload = {

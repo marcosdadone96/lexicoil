@@ -1,10 +1,10 @@
-import { EXAM_FORMATS } from '@/lib/constants';
+import { AI_LIVE, EXAM_FORMATS } from '@/lib/constants';
 import { Container } from '@/components/ui/Container';
 
 const PRODUCT_FACTS = [
   {
     title: 'Goethe and Cambridge live',
-    desc: 'Full mock exams, vocabulary deck, and AI credits on Goethe B1 and Cambridge B1.',
+    desc: AI_LIVE ? 'Full mock exams, vocabulary deck, and AI credits on Goethe B1 and Cambridge B1.' : 'Full mock exams and vocabulary deck for Goethe B1 and Cambridge B1.',
   },
   {
     title: 'Four skills',
@@ -12,7 +12,7 @@ const PRODUCT_FACTS = [
   },
   {
     title: 'Adaptive practice',
-    desc: 'Save words you miss; practice with AI credits on Free, or generate personalized mock exams on Pro.',
+    desc: AI_LIVE ? 'Save words you miss; practice with AI credits on Free, or generate personalized mock exams on Pro.' : 'Save the words you miss and practise them with quizzes and drills.',
   },
   {
     title: 'Sample demo',

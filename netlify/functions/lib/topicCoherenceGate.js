@@ -1,5 +1,7 @@
 'use strict';
 
+const { assertAiLive } = require('../../../js/config/aiMode.js');
+
 /**
  * Optional semantic gate: topic/theme coherence + CEFR level appropriateness.
  *
@@ -136,6 +138,7 @@ function parseTopicCoherenceResponse(text) {
 }
 
 async function callClaudeTopicVerify(prompt, apiKey) {
+  assertAiLive('anthropic');
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {

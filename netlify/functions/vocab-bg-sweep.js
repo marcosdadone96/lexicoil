@@ -1,5 +1,7 @@
 'use strict';
 
+const { aiLive } = require('../../js/config/aiMode.js');
+
 /**
  * vocab-bg-sweep — scheduled safety net (every 30 min) + publish queue drain + bg event queue.
  */
@@ -120,6 +122,9 @@ exports.handler = async () => {
   } catch (err) {
     console.error('[vocab-bg-sweep] queue drain FAILED:', err.message);
   }
+
+  // Beta without AI: users stay queued, untouched, until AI is switched on.
+  if (!aiLive()) return { statusCode: 200, body: JSON.stringify({ ok: true, aiPaused: true, ...stats }) };
 
   const queueEntries = await listVocabBgSweepQueue(store);
   stats.sweepQueueSize = queueEntries.length;

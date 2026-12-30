@@ -50,6 +50,8 @@ for (const [i, cmd] of commands.entries()) {
   const parts = cmd.split(/\s+/);
   const r = spawnSync(parts[0], parts.slice(1), {
     cwd: ROOT, encoding: 'utf8', timeout: timeoutMs, shell: false,
+    // Tests mock the AI providers; the beta switch itself is covered by test-beta-no-ai.
+    env: { ...process.env, LC_AI_MODE: 'on' },
   });
   const ms = Date.now() - started;
 

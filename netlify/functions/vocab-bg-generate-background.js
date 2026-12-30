@@ -3,6 +3,7 @@
  * vocab-bg-generate-background â€” Netlify Background Function (up to 15 min).
  */
 const crypto = require('crypto');
+const { aiLive } = require('../../js/config/aiMode.js');
 const path = require('path');
 const { getStore } = require('@netlify/blobs');
 const { userKey } = require('./lib/authLib.js');
@@ -35,6 +36,7 @@ exports.handler = async (event) => {
   if (!verifyInternal(event)) {
     return { statusCode: 401, body: JSON.stringify({ error: 'unauthorized' }) };
   }
+  if (!aiLive()) return { statusCode: 200, body: JSON.stringify({ ok: true, aiPaused: true }) };
   let body;
   try {
     body = parseBody(event);

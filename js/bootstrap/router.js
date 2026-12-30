@@ -125,10 +125,12 @@
       '</p>' +
       (actionsHtml || '') +
       '</div>';
+    host.classList.add('route-recovery-only');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   function clearRouteRecovery() {
+    document.getElementById('homeScreen')?.classList.remove('route-recovery-only');
     document.getElementById('navRouteRecovery')?.remove();
   }
 
