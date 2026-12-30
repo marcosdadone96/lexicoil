@@ -439,6 +439,12 @@ function savedExamMatchesGoal(e,goalId){
   if(goal&&!e.goalId&&e.lang===goal.subject&&e.level===goal.level)return true;
   return false;
 }
+/** QA #77: a session (often synced back from another device) whose exam was submitted later. */
+function isSessionOfSubmittedExam(s){
+  const saved=savedExamById(s?.examSavedId||s?.examDataRef);
+  if(!saved||saved.status!=='completed')return false;
+  return(Number(saved.completedAt)||Infinity)>=(Number(s.updatedAt)||0);
+}
 function getResumableSession(goalId){
   if(!goalId){
     const g=typeof getActiveGoal==='function'?getActiveGoal():null;
@@ -446,6 +452,7 @@ function getResumableSession(goalId){
   }
   if(!goalId)return null;
   let s=getSessionForGoal(goalId);
+  if(s&&isSessionOfSubmittedExam(s))s=null;
   if(s) s=hydrateSessionExamData({...s});
   if(!s?.examData){
     const saved=(S.savedExams||[])
@@ -509,6 +516,7 @@ function restoreExamAnswers(){
 }
 function autosaveSession(){
   if(!S.examData||S.quickMod||S.isDemo)return;
+  if(S._submittedExam===S.examData)return; // QA #77: already submitted
   const mode=isOfficialMode()?'official':isPracticeMode()?'practice':normalizeMode(S.mode);
   if(mode!=='practice'&&mode!=='official')return;
   if(S.activeGoalId)S.examData.goalId=S.activeGoalId;

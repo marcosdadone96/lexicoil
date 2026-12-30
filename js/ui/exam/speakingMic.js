@@ -8,9 +8,9 @@ function speechLangForSubject(subject){
 
 // QA #50: the German exam showed this recorder in English and offered two record buttons.
 const SPEAK_MIC_TXT={
-  de:{warn:'Mikrofon nicht verfügbar — schreiben Sie Ihre Antwort unten.',tap:'Tippen Sie auf „Aufnehmen“',rec:'Aufnehmen',stop:'Stopp',recording:'Aufnahme läuft…',done:'Aufnahme beendet',transcript:'Mitschrift',ph:'Ihre gesprochene Antwort…'},
-  es:{warn:'Micrófono no disponible: escribe tu respuesta abajo.',tap:'Pulsa «Grabar»',rec:'Grabar',stop:'Parar',recording:'Grabando…',done:'Grabación terminada',transcript:'Transcripción',ph:'Tu respuesta oral…'},
-  en:{warn:'Microphone unavailable — type your answer below.',tap:'Press Record to start',rec:'Record',stop:'Stop',recording:'Recording…',done:'Recording finished',transcript:'Transcript',ph:'Your spoken answer…'},
+  de:{err:'Die Aufnahme konnte nicht starten. Prüfen Sie das Mikrofon und die Berechtigung im Browser oder schreiben Sie Ihre Antwort unten.',warn:'Mikrofon nicht verfügbar — schreiben Sie Ihre Antwort unten.',tap:'Tippen Sie auf „Aufnehmen“',rec:'Aufnehmen',stop:'Stopp',recording:'Aufnahme läuft…',done:'Aufnahme beendet',transcript:'Mitschrift',ph:'Ihre gesprochene Antwort…'},
+  es:{err:'No se pudo grabar. Revisa el micrófono y el permiso del navegador, o escribe tu respuesta abajo.',warn:'Micrófono no disponible: escribe tu respuesta abajo.',tap:'Pulsa «Grabar»',rec:'Grabar',stop:'Parar',recording:'Grabando…',done:'Grabación terminada',transcript:'Transcripción',ph:'Tu respuesta oral…'},
+  en:{err:'Recording could not start. Check your microphone and browser permission, or type your answer below.',warn:'Microphone unavailable — type your answer below.',tap:'Press Record to start',rec:'Record',stop:'Stop',recording:'Recording…',done:'Recording finished',transcript:'Transcript',ph:'Your spoken answer…'},
 };
 function speakMicTxt(subject){
   const s=String(subject||(typeof S!=='undefined'?(S.examData?.lang||S.subject):'')||'en').toLowerCase();
@@ -89,11 +89,16 @@ function startSpeakingMic(fieldId){
     _syncMicTranscript(fieldId,(st.finalText+(interim?' '+interim:'')).trim());
   };
   rec.onerror=(e)=>{
-    if(e.error==='not-allowed')lcToast('Microphone permission denied.','warn');
     stopSpeakingMic(fieldId);
+    // QA #86: without a microphone it said "recording finished" and nothing else.
+    if(e.error==='no-speech'||e.error==='aborted')return;
+    const msg=speakMicTxt().err;
+    const status=document.getElementById('speakMicStatus_'+fieldId);
+    if(status)status.textContent=msg;
+    lcToast(msg,'warn',6000);
   };
   rec.onend=()=>{if(st.recording)stopSpeakingMic(fieldId);};
-  try{rec.start();}catch(_){lcToast('Could not start microphone.','error');return;}
+  try{rec.start();}catch(_){lcToast(speakMicTxt().err,'error',6000);return;}
   st.recognition=rec;
   st.recording=true;
   st.seconds=0;

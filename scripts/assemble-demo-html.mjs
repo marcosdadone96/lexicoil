@@ -22,8 +22,8 @@ const html = `<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied',analytics_storage:'denied',wait_for_update:500});</script>
-<title>LexiCoil — Product demo (offline)</title>
-<meta name="description" content="Explore the full LexiCoil loop offline: official exam simulation, vocabulary capture, personalised practice, weakness tracking, and spaced review. No account required.">
+<title>LexiCoil — Product demo</title>
+<meta name="description" content="Explore the full LexiCoil loop: official exam simulation, vocabulary capture, personalised practice, weakness tracking, and spaced review. No account required.">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/css/app-screens.css">
@@ -33,7 +33,7 @@ const html = `<!DOCTYPE html>
 <header class="appbar">
   <a class="brand" href="/"><span class="logo" aria-hidden="true"></span>LexiCoil</a>
   <span class="spacer"></span>
-  <span class="badge-soft" id="badgeLabel">Demo · offline · no account</span>
+  <span class="badge-soft" id="badgeLabel">Demo · no account needed</span>
 </header>
 <main class="container demo-narrow" id="root">
   <p class="lede" style="margin-top:8px">Loading…</p>

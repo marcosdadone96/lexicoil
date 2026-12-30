@@ -145,9 +145,14 @@ async function testQuotaRefund() {
   blob = await store.get(base.state.qKey, { type: 'json' });
   assert.equal(blob.used, 0, 'double refund must not go negative');
 
-  await incrementQuota(base, { requestId });
+  // PR #41: a refunded request can never be charged again; a new attempt needs a new id.
+  const again = await incrementQuota(base, { requestId });
+  assert.equal(again.error, 'quota_charge_already_refunded');
   blob = await store.get(base.state.qKey, { type: 'json' });
-  assert.equal(blob.used, 1, 'same requestId can charge again after refund');
+  assert.equal(blob.used, 0, 'a refunded requestId must not be charged again');
+  await incrementQuota(base, { requestId: 'refund-test-id-2' });
+  blob = await store.get(base.state.qKey, { type: 'json' });
+  assert.equal(blob.used, 1, 'a new requestId charges normally after a refund');
   console.log('OK   quota refund + idempotency');
 }
 

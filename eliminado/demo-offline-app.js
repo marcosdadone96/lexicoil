@@ -234,7 +234,7 @@
 
   function renderPick(){
     state.view = 'pick';
-    badge.textContent = 'Demo · offline · no account';
+    badge.textContent = 'Demo · no account needed';
     setUrl();
     var langChips = Object.keys(LANGS).map(function(code){
       var avail = code === 'de';
@@ -265,9 +265,9 @@
         '<p class="seclbl" style="margin-top:14px">Level</p>' +
         '<div class="level-grid">' + lvlBtns + '</div>' +
         '<button type="button" class="btn btn-primary btn-block" id="btnStart"' + (canStart ? '' : ' disabled') + '>Start demo →</button>' +
-        (canStart ? '' : '<p class="note" style="margin-top:10px">This offline demo uses a <strong>Goethe B1</strong> sample. <strong>Cambridge B1</strong> is available in the full app.</p>') +
+        (canStart ? '' : '<p class="note" style="margin-top:10px">This demo uses a <strong>Goethe B1</strong> sample. <strong>Cambridge B1</strong> is available in the full app.</p>') +
       '</div>' +
-      '<p class="note">100% offline preview · sample content only · the live app syncs progress to your account.</p>';
+      '<p class="note">Sample content only · the live app syncs progress to your account.</p>';
     root.querySelectorAll('[data-lang]').forEach(function(btn){
       btn.addEventListener('click', function(){
         state.lang = btn.dataset.lang;
@@ -336,7 +336,7 @@
       lesen.parts.slice(0, 2).forEach(function(part){
         html += '<p class="demo-skill-teil">' + esc(part.label || '') + '</p>';
         if (part.passage) {
-          html += '<div class="passage demo-passage demo-passage--sample">' + esc(part.passage.slice(0, 220)) + (part.passage.length > 220 ? '…' : '') + '</div>';
+          html += '<div class="passage demo-passage demo-passage--sample">' + esc(part.passage) + '</div>';
         }
         (part.items || []).slice(0, 2).forEach(function(item, i){ html += renderRevealItem(item, part, i); });
       });
@@ -441,14 +441,14 @@
   function practiceGap(exam, sample){
     var w = sample.word;
     var tr = wordTr(sample, TR_LANG);
-    if (exam.lang === 'de') return 'Ich engagiere mich im <span class="loop-gap">___</span>. <span class="loop-reveal">→ ' + esc(w) + '</span>';
+    if (exam.lang === 'de') return 'Im Text steht das Wort <span class="loop-gap">___</span>. <span class="loop-reveal">→ ' + esc(w) + '</span>';
     if (exam.lang === 'es') return 'Me interesa el <span class="loop-gap">___</span>. <span class="loop-reveal">→ ' + esc(w) + '</span>';
     return 'Many students value a good <span class="loop-gap">___</span>. <span class="loop-reveal">→ ' + esc(w) + '</span>';
   }
 
   function practicePhrase(exam, sample){
     var w = sample.word;
-    if (exam.lang === 'de') return '„Ich möchte ein ' + esc(w) + ' übernehmen."';
+    if (exam.lang === 'de') return '„In dem Text geht es um das Wort ‚' + esc(w) + '‘."';
     if (exam.lang === 'es') return '«Me gustaría hacer un ' + esc(w) + ' en mi barrio.»';
     return '"I would like to improve my ' + esc(w) + ' this year."';
   }

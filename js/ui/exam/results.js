@@ -42,7 +42,7 @@ function formatLetterOptionLabel(opt, rawVal, isDE) {
   if (opt && typeof opt === 'object') {
     const key = String(opt.key ?? optionLetter(opt)).toUpperCase();
     const title = String(opt.title || opt.text || opt.label || '').trim();
-    if (key === '0') return isDE ? '0 (keine Zuordnung)' : '0 (no match)';
+    if (key === '0') return isDE ? '0 (keine passende Anzeige)' : '0 (no match)';
     if (title && title.toLowerCase() !== key.toLowerCase()) return `${key} — ${title}`;
     return key;
   }
@@ -94,7 +94,7 @@ function ansLabel(q, val, isDE) {
   if (OPTION_LETTER_TYPES.has(q.type)) {
     const opt = findOptionByVal(q, val);
     if (opt != null) return formatLetterOptionLabel(opt, val, isDE);
-    if (val === '0' || String(val) === '0') return isDE ? '0 (keine Zuordnung)' : '0 (no match)';
+    if (val === '0' || String(val) === '0') return isDE ? '0 (keine passende Anzeige)' : '0 (no match)';
     return String(val).toUpperCase();
   }
   if (RF_TYPES.has(q.type)) {
@@ -747,6 +747,7 @@ async function submitExam(){
     }
   }
   S._officialInProgress=null;
+  S._submittedExam=S.examData;
   clearActiveSession();
   renderResults(displayScore,moduleResults,d,isDE,writeAns,speakAns,entry.id,correction,speakingEvals,savedWords,S.lastMarkedWords,entry,summary);
 }
@@ -896,7 +897,11 @@ function renderResults(score,moduleResults,d,isDE,writeAns,speakAns,entryId,corr
       :(isDE
         ?`${doneLbl} Tippen Sie beim nächsten Mal während der Prüfung auf schwierige Wörter, um sie hier zu wiederholen.`
         :`${doneLbl} Next time, tap words you struggle with during the exam to review them here.`);
-  const prodEvalBanner=d._productionEvalFailed?`<div class="card" style="margin-bottom:14px;border:.5px solid rgba(255,180,60,.4);background:rgba(255,180,60,.1);padding:12px 16px"><b>${isDE?'KI-Bewertung nicht verfügbar':'AI scoring unavailable'}</b><p style="font-size:12px;color:var(--text-secondary);margin:8px 0 0;line-height:1.55">${isDE?'Schreiben und Sprechen konnten gerade nicht bewertet werden. Es wurden keine Credits abgebucht. Ihre Texte sind gespeichert.':'Writing and speaking could not be scored right now. No credits were charged. Your answers are saved.'}</p></div>`:'';
+  // QA #90: name only the modules this exam has.
+  const prodHasW=!!d.schreibenParts?.length,prodHasS=!!d.sprechenParts?.length,prodBoth=prodHasW===prodHasS;
+  const prodWhatDe=prodBoth?'Schreiben und Sprechen':prodHasW?'Schreiben':'Sprechen';
+  const prodWhatEn=prodBoth?'Writing and speaking':prodHasW?'Writing':'Speaking';
+  const prodEvalBanner=d._productionEvalFailed?`<div class="card" style="margin-bottom:14px;border:.5px solid rgba(255,180,60,.4);background:rgba(255,180,60,.1);padding:12px 16px"><b>${isDE?'KI-Bewertung nicht verfügbar':'AI scoring unavailable'}</b><p style="font-size:12px;color:var(--text-secondary);margin:8px 0 0;line-height:1.55">${isDE?`${prodWhatDe} konnte${prodBoth?'n':''} gerade nicht bewertet werden. Es wurden keine Credits abgebucht. Ihre Texte sind gespeichert.`:`${prodWhatEn} could not be scored right now. No credits were charged. Your answers are saved.`}</p></div>`:'';
   const invalidItems=histEntry?.invalidItems||d._invalidItems||[];
   const invalidBanner=invalidItems.length?`<div class="card" style="margin-bottom:14px;border:.5px solid rgba(255,120,80,.35);background:rgba(255,120,80,.08);padding:12px 16px"><b>${isDE?`${invalidItems.length} Frage(n) wegen Datenfehler ausgeschlossen`:`${invalidItems.length} question(s) excluded due to data error`}</b><p style="font-size:12px;color:var(--text-secondary);margin:8px 0 0;line-height:1.55">${isDE?'Diese Aufgaben wurden nicht gewertet, weil der Antwortschlüssel nicht zu den angezeigten Optionen passt.':'These items were not scored because the answer key does not match the options shown.'}</p></div>`:'';
   const serverTimeBanner=histEntry?.serverTimeExceeded?`<div class="card" style="margin-bottom:14px;border:.5px solid rgba(255,180,60,.4);background:rgba(255,180,60,.1);padding:12px 16px"><b>⏱ ${isDE?'Offizielle Zeit überschritten':'Official time limit exceeded'}</b><p style="font-size:12px;color:var(--text-secondary);margin:8px 0 0;line-height:1.55">${isDE?'Die Server-Uhr hat die Prüfungszeit (inkl. Toleranz) überschritten. Ergebnis wird angezeigt, ist aber als außerhalb der Zeit markiert.':'Server clock exceeded the exam time limit (including grace). Your result is shown but marked as over time.'}${histEntry.serverElapsedSec!=null&&histEntry.serverLimitSec!=null?` <span style="color:var(--text-muted)">(${histEntry.serverElapsedSec}s / ${histEntry.serverLimitSec}s + grace)</span>`:''}</p></div>`:'';
@@ -931,17 +936,17 @@ function renderResults(score,moduleResults,d,isDE,writeAns,speakAns,entryId,corr
     ${speakHtml}
     ${corrHtml}
     <div style="display:flex;gap:9px;flex-wrap:wrap;margin-top:22px">
-      <button class="btn-sm accent" onclick="saveCurrentExam()">Save exam</button>
-      <button class="btn-sm" onclick="shareExamUrl()">Copy exam link</button>
+      <button class="btn-sm accent" onclick="saveCurrentExam()">${isDE?'Prüfung speichern':'Save exam'}</button>
+      <button class="btn-sm" onclick="shareExamUrl()">${isDE?'Link kopieren':'Copy exam link'}</button>
       ${isPracticeMode()&&savedWords.length?`<button class="btn-sm" onclick="goFlashcards()">Review ${savedWords.length} session words</button>`:''}
-      <button class="btn-sm" onclick="downloadCorrectionPdf(S.lastResults.score,S.lastResults.mods,S.lastResults.d,S.lastResults.isDE,S.lastResults.correction,S.lastResults.speakingEvals)">Download PDF${typeof isPro==='function'&&!isPro()?' (Pro)':(typeof isPro==='function'&&isPro()&&typeof aiCreditCostSuffix==='function'&&!S.lastResults?.correction?.grammarCoaching?aiCreditCostSuffix('grammar_coaching'):'')}</button>
-      <button class="btn-sm" onclick="goHistory()">View progress</button>
-      <button class="btn-sm" onclick="goHome()">Dashboard</button>
+      <button class="btn-sm" onclick="downloadCorrectionPdf(S.lastResults.score,S.lastResults.mods,S.lastResults.d,S.lastResults.isDE,S.lastResults.correction,S.lastResults.speakingEvals)">${isDE?'PDF herunterladen':'Download PDF'}${typeof isPro==='function'&&!isPro()?' (Pro)':(typeof isPro==='function'&&isPro()&&typeof aiCreditCostSuffix==='function'&&!S.lastResults?.correction?.grammarCoaching?aiCreditCostSuffix('grammar_coaching'):'')}</button>
+      <button class="btn-sm" onclick="goHistory()">${isDE?'Fortschritt ansehen':'View progress'}</button>
+      <button class="btn-sm" onclick="goHome()">${isDE?'Übersicht':'Dashboard'}</button>
     </div>`;
   const rid=entryId||d._savedId||d._flightId;
   if(typeof LcRouter!=='undefined'&&rid)LcRouter.replaceRoute('#/exam/'+rid+'/results','Results');
   window.scrollTo({top:0,behavior:'smooth'});
-  if(correction&&(d.schreibenParts?.length||d.schreiben))loadWritingAiCorrections(correction,d,isDE,entryId);
+  if(correction&&!d._productionEvalFailed&&(d.schreibenParts?.length||d.schreiben))loadWritingAiCorrections(correction,d,isDE,entryId);
 }
 function shareExamUrl(){
   saveCurrentExam();

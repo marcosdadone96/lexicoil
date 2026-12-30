@@ -32,16 +32,28 @@
     return false;
   }
 
+  // QA #81/#82: the score was part of the key, so an exam whose score had been recalculated
+  // was kept twice (100% and 48%) and readiness moved on every sync. Same attempt = one entry.
   function historyKey(h) {
-    return `${h?.date || ''}|${h?.level || ''}|${h?.lang || ''}|${h?.score ?? ''}|${h?.topic || ''}`;
+    if (h?.id != null && h.id !== '') return `id:${h.id}`;
+    return `${h?.date || h?.completedAt || ''}|${h?.level || ''}|${h?.lang || ''}|${h?.topic || ''}`;
+  }
+
+  /** Entry time: the id is the save timestamp and rescues dates that do not parse. */
+  function historyTime(h) {
+    const id = Number(h?.id);
+    if (Number.isFinite(id) && id > 1e12) return id;
+    const t = new Date(h?.date || h?.completedAt || 0).getTime();
+    return Number.isFinite(t) ? t : 0;
   }
 
   function mergeHistory(local, server) {
     const seen = new Set();
     const out = [];
-    const all = [...(server || []), ...(local || [])].sort(
-      (a, b) => new Date(b?.date || 0) - new Date(a?.date || 0),
-    );
+    // Local first: on a tie the sort is stable and the local copy (already recalculated) wins.
+    const all = [...(local || []), ...(server || [])]
+      .filter(Boolean)
+      .sort((a, b) => historyTime(b) - historyTime(a));
     for (const h of all) {
       if (!h) continue;
       const k = historyKey(h);

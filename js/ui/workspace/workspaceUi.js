@@ -185,7 +185,7 @@ function renderWsExamsHtml(goal){
   const resumeModeLbl=resumeMode==='official'?'official (timed)':'practice';
   const resumeTimerNote=resumeMode==='official'?' The timer continues from where you left off.':'';
   const resumeHtml=resume?`<div class="ws-resume"><div class="ws-resume-ic">⏸️</div><h3>Resume exam · ${esc(resume.examData?.level||level)}</h3><p>You have ${/^[aeiou]/i.test(String(resumeModeLbl||""))?"an":"a"} ${esc(resumeModeLbl)} exam in progress.${resumeTimerNote} Pick up where you left off, or discard it and start a new one.</p><div class="ws-resume-actions"><button type="button" class="btn-sm accent" onclick="resumeExamSession()">Resume exam</button><button type="button" class="btn-sm" onclick="discardActiveSession()">Start new</button></div></div>`:'';
-  const persDesc=due>0?'Built around '+due+' due word'+(due===1?'':'s')+'.':deck>0?deck+' words in your deck.':'Save words during practice to unlock.';
+  const persDesc=due>0?'Built around '+due+' due word'+(due===1?'':'s')+'.':deck>0?deck+' word'+(deck===1?'':'s')+' in your deck.':'Save words during practice to unlock.';
   const persAllowed=typeof isPersonalizedAllowed!=='function'||isPersonalizedAllowed(goal.subject,level);
   const persCard=persAllowed
     ?`<button type="button" class="ws-exam-card ws-exam-card--personal" onclick="openExamConfigurator('${gid}')"><span class="ws-exam-card-ic">✦</span><span class="ws-exam-card-title">Personalized</span><span class="ws-exam-card-desc">${esc(persDesc)}</span></button>`
@@ -201,7 +201,7 @@ function renderWsExamsHtml(goal){
       <button class="quick-btn" onclick="startQuickForGoal('${gid}','reading')">${esc(qLbl.reading)}</button>
       <button class="quick-btn" onclick="startQuickForGoal('${gid}','listening')">${esc(qLbl.listening)}</button>
       <button class="quick-btn" onclick="startQuickForGoal('${gid}','writing')">${esc(qLbl.writing)}</button>
-      <button class="quick-btn" onclick="startQuickForGoal('${gid}','gapfill')">${esc(qLbl.speaking)}</button>
+      <button class="quick-btn" onclick="startQuickForGoal('${gid}','speaking')">${esc(qLbl.speaking)}</button>
     </div>`
     :'';
   return`${resumeHtml}
@@ -317,6 +317,8 @@ function renderWsSavedExams(goal){
   }
   const active=list.filter(e=>!e.archived);
   const archived=list.filter(e=>e.archived);
+  // QA #21: one date format everywhere; savedAt was a locale string (12/17/2026).
+  const savedDate=(e)=>formatAppDate(e.savedAtIso||e.completedAt||e.updatedAt||(Number(e.id)>1e12?Number(e.id):''))||esc(e.savedAt||'');
   const cardHtml=(e)=>{
     const i=S.savedExams.indexOf(e);
     const sel=typeof isSavedExamSelected==='function'&&isSavedExamSelected(e.id);
@@ -332,7 +334,7 @@ function renderWsSavedExams(goal){
     const archiveBtn=e.archived
       ?`<button type="button" class="btn-sm" onclick="unarchiveSavedExamAt(${i});renderWsSavedExams(getActiveGoal())">Unarchive</button>`
       :`<button type="button" class="btn-sm" onclick="archiveSavedExamAt(${i})">Archive</button>`;
-    return `<div class="saved-card${st==='auto'?' saved-card--auto':''}${sel?' saved-card--selected':''}"><label class="saved-card-check"><input type="checkbox" ${sel?'checked':''} onchange="toggleSavedExamSelectAt(${i},this.checked);renderWsSavedExams(getActiveGoal())" aria-label="Select exam"></label><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><div class="saved-card-title">${examFlag(e.lang)} ${esc(e.topic)}</div><span class="saved-src-badge">${srcLbl}</span></div><div class="saved-card-meta">${e.level} · ${modeLbl} · ${st==='auto'?'Generated':'Saved'} ${e.savedAt}</div><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap"><span class="saved-status ${st}">${stLbl}</span>${scoreH}</div><div style="display:flex;gap:6px;flex-wrap:wrap">${pinBtn}${resumeBtn}<button type="button" class="btn-sm" onclick="reviewSavedExam(${i})">Review</button><button type="button" class="btn-sm blue" onclick="retakeExam(${i})">${retakeLbl}</button>${archiveBtn}<button type="button" class="btn-sm red" onclick="deleteSaved(${i})">✕</button></div></div>`;
+    return `<div class="saved-card${st==='auto'?' saved-card--auto':''}${sel?' saved-card--selected':''}"><label class="saved-card-check"><input type="checkbox" ${sel?'checked':''} onchange="toggleSavedExamSelectAt(${i},this.checked);renderWsSavedExams(getActiveGoal())" aria-label="Select exam"></label><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><div class="saved-card-title">${examFlag(e.lang)} ${esc(e.topic)}</div><span class="saved-src-badge">${srcLbl}</span></div><div class="saved-card-meta">${e.level} · ${modeLbl} · ${st==='auto'?'Generated':'Saved'} ${savedDate(e)}</div><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap"><span class="saved-status ${st}">${stLbl}</span>${scoreH}</div><div style="display:flex;gap:6px;flex-wrap:wrap">${pinBtn}${resumeBtn}<button type="button" class="btn-sm" onclick="reviewSavedExam(${i})">Review</button><button type="button" class="btn-sm blue" onclick="retakeExam(${i})">${retakeLbl}</button>${archiveBtn}<button type="button" class="btn-sm red" onclick="deleteSaved(${i})">✕</button></div></div>`;
   };
   const byTopic={};
   active.forEach(e=>{

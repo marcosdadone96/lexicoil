@@ -12,7 +12,7 @@ type ProductFrameProps = {
 
 export function ProductFrame({
   caption,
-  url = 'app.lexicoil.com',
+  url = 'lexicoil.com/app.html',
   children,
   imageSrc,
   imageAlt = 'LexiCoil app screenshot',

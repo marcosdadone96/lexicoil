@@ -244,8 +244,13 @@ const AnalyticsStore = (() => {
       const ak = mod.includes('_') ? mod : `${mod}_${q.id}`;
       const user = answers?.[ak] ?? answers?.[`${mod}_${q.id}`];
       const ok = scoreAnswer(q, user);
-      (q.grammarTags || []).forEach((t) => bumpTag(grammarTags, t, ok));
-      (q.topicTags || []).forEach((t) => bumpTag(topicTags, t, ok));
+      // QA #84: a blank answer says nothing about a grammar point or topic; counting it as an
+      // error listed "Konjunktiv 0% · weak" for questions the learner never answered.
+      const answered = Array.isArray(user) ? user.length > 0 : user != null && String(user).trim() !== '';
+      if (answered) {
+        (q.grammarTags || []).forEach((t) => bumpTag(grammarTags, t, ok));
+        (q.topicTags || []).forEach((t) => bumpTag(topicTags, t, ok));
+      }
       const modKey = String(mod).split('_')[0];
       bumpModule(modules, modKey, ok);
       const itemId = normalizeItemId(q);
@@ -594,6 +599,9 @@ const AnalyticsStore = (() => {
       const merged = emptyProfile();
       merged.examsTaken = Math.max(a.examsTaken || 0, b.examsTaken || 0);
       merged.lastUpdated = Math.max(a.lastUpdated || 0, b.lastUpdated || 0);
+      // QA #94: both copies already contain the same attempts (each sync uploads the totals), so
+      // adding them doubled every counter on every sync ("1,280 q"). Keep the fuller copy.
+      const fuller = (l, r) => ((r.total || 0) > (l.total || 0) ? r : l);
       const mergeTags = (target, left, right) => {
         const tags = new Set([...Object.keys(left || {}), ...Object.keys(right || {})]);
         tags.forEach((tag) => {
@@ -603,8 +611,8 @@ const AnalyticsStore = (() => {
           else if (l && !r) target[tag] = { ...l };
           else {
             target[tag] = {
-              correct: (l.correct || 0) + (r.correct || 0),
-              total: (l.total || 0) + (r.total || 0),
+              correct: fuller(l, r).correct || 0,
+              total: fuller(l, r).total || 0,
               streak: Math.max(l.streak || 0, r.streak || 0),
             };
           }
@@ -622,8 +630,8 @@ const AnalyticsStore = (() => {
           else if (l && !r) target[id] = { ...l };
           else {
             target[id] = {
-              correct: (l.correct || 0) + (r.correct || 0),
-              total: (l.total || 0) + (r.total || 0),
+              correct: fuller(l, r).correct || 0,
+              total: fuller(l, r).total || 0,
               module: r.module || l.module || null,
               teil: r.teil ?? l.teil ?? null,
             };

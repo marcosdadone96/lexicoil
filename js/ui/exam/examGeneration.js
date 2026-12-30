@@ -1459,7 +1459,7 @@ function synthesizeLesenInstruction(part,lang){
   }
   if(teil===5){
     return de
-      ?`Lesen Sie den Text (z. B. eine Hausordnung oder Anweisungen) und die Aufgaben ${start} bis ${end}. Wählen Sie bei jeder Aufgabe die richtige Lösung a, b oder c.`
+      ?`Lesen Sie die Aufgaben ${start} bis ${end} und den Text dazu. Wählen Sie bei jeder Aufgabe die richtige Lösung a, b oder c.`
       :`Read the text and tasks ${start} to ${end}. Choose the correct answer a, b or c for each task.`;
   }
   return '';
@@ -1847,7 +1847,8 @@ function coalesceHorenPartSegments(part){
   const qs=(part.questions||[]).map(q=>({...q}));
   if(!qs.length&&!part.transcript)return;
   part.segments=[{
-    label:part.context||'Aufnahme 1',
+    // QA #66/#99: one recording needs its own title, not "Aufnahme 1" in every part.
+    label:part.context||part.textTitle||part.title||part.passage?.title||'Aufnahme',
     transcript:part.transcript||part.audioScript||'',
     questions:qs,
   }];
@@ -2116,8 +2117,11 @@ function applyPersonalExamPostprocess(d){
   const pp=getPartPostprocess();
   if(!pp)return d;
   let balanced=0;
+  // QA #78: answers are stored by letter. Once an exam has been saved its options must never
+  // move again, or correct answers become wrong when it is reopened.
+  const lockOrder=!!(d._savedId||d._fromSaved);
   const walkQuestions=(qs)=>{
-    if(!Array.isArray(qs)||!qs.length)return;
+    if(lockOrder||!Array.isArray(qs)||!qs.length)return;
     balanced+=balanceQuestionList(qs);
   };
   const fixAdsPart=(part)=>{
@@ -2292,7 +2296,7 @@ async function startQuick(mod){
   const prepMsg='Content is being prepared for this level. Try another language/level.';
   try{
     if(!engineReady())throw new Error('Content engine not loaded');
-    const skillMap={reading:['lesen'],listening:['horen'],writing:['schreiben'],gapfill:['lesen']};
+    const skillMap={reading:['lesen'],listening:['horen'],writing:['schreiben'],speaking:['sprechen'],gapfill:['lesen']};
     const skills=skillMap[mod]||['lesen'];
     // QA #56/#70: the question-bank assembly gives German quick modules a Lesen with no Teil 4
     // (and Teil 3 without text) and Schreiben tasks with no situation or points. The prepared
@@ -2304,6 +2308,12 @@ async function startQuick(mod){
       relabelMixedTopicExam(S.examData);
       S.examSource='library';
       renderExam();
+      return;
+    }
+    // Speaking tasks only exist in the prepared exams; the other sources would return another skill.
+    if(mod==='speaking'){
+      backToWorkspace('exams');
+      lcToast(prepMsg,'warn',6000);
       return;
     }
     if(typeof QuestionLibrary!=='undefined'&&QuestionLibrary.hasLibrary(S.subject,S.level)){

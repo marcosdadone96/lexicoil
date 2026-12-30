@@ -814,7 +814,7 @@ body>*:not(#pdf-export-container){display:none!important}
 .dash-custom-note{font-size:12px;font-weight:600;color:var(--text-muted);margin:0 0 16px;line-height:1.5;padding:10px 12px;border-radius:var(--radius-md);background:var(--brand-light);border:1px solid var(--border)}
 .dash-custom-actions{display:flex;gap:10px;flex-wrap:wrap}
 .dash-custom-actions .btn-start{flex:1;min-width:140px;margin:0}
-.goal-name{font-size:16px;font-weight:700;color:var(--text);line-height:1.25;white-space:normal;word-break:break-word}
+.goal-name{font-size:16px;font-weight:700;color:var(--text);line-height:1.25;white-space:normal;word-break:normal;overflow-wrap:normal}
 .goal-badges{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
 .goal-pill{font-size:10px;font-weight:700;padding:3px 8px;border-radius:6px;background:var(--bg3);color:var(--text-secondary);flex-shrink:0;letter-spacing:.02em}
 .goal-pill--level{background:var(--brand-light);color:var(--brand)}

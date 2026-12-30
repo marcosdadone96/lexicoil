@@ -133,11 +133,12 @@ check('claude-chat: body.model cannot pick the model', sentModel === 'claude-hai
 // ── vocab-cache ──────────────────────────────────────────────────────────────
 const vocab = require(FN('vocab-cache.js')).handler;
 const entry = { from: 'de', to: 'en', text: 'Haus', translation: 'something rude', source: 'ai' };
-const hasEntry = () => [...data.keys()].some((k) => k.startsWith('xlat:de:en:'));
+// PR #45: the shared cache is written by the server only, never by a client.
+const hasEntry = () => [...data.values()].some((v) => /something rude|"house"/.test(typeof v === 'string' ? v : JSON.stringify(v)));
 const v1 = await call(vocab, ev('PUT', entry));
-check('vocab-cache: an anonymous PUT cannot write the shared cache', v1.status === 401 && !hasEntry(), `${v1.status}`);
+check('vocab-cache: an anonymous PUT cannot write the shared cache', v1.status === 403 && !hasEntry(), `${v1.status}`);
 const v2 = await call(vocab, ev('PUT', { ...entry, translation: 'house' }, { email: 'free@example.com' }));
-check('vocab-cache: a signed-in PUT still saves', v2.status === 200 && v2.body.saved === true && hasEntry(), `${v2.status}`);
+check('vocab-cache: a signed-in PUT cannot write it either', v2.status === 403 && v2.body.saved === false && !hasEntry(), `${v2.status}`);
 
 console.log(failed ? `\n${failed} FAILED` : '\nall passed');
 process.exit(failed ? 1 : 0);

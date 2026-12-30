@@ -25,7 +25,7 @@ export function DemoSection() {
 
         <div className="mt-14 grid items-start gap-12 lg:grid-cols-2 lg:gap-16">
           <ProductFrame
-            url="app.lexicoil.com/workspace/goethe-b1"
+            url="lexicoil.com/app.html"
             caption="Goal workspace — Exams, Vocabulary, and Progress in one place"
           >
             <AppScreenshotWorkspace />
