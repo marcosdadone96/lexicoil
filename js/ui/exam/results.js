@@ -82,6 +82,11 @@ function enrichMatchingQFromPart(q, part) {
 
 function ansLabel(q, val, isDE) {
   if (!val) return '—';
+  // Some answer keys are stored in lower case: "Lösung: falsch".
+  if (/^(richtig|falsch|true|false|ja|nein|yes|no)$/i.test(String(val).trim()) && !FREE_TEXT_TYPES.has(q.type)) {
+    const w = String(val).trim();
+    return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+  }
   if (q.type === 'yn' || q.type === 'ja_nein') return val === 'J' || val === 'Ja' ? 'Ja' : val === 'N' || val === 'Nein' ? 'Nein' : val;
   if (q.type === 'rfn') return val === 'R' ? (isDE ? 'Richtig' : 'True') : val === 'F' ? (isDE ? 'Falsch' : 'False') : val === 'N' ? (isDE ? 'Nicht im Text' : 'Not in text') : val;
   if (q.type === 'person_multi') {
@@ -123,6 +128,24 @@ function getSchreibenAns(p){
   if(p.formFields)return p.formFields.map((_,i)=>document.getElementById(p.fieldId+'_'+i)?.value.trim()||'').join('\n');
   return document.getElementById(p.fieldId)?.value.trim()||'';
 }
+/** Scored tasks show their score in the detailed correction, not the "not scored" length hint. */
+function applyEvalsToCorrection(correction, writingEvals, speakingEvals, isDE) {
+  const idOf = (x) => String(x?.aufgabe ?? x?.teil ?? '');
+  const merge = (rows, evals) => rows?.forEach((row, i) => {
+    const ev = (evals || []).find((e) => idOf(e?.part || e?.partMeta) && idOf(e.part || e.partMeta) === idOf(row.part)) || (evals?.length === rows.length ? evals[i] : null);
+    if (ev?.score == null) return;
+    row.score = ev.score;
+    row.orientative = false;
+    row.note = ev.empty
+      ? ev.note
+      : ev.transcript
+        ? (isDE ? `Automatisch bewertet · ${ev.transcript.split(/\s+/).filter(Boolean).length} Wörter` : `Automatic score · ${ev.transcript.split(/\s+/).filter(Boolean).length} words`)
+        : row.note;
+  });
+  merge(correction.writingParts, writingEvals);
+  merge(correction.speakingParts, speakingEvals);
+  return correction;
+}
 function writingLengthHint(schreiben, writeAns, isDE) {
   const de = isDE ?? (S.examData?.lang === 'de');
   if (schreiben.formFields) {
@@ -133,8 +156,8 @@ function writingLengthHint(schreiben, writeAns, isDE) {
     const total = schreiben.formFields.length;
     const lengthOk = filled >= total;
     const note = de
-      ? `Orientativ: ${filled}/${total} Felder ausgefüllt${lengthOk ? ' (OK)' : ' (unvollständig)'}`
-      : `Orientative: ${filled}/${total} fields filled${lengthOk ? ' (OK)' : ' (incomplete)'}`;
+      ? `${filled}/${total} Felder ausgefüllt${lengthOk ? ' (OK)' : ' (unvollständig)'}`
+      : `${filled}/${total} fields filled${lengthOk ? ' (OK)' : ' (incomplete)'}`;
     return { words: filled, min: total, lengthOk, hint: note, note, orientative: true };
   }
   const words = writeAns.split(/\s+/).filter((x) => x).length;
@@ -144,16 +167,16 @@ function writingLengthHint(schreiben, writeAns, isDE) {
   let note;
   if (lengthOk) {
     note = de
-      ? `Orientativ: ${words} Wörter (ca. ${min} — Länge OK)`
-      : `Orientative: ${words} words (about ${min} — length OK)`;
+      ? `Länge: ${words} Wörter (ca. ${min} — Länge OK)`
+      : `Length: ${words} words (about ${min} — length OK)`;
   } else if (words >= min * 0.6) {
     note = de
-      ? `Orientativ: ${words}/${min} Wörter — etwas zu kurz`
-      : `Orientative: ${words}/${min} words — slightly short`;
+      ? `Länge: ${words}/${min} Wörter — etwas zu kurz`
+      : `Length: ${words}/${min} words — slightly short`;
   } else {
     note = de
-      ? `Orientativ: ${words}/${min} Wörter — zu kurz`
-      : `Orientative: ${words}/${min} words — too short`;
+      ? `Länge: ${words}/${min} Wörter — zu kurz`
+      : `Length: ${words}/${min} words — too short`;
   }
   return { words, min, lengthOk, hint: note, note, orientative: true };
 }
@@ -232,8 +255,8 @@ function buildCorrection(d, isDE, writeAns, speakAns, passPercent = 60) {
       if (p.segments?.length) {
         p.segments.forEach((s, si) => {
           const label = p.segments.length > 1
-            ? `${isDE ? 'Hörverstehen' : 'Listening'} — ${isDE ? 'Teil' : 'Part'} ${p.teil} (${s.label})`
-            : `${isDE ? 'Hörverstehen' : 'Listening'} — ${isDE ? 'Teil' : 'Part'} ${p.teil}`;
+            ? `${isDE ? 'Hören' : 'Listening'} — ${isDE ? 'Teil' : 'Part'} ${p.teil} (${s.label})`
+            : `${isDE ? 'Hören' : 'Listening'} — ${isDE ? 'Teil' : 'Part'} ${p.teil}`;
           pushQ(
             'horen',
             label,
@@ -252,7 +275,7 @@ function buildCorrection(d, isDE, writeAns, speakAns, passPercent = 60) {
         // Sin segments: questions[] es la fuente (H4 plano)
         pushQ(
           'horen',
-          `${isDE ? 'Hörverstehen' : 'Listening'} — ${isDE ? 'Teil' : 'Part'} ${p.teil}`,
+          `${isDE ? 'Hören' : 'Listening'} — ${isDE ? 'Teil' : 'Part'} ${p.teil}`,
           (p.questions || []).flatMap((q) => {
             if (!isAnswerKeyRenderable(q, p)) {
               registerInvalidGradingItem(d, meta, q);
@@ -266,7 +289,7 @@ function buildCorrection(d, isDE, writeAns, speakAns, passPercent = 60) {
       if (p.noteFields) {
         pushQ(
           'horen',
-          `${isDE ? 'Hörverstehen' : 'Listening'} — ${isDE ? 'Teil' : 'Part'} ${p.teil} (Notes)`,
+          `${isDE ? 'Hören' : 'Listening'} — ${isDE ? 'Teil' : 'Part'} ${p.teil} (Notes)`,
           p.noteFields.map((f) => {
             const user = (document.getElementById('note_' + f.id)?.value || '').trim();
             const ok = user.toLowerCase() === String(f.answer).trim().toLowerCase();
@@ -290,7 +313,7 @@ function buildCorrection(d, isDE, writeAns, speakAns, passPercent = 60) {
   if (d.lesen) {
     pushQ(
       'lesen',
-      isDE ? 'Leseverstehen' : 'Reading',
+      isDE ? 'Lesen' : 'Reading',
       d.lesen.questions.map((q, i) => {
         const user = S.answers['lesen_' + q.id];
         const ok = user === q.correct;
@@ -306,7 +329,7 @@ function buildCorrection(d, isDE, writeAns, speakAns, passPercent = 60) {
   if (d.horen) {
     pushQ(
       'horen',
-      isDE ? 'Hörverstehen' : 'Listening',
+      isDE ? 'Hören' : 'Listening',
       d.horen.questions.map((q, i) => {
         const user = S.answers['horen_' + q.id];
         const ok = user === q.correct;
@@ -359,16 +382,20 @@ function renderWritingAiBlock(wa, isDE) {
   const c = wa.correction;
   if (!c) return '';
   const basic = c.feedbackLevel === 'basic' || (!c.correctedText && c.errorCounts);
-  const title = basic ? 'Orientative AI feedback' : 'Your corrected text';
+  const taskNo = wa.aufgabe != null ? ` — ${isDE ? 'Aufgabe' : 'Task'} ${esc(String(wa.aufgabe))}` : '';
+  if (c.empty) {
+    return `<div class="writing-ai-block"><h4 style="font-size:13px;font-weight:700;margin:0 0 6px">${isDE ? 'Schreiben' : 'Writing'}${taskNo}</h4><p style="font-size:12px;color:var(--text-secondary);margin:0">${esc(c.note || '')}</p></div>`;
+  }
+  const title = (basic ? (isDE ? 'Automatisches Feedback' : 'Automatic feedback') : isDE ? 'Ihr korrigierter Text' : 'Your corrected text') + taskNo;
   let h = `<div class="writing-ai-block"><h4 style="font-size:13px;font-weight:700;margin:0 0 10px">${title}</h4>`;
   if (c.totalScore != null) {
-    h += `<p style="font-size:12px;color:var(--text-secondary);margin:0 0 8px">Orientative score: <b>${c.totalScore}%</b></p>`;
+    h += `<p style="font-size:12px;color:var(--text-secondary);margin:0 0 8px">${isDE ? 'Punktzahl (Richtwert)' : 'Score (a guide)'}: <b>${c.totalScore}%</b></p>`;
   }
   if (!basic && c.rubric && typeof c.rubric === 'object') {
     const rubricLabels = isDE
       ? { erfuellung: 'Erfüllung', kohaerenz: 'Kohärenz', wortschatz: 'Wortschatz', strukturen: 'Strukturen' }
       : { erfuellung: 'Task fulfilment', kohaerenz: 'Coherence', wortschatz: 'Vocabulary', strukturen: 'Structures' };
-    h += `<div style="font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px">Goethe rubric</div><ul style="font-size:12px;color:var(--text-secondary);line-height:1.65;padding-left:18px;margin:0 0 10px">`;
+    h += `<div style="font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px">${isDE ? 'Bewertung nach Kriterien' : 'Score by criterion'}</div><ul style="font-size:12px;color:var(--text-secondary);line-height:1.65;padding-left:18px;margin:0 0 10px">`;
     for (const [k, label] of Object.entries(rubricLabels)) {
       if (c.rubric[k] != null) h += `<li>${esc(label)}: ${c.rubric[k]}/${c.rubricMax?.[k] || 25}</li>`;
     }
@@ -376,7 +403,7 @@ function renderWritingAiBlock(wa, isDE) {
   }
   if (c.summary) h += `<p style="font-size:12px;color:var(--text-secondary);margin-bottom:10px">${esc(c.summary)}</p>`;
   if (basic && c.errorCounts && typeof c.errorCounts === 'object') {
-    h += `<div style="font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px">Errors by type</div><ul style="font-size:12px;color:var(--text-secondary);line-height:1.65;padding-left:18px;margin:0 0 10px">`;
+    h += `<div style="font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px">${isDE ? 'Fehler nach Art' : 'Errors by type'}</div><ul style="font-size:12px;color:var(--text-secondary);line-height:1.65;padding-left:18px;margin:0 0 10px">`;
     Object.entries(c.errorCounts).forEach(([k, v]) => {
       if (Number(v) > 0) h += `<li>${esc(k)}: ${v}</li>`;
     });
@@ -416,7 +443,6 @@ async function loadWritingAiCorrections(correction, d, isDE, entryId) {
       const id = String(p.aufgabe ?? p.teil ?? i + 1);
       const ev =
         d._writingEvals.find((e) => String(e.id) === id) ||
-        d._writingEvals[i] ||
         null;
       return {
         aufgabe: p.aufgabe ?? p.teil,
@@ -476,7 +502,7 @@ function renderCorrectionHtml(corr, d, isDE, passPercent = 60) {
   corr.parts.forEach((sec) => {
     html += `<div class="corr-mod"><h3>${sec.title}</h3>`;
     sec.items.forEach((it) => {
-      html += `<div class="corr-row ${it.ok ? 'ok' : 'bad'}"><div class="corr-q">${it.ok ? '✓' : '✗'} ${it.q}</div><div class="corr-ans">${isDE ? 'Ihre Antwort' : 'Your answer'}: <b>${esc(it.yours)}</b></div>${it.ok ? '' : `<div class="corr-fix">${isDE ? 'Richtig' : 'Correct'}: ${esc(it.correct)}</div>`}</div>`;
+      html += `<div class="corr-row ${it.ok ? 'ok' : 'bad'}"><div class="corr-q">${it.ok ? '✓' : '✗'} ${it.q}</div><div class="corr-ans">${isDE ? 'Ihre Antwort' : 'Your answer'}: <b>${esc(it.yours)}</b></div>${it.ok ? '' : `<div class="corr-fix">${isDE ? 'Lösung' : 'Correct answer'}: ${esc(it.correct)}</div>`}</div>`;
     });
     html += '</div>';
   });
@@ -492,11 +518,11 @@ function renderCorrectionHtml(corr, d, isDE, passPercent = 60) {
     }
     html += '</div>';
   };
-  const writingProHint = `<p class="writing-pro-hint" style="font-size:11px;color:var(--text-muted);margin-top:10px;font-style:italic">AI writing correction (1 credit) — sign in free</p>`;
+  const writingProHint = `<p class="writing-pro-hint" style="font-size:11px;color:var(--text-muted);margin-top:10px;font-style:italic">${isDE ? 'Anmelden, um die Korrektur zu sehen' : 'Sign in free to see the correction'}</p>`;
   const writingAiHost = `<div id="writingAiHost" class="writing-ai-host"></div>`;
   const showWritingAi = typeof canUseWritingCorrection === 'function' && canUseWritingCorrection();
   if (corr.writingParts?.length) {
-    corr.writingParts.forEach((wp) => renderWritePart(wp, `${isDE ? 'Schreiben' : 'Writing'} — Aufgabe ${wp.part.aufgabe}`));
+    corr.writingParts.forEach((wp) => renderWritePart(wp, `${isDE ? 'Schreiben — Aufgabe' : 'Writing — Task'} ${wp.part.aufgabe ?? wp.part.teil}`));
     html += showWritingAi ? writingAiHost : writingProHint;
   } else if (corr.writing && d.schreiben) {
     html += `<div class="corr-mod"><h3>${isDE ? 'Schreiben' : 'Writing'} · ${corr.writing.score}%</h3><div class="corr-row ${passOk(corr.writing.score) ? 'ok' : 'bad'}"><div class="corr-ans">${esc(corr.writing.note)}</div></div>`;
@@ -538,7 +564,21 @@ function renderCorrectionHtml(corr, d, isDE, passPercent = 60) {
   html += '</div>';
   return html;
 }
+// One submission at a time, and a failure never leaves the learner on the loading screen:
+// the answers are still in the exam form, so go back there and say so.
+let _submittingExam=false;
 async function submitExam(){
+  if(_submittingExam)return;
+  _submittingExam=true;
+  try{await gradeAndShowExam();}
+  catch(err){
+    console.error('[submitExam]',err);
+    hideAll();show('examScreen');
+    const de=S.examData?.lang==='de';
+    if(typeof lcToast==='function')lcToast(de?'Die Prüfung konnte nicht ausgewertet werden. Ihre Antworten sind noch da — bitte geben Sie sie erneut ab.':'The exam could not be scored. Your answers are still here — please submit again.','warn',9000);
+  }finally{_submittingExam=false;}
+}
+async function gradeAndShowExam(){
   const d=S.examData;if(!d)return;
   const isDE=d.lang==='de';
   const isDemo=!!d.demo||!!S.isDemo;
@@ -558,10 +598,11 @@ async function submitExam(){
     const examSavedId=d._savedId||d._flightId;
     if(examSavedId){
       try{
-        serverTimerResult=await finishOfficialExamTimer({
+        // The server clock is a cross-check: never keep the learner waiting for it.
+        serverTimerResult=await Promise.race([finishOfficialExamTimer({
           examSavedId,
           timerSessionId:S.officialTimerSession.timerSessionId,
-        });
+        }),new Promise(r=>setTimeout(()=>r(null),8000))]);
       }catch(_){}
     }
   }
@@ -639,6 +680,12 @@ async function submitExam(){
         });
         writingEvals=prodEval.schreibenEvals||[];
         speakingEvals=prodEval.sprechenEvals||[];
+        if(prodEval.ok&&PEC?.fillEmptyTasks){
+          writingEvals=PEC.fillEmptyTasks(writingEvals,d.schreibenParts,getSchreibenAns,isDE);
+          speakingEvals=PEC.fillEmptyTasks(speakingEvals,d.sprechenParts,p=>document.getElementById(p.fieldId)?.value,isDE);
+          prodEval.schreiben=writingEvals;
+          prodEval.sprechen=speakingEvals;
+        }
         if(prodEval.ok&&MG){
           moduleResults=PEC?PEC.applyProductionEvalToModules(moduleResults,prodEval,passPercent,MG):moduleResults;
           if(usePoints&&MG){
@@ -710,7 +757,7 @@ async function submitExam(){
     LcAnalytics.trackExamCompleted(d.lang||S.subject,d.level||S.level,displayScore,{exam_type:d.vocabPersonal?'personalized':(S.mode||'official')});
   }
   const moduleScores=MG?MG.legacyFlatScores(moduleResults):{};
-  const correction=buildCorrection(d,isDE,writeAns,speakAns,passPercent);
+  const correction=applyEvalsToCorrection(buildCorrection(d,isDE,writeAns,speakAns,passPercent),d._writingEvals,speakingEvals,isDE);
   let savedWords=[...(S.examSavedWords||[])];
   S.lastMarkedWords=S.activeSession?.markedWords?[...S.activeSession.markedWords]:[];
   const entry={id:Date.now(),date:new Date().toISOString(),topic:d.topic,level:d.level,lang:d.lang,score:displayScore,moduleScores,moduleResults,passPercentPerModule:passPercent,modulesPassed:summary.modulesPassed,modulesEvaluated:summary.modulesEvaluated,totalModules:summary.totalModules,globalPassed:summary.globalPassed,modularGrading:modular,gradingScope:summary.gradingScope||gradingScope,wholeExamGrading:wholeExam?{writtenPoints:summary.writtenPoints,writtenMax:summary.writtenMax,writtenMin:summary.writtenMin,speakingPoints:summary.speakingPoints,speakingMax:summary.speakingMax,speakingMin:summary.speakingMin}:null,mode:normalizeMode(S.mode),demo:!!d.demo,guidedDemo:!!d.guidedDemo,correction,savedWords,markedWords:S.lastMarkedWords.map(m=>m.word),examSource:S.examSource||null,poolId:S.examData?.poolId||null,invalidItems:d._invalidItems||[],writingEvals:d._writingEvals||null,speakingEvals:speakingEvals||null,productionEvalFromCache:!!d._productionEvalFromCache,serverTimeExceeded:!!serverTimerResult?.serverTimeExceeded,serverTimerValidated:!!serverTimerResult?.validated,serverElapsedSec:serverTimerResult?.serverElapsedSec??null,serverLimitSec:serverTimerResult?.serverLimitSec??null};
@@ -752,9 +799,25 @@ async function submitExam(){
   renderResults(displayScore,moduleResults,d,isDE,writeAns,speakAns,entry.id,correction,speakingEvals,savedWords,S.lastMarkedWords,entry,summary);
 }
 
+/** Weak parts inside modules that were passed: "well done" alone hid a Teil with 1 of 5 right. */
+function resultsWeakTeile(correction,passPercent,isDE){
+  const rows=[];
+  (correction?.parts||[]).forEach(s=>{
+    if(!s.items?.length||s.items.every(i=>!i.yours||i.yours==='—'))return;
+    const ok=s.items.filter(i=>i.ok).length;
+    const pct=Math.round(ok/s.items.length*100);
+    if(pct<passPercent)rows.push({pct,label:s.title,score:isDE?`${ok} von ${s.items.length} richtig`:`${ok} of ${s.items.length} correct`});
+  });
+  const scored=(list,name)=>(list||[]).forEach(r=>{
+    if(r.score!=null&&!r.orientative&&r.score<passPercent)rows.push({pct:r.score,label:`${name} ${r.part?.aufgabe??r.part?.teil??''}`,score:`${r.score}%`});
+  });
+  scored(correction?.writingParts,isDE?'Schreiben — Aufgabe':'Writing — Task');
+  scored(correction?.speakingParts,isDE?'Sprechen — Teil':'Speaking — Part');
+  return rows.sort((a,b)=>a.pct-b.pct).slice(0,6);
+}
 function getResultsWeakModules(moduleResults,passPercent,isDE){
   if(typeof ModuleGrading!=='undefined')return ModuleGrading.weakModules(moduleResults,passPercent,isDE);
-  const labels={lesen:isDE?'Leseverstehen':'Reading',horen:isDE?'Hörverstehen':'Listening',gapfill:'Gap-Fill',schreiben:isDE?'Schreiben':'Writing',sprechen:isDE?'Sprechen':'Speaking'};
+  const labels={lesen:isDE?'Lesen':'Reading',horen:isDE?'Hören':'Listening',gapfill:'Gap-Fill',schreiben:isDE?'Schreiben':'Writing',sprechen:isDE?'Sprechen':'Speaking'};
   return Object.entries(moduleResults||{}).filter(([,v])=>v?.evaluated&&v.scorePct!=null&&v.scorePct<passPercent).map(([k,v])=>({label:labels[k]||k,score:v.scorePct})).sort((a,b)=>a.score-b.score);
 }
 function getResultsRecommendedAction(score,summary,mods,deckN,practiceMode,passPercent){
@@ -770,14 +833,20 @@ function getResultsRecommendedAction(score,summary,mods,deckN,practiceMode,passP
   if(weak.length)return{title:t('Practice your weak modules','Schwache Module üben'),desc:t(`Focus on ${weak.map(w=>w.label).join(', ')} in practice mode and save words you miss.`,`Üben Sie ${weak.map(w=>w.label).join(', ')} im Übungsmodus und speichern Sie unbekannte Wörter.`),cta:t('Practice again →','Erneut üben →'),run:()=>startMockExam('practice')};
   if(summary?.gradingScope==='whole-exam'&&!summary.globalPassed&&evaluated>=total)return{title:t('Retake in practice mode','Im Übungsmodus wiederholen'),desc:t('Practice written and speaking — both thresholds must be met.','Üben Sie den schriftlichen und den mündlichen Teil — beide Schwellen müssen erreicht werden.'),cta:t('Practice exam →','Übungsprüfung →'),run:()=>startMockExam('practice')};
   if(total>0&&evaluated<total)return{title:t('Complete the unscored modules','Nicht bewertete Module abschließen'),desc:t('Some modules were not scored. Answer every module to get a full result.','Einige Module wurden nicht bewertet. Bearbeiten Sie alle Module für ein vollständiges Ergebnis.'),cta:t('Practice exam →','Übungsprüfung →'),run:()=>startMockExam('practice')};
-  if(score<passPercent)return{title:t('Retake in practice mode','Im Übungsmodus wiederholen'),desc:t('Save difficult words as you go — they become your personalized study plan.','Speichern Sie schwierige Wörter — daraus entsteht Ihr persönlicher Lernplan.'),cta:t('Practice exam →','Übungsprüfung →'),run:()=>startMockExam('practice')};
+  if(score<passPercent)return{title:t('Retake in practice mode','Im Übungsmodus wiederholen'),desc:t('Save difficult words as you go and review them with flashcards.','Speichern Sie schwierige Wörter und wiederholen Sie sie mit Karteikarten.'),cta:t('Practice exam →','Übungsprüfung →'),run:()=>startMockExam('practice')};
   return{title:t('Take another mock exam','Weitere Probeprüfung'),desc:t('Keep building exam readiness with another official-format test.','Bereiten Sie sich mit einer weiteren Prüfung im offiziellen Format vor.'),cta:t('Next exam →','Nächste Prüfung →'),run:()=>startMockExam('official')};
 }
 function renderVocabGameSection(entry,isDE){
   const intersection=entry?.vocabInExam||[];
   const notInExam=entry?.vocabNotInExam||[];
   if(!intersection.length&&!notInExam.length)return '';
-  const lang={
+  const lang=isDE?{
+    title:'Ihr Wortschatz in dieser Prüfung',
+    found:'Ihre Wörter, die vorkamen',
+    notFound:'Ihre Wörter, die nicht vorkamen',
+    gamePrompt:'Erinnern Sie sich?',
+    none:'Keines Ihrer gespeicherten Wörter kam in dieser Prüfung vor.',
+  }:{
     title:'Your vocabulary in this exam',
     found:'Your words that appeared',
     notFound:'Your words that did NOT appear',
@@ -832,7 +901,7 @@ function renderResults(score,moduleResults,d,isDE,writeAns,speakAns,entryId,corr
   const heroSub=displayInfo?.heroSub??(wholeExam&&MG?MG.wholeExamHeroSub(summary,isDE):modular&&summary.informativeScorePct!=null?(isDE?`Ø bewertete Module: ${summary.informativeScorePct}% · Schwelle ${passPercent}% pro Modul`:`Avg scored modules: ${summary.informativeScorePct}% · ${passPercent}% pass per module`):modular?(isDE?`Schwelle ${passPercent}% pro Modul`:`${passPercent}% pass per module`):'');
   const corrHtml=correction?renderCorrectionHtml(correction,d,isDE,passPercent):'';
   const speakHtml=typeof renderSpeakingResultsHtml==='function'?renderSpeakingResultsHtml(speakingEvals,isDE):'';
-  const labels=MG?.MODULE_LABELS?.[isDE?'de':'en']||{lesen:isDE?'Leseverstehen':'Reading',horen:isDE?'Hörverstehen':'Listening',schreiben:isDE?'Schreiben':'Writing',sprechen:isDE?'Sprechen':'Speaking',gapfill:'Gap-Fill'};
+  const labels=MG?.MODULE_LABELS?.[isDE?'de':'en']||{lesen:isDE?'Lesen':'Reading',horen:isDE?'Hören':'Listening',schreiben:isDE?'Schreiben':'Writing',sprechen:isDE?'Sprechen':'Speaking',gapfill:'Gap-Fill'};
   let modCards='';
   const msColor=(v)=>MG?MG.scoreColor(v,passPercent):(v>=passPercent?'var(--green)':v>=passPercent-10?'var(--warning,var(--orange))':v>=passPercent-20?'var(--orange)':'var(--red)');
   for(const key of['lesen','horen','gapfill','schreiben','sprechen']){
@@ -863,11 +932,13 @@ function renderResults(score,moduleResults,d,isDE,writeAns,speakAns,entryId,corr
   const deckN=getProfileFlashcards().length;
   const savedWords=savedWordsOverride||S.examSavedWords||[];
   const weakMods=wholeExam?[]:getResultsWeakModules(mods,passPercent,isDE);
-  const weakHtml=wholeExam?wholeExamSummaryHtml:weakMods.length?`<div class="results-detail"><h4>${isDE?'Schwache Bereiche':'Weak areas'}</h4><ul class="results-weak-list">${weakMods.map(w=>`<li>${esc(w.label)} — ${w.score}%</li>`).join('')}</ul></div>`:`<div class="results-detail"><h4>${isDE?'Schwache Bereiche':'Weak areas'}</h4><p class="u-text-xs u-text-secondary">${(summary?.modulesEvaluated??0)===0?(isDE?'Noch kein Modul bewertet.':'No module scored yet.'):isDE?'Gute Leistung in den bewerteten Modulen.':'Strong performance across scored modules.'}</p></div>`;
+  const weakTeile=resultsWeakTeile(correction,passPercent,isDE);
+  const weakTeileHtml=weakTeile.length?`<div class="results-detail"><h4>${isDE?'Schwache Teile':'Weak parts'}</h4><ul class="results-weak-list">${weakTeile.map(w=>`<li>${esc(w.label)} — ${esc(w.score)}</li>`).join('')}</ul></div>`:'';
+  const weakHtml=wholeExam?wholeExamSummaryHtml:!weakMods.length&&weakTeileHtml?'':weakMods.length?`<div class="results-detail"><h4>${isDE?'Schwache Bereiche':'Weak areas'}</h4><ul class="results-weak-list">${weakMods.map(w=>`<li>${esc(w.label)} — ${w.score}%</li>`).join('')}</ul></div>`:`<div class="results-detail"><h4>${isDE?'Schwache Bereiche':'Weak areas'}</h4><p class="u-text-xs u-text-secondary">${(summary?.modulesEvaluated??0)===0?(isDE?'Noch kein Modul bewertet.':'No module scored yet.'):isDE?'Gute Leistung in den bewerteten Modulen.':'Strong performance across scored modules.'}</p></div>`;
   const markedList=markedWordsOverride||S.lastMarkedWords||[];
   const markedPosCls=typeof markedWordPosClass==='function'?markedWordPosClass:(w=>'');
   const markedHtml=markedList.length?`<div class="results-detail results-marked"><h4>${isDE?'Markierte Wörter nachsehen':'Review the words you marked'}</h4><p style="font-size:12px;font-weight:600;color:var(--text-secondary);margin-bottom:10px">${isDE?'Im Official-Modus wurden markierte Wörter hier übersetzt — speichere sie optional in deinem Deck. Farben zeigen Wortart (Nomen, Verb …).':'In official mode, marked words are translated here — save any you want to your deck. Colors show word type (noun, verb …).'}</p>${markedList.map((m,i)=>{const w=typeof m==='string'?m:m.word;const posCls=markedPosCls(w);return`<div class="marked-word-row" id="markedRow_${i}"><span class="marked-word${posCls}">${esc(w)}</span><div class="marked-trans" id="markedTrans_${i}"><button type="button" class="btn-sm" onclick="expandMarkedWord('${encodeURIComponent(w)}',${i})">${isDE?'Übersetzung zeigen':'Show translation'}</button></div></div>`;}).join('')}</div>`:'';
-  const vocabHtml=savedWords.length?`<div class="results-detail"><h4>Vocabulary detected</h4><ul class="results-vocab-list">${savedWords.slice(0,12).map(w=>`<li>${esc(w)}</li>`).join('')}${savedWords.length>12?`<li>+${savedWords.length-12} more</li>`:''}</ul></div>`:(isPracticeMode()?`<div class="results-detail"><h4>Vocabulary detected</h4><p class="u-text-xs u-text-secondary">Words you saved during practice appear in your deck.</p></div>`:'');
+  const vocabHtml=savedWords.length?`<div class="results-detail"><h4>${isDE?'Gespeicherte Wörter':'Saved words'}</h4><ul class="results-vocab-list">${savedWords.slice(0,12).map(w=>`<li>${esc(w)}</li>`).join('')}${savedWords.length>12?`<li>+${savedWords.length-12} more</li>`:''}</ul></div>`:(isPracticeMode()?`<div class="results-detail"><h4>${isDE?'Gespeicherte Wörter':'Saved words'}</h4><p class="u-text-xs u-text-secondary">${isDE?'Wörter, die Sie beim Üben speichern, finden Sie in Ihrem Wortschatz.':'Words you save while practising appear in your deck.'}</p></div>`:'');
   const vocabGameHtml=renderVocabGameSection(histEntry,isDE);
   const goalForBatch=getActiveGoal();
   const batchPlan=
@@ -875,7 +946,7 @@ function renderResults(score,moduleResults,d,isDE,writeAns,speakAns,entryId,corr
       ?VocabBatching.getActivityPlan(goalForBatch,'personal',S.lastPersonalConfig?.skills||['lesen'])||goalForBatch?.vocabPlan
       :null;
   const batchCov=batchPlan?VocabBatching.coverage(batchPlan):null;
-  const nextBatchHtml=batchPlan&&batchCov&&!batchCov.finished?`<div class="results-detail"><h4>Vocabulary batches</h4><p class="u-text-xs u-text-secondary">${esc(VocabBatching.summary(batchPlan,S.subject||goalForBatch?.subject))}</p><button type="button" class="btn-sm accent" onclick="generateNextVocabBatch('${goalForBatch.id}')">Next batch →</button></div>`:'';
+  const nextBatchHtml=batchPlan&&batchCov&&!batchCov.finished?`<div class="results-detail"><h4>${isDE?'Wortschatz in Gruppen':'Vocabulary batches'}</h4><p class="u-text-xs u-text-secondary">${esc(VocabBatching.summary(batchPlan,S.subject||goalForBatch?.subject))}</p><button type="button" class="btn-sm accent" onclick="generateNextVocabBatch('${goalForBatch.id}')">${isDE?'Nächste Gruppe →':'Next batch →'}</button></div>`:'';
   const act=getResultsRecommendedAction(displayScore,summary,mods,deckN,isPracticeMode(),passPercent);
   _coachAction=act.run;
   const isDemoSession=!!d.guidedDemo;
@@ -889,7 +960,7 @@ function renderResults(score,moduleResults,d,isDE,writeAns,speakAns,entryId,corr
       ?(isDE?'Modul abgeschlossen.':'Module complete.')
       :(isDE?'Offizielle Prüfung abgeschlossen.':'Official exam complete.');
   const loopMsg=isPracticeMode()
-    ?`${doneLbl} ${isDE?'Die gespeicherten Wörter fließen in Ihren persönlichen Lernplan ein.':'Words you saved become evidence for your personalized study plan.'}`
+    ?`${doneLbl} ${isDE?'Die gespeicherten Wörter finden Sie in Ihrem Wortschatz: Üben Sie sie dort mit Karteikarten und Quiz.':'The words you saved are in your vocabulary: practise them there with flashcards and quizzes.'}`
     :markedList.length
       ?(isDE
         ?`${doneLbl} Sehen Sie sich unten die ${markedList.length} markierten Wörter an und speichern Sie sie für Ihr persönliches Training.`
@@ -916,11 +987,12 @@ function renderResults(score,moduleResults,d,isDE,writeAns,speakAns,entryId,corr
       ${heroSub?`<div class="res-sub" style="font-size:12px;color:var(--text-secondary);margin-top:6px">${heroSub}</div>`:''}
     </div>
     <div class="results-loop">
-      <h4>${isDE?'Jeder Fehler wird zu Ihrer nächsten Lektion':'Every mistake becomes your next lesson'}</h4>
+      <h4>${isDE?'Wie es weitergeht':'What comes next'}</h4>
       <p>${loopMsg}</p>
     </div>
     <div class="module-scores-grid">${modCards}</div>
     ${weakHtml}
+    ${weakTeileHtml}
     ${vocabGameHtml}
     ${nextBatchHtml}
     ${markedHtml}
@@ -938,8 +1010,8 @@ function renderResults(score,moduleResults,d,isDE,writeAns,speakAns,entryId,corr
     <div style="display:flex;gap:9px;flex-wrap:wrap;margin-top:22px">
       <button class="btn-sm accent" onclick="saveCurrentExam()">${isDE?'Prüfung speichern':'Save exam'}</button>
       <button class="btn-sm" onclick="shareExamUrl()">${isDE?'Link kopieren':'Copy exam link'}</button>
-      ${isPracticeMode()&&savedWords.length?`<button class="btn-sm" onclick="goFlashcards()">Review ${savedWords.length} session words</button>`:''}
-      <button class="btn-sm" onclick="downloadCorrectionPdf(S.lastResults.score,S.lastResults.mods,S.lastResults.d,S.lastResults.isDE,S.lastResults.correction,S.lastResults.speakingEvals)">${isDE?'PDF herunterladen':'Download PDF'}${typeof isPro==='function'&&!isPro()?' (Pro)':(typeof isPro==='function'&&isPro()&&typeof aiCreditCostSuffix==='function'&&!S.lastResults?.correction?.grammarCoaching?aiCreditCostSuffix('grammar_coaching'):'')}</button>
+      ${isPracticeMode()&&savedWords.length?`<button class="btn-sm" onclick="goFlashcards()">${isDE?`${savedWords.length} Wörter wiederholen`:`Review ${savedWords.length} session words`}</button>`:''}
+      ${typeof LcAiMode!=='undefined'&&!LcAiMode.aiLive()&&!(typeof isPro==='function'&&isPro())?'':`<button class="btn-sm" onclick="downloadCorrectionPdf(S.lastResults.score,S.lastResults.mods,S.lastResults.d,S.lastResults.isDE,S.lastResults.correction,S.lastResults.speakingEvals)">${isDE?'PDF herunterladen':'Download PDF'}${typeof isPro==='function'&&!isPro()?' (Pro)':(typeof isPro==='function'&&isPro()&&typeof aiCreditCostSuffix==='function'&&!S.lastResults?.correction?.grammarCoaching?aiCreditCostSuffix('grammar_coaching'):'')}</button>`}
       <button class="btn-sm" onclick="goHistory()">${isDE?'Fortschritt ansehen':'View progress'}</button>
       <button class="btn-sm" onclick="goHome()">${isDE?'Übersicht':'Dashboard'}</button>
     </div>`;

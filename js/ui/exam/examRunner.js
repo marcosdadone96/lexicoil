@@ -496,7 +496,7 @@ function renderHorenPictureMatchQuestion(q,num,mod,part,ui,isPrac,pictureKeys){
   h+=`<div class="pt-match-pills">`;
   keys.forEach(letter=>{
     const sel=saved===letter;
-    h+=`<button type="button" class="pt-letter-pill${sel?' selected':''}" onclick='ptSetMatch(${jsLit(ak)},${jsLit(letter)},this)'>${letter}</button>`;
+    h+=`<button type="button" class="pt-letter-pill${sel?' selected':''}" aria-pressed="${sel}" onclick='ptSetMatch(${jsLit(ak)},${jsLit(letter)},this)'>${letter}</button>`;
   });
   h+=`</div>${adminQuestionReviewHtml(q,part)}</div>`;
   return h;
@@ -559,7 +559,7 @@ function renderGoetheLesenPart(part,pi,isPrac,ui){
       h+=`<div class="pt-match-pills">`;
       adLetters.forEach(letter=>{
         const sel=saved===letter;
-        h+=`<button type="button" class="pt-letter-pill${sel?' selected':''}" onclick='ptSetMatch(${jsLit(ak)},${jsLit(letter)},this)'>${letter}</button>`;
+        h+=`<button type="button" class="pt-letter-pill${sel?' selected':''}" aria-pressed="${sel}" onclick='ptSetMatch(${jsLit(ak)},${jsLit(letter)},this)'>${letter}</button>`;
       });
       h+=`</div>${adminQuestionReviewHtml(item,part)}</div>`;
     });
@@ -673,6 +673,8 @@ function renderGoetheHorenPart(part,pi,isPrac,ui){
   let h=`<section class="module-wrap"><div class="module-tag tag-horen">${modLabel} — ${teilLabel} ${part.teil}</div><div class="off-instr">${esc(part.instruction)}</div>`;
   if(part.context)h+=`<p class="module-desc">${esc(part.context)}</p>`;
   if(part.speakers)h+=`<p class="module-desc" style="font-size:11px"><b>${part.speakers.map((s)=>esc(s)).join(' · ')}</b></p>`;
+  // A Teil with a single recording was titled just "Aufnahme"; use the name Goethe gives the task.
+  const segTitle=(seg)=>(ui.lang==='de'&&part.segments.length===1&&/^Aufnahme(\s*1)?$/i.test(String(seg.label||'').trim())&&{2:'Vortrag',3:'Gespräch',4:'Diskussion'}[Number(part.teil)])||seg.label;
   const renderListen=(id,label)=>{
     const rem=S['listenPlays_'+id]??plays;
     const playTxt=ui.hearIntro(plays);
@@ -692,8 +694,8 @@ function renderGoetheHorenPart(part,pi,isPrac,ui){
   };
   if(part.segments){
     part.segments.forEach((seg,si)=>{
-      h+=`<h3 style="font-size:13px;font-weight:700;margin:14px 0 8px">${esc(seg.label)}</h3>`;
-      h+=renderListen(pi+'_'+si,seg.label);
+      h+=`<h3 style="font-size:13px;font-weight:700;margin:14px 0 8px">${esc(segTitle(seg))}</h3>`;
+      h+=renderListen(pi+'_'+si,segTitle(seg));
       if(seg.speakerLegend?.length){
         const spLbl=ui.lang==='de'?'Sprecher':'Speakers';
         h+=`<p class="module-desc" style="font-size:12px;margin:8px 0 12px"><b>${spLbl}:</b> ${esc(seg.speakerLegend.join(' · '))}</p>`;
@@ -771,10 +773,13 @@ function renderGoetheExam(d,isPrac,isQ){
   }
   if(d.modules?.horen&&horenParts.length){
     secs+=renderGoetheModIntro(d.modules.horen,ui.listening,ui);
+    let usedPlays={};
+    try{usedPlays=JSON.parse(S._resumeFieldValues?.__plays||'{}');}catch(_){}
+    const playsLeft=(k,max)=>Number.isFinite(usedPlays[k])?Math.max(0,Math.min(max,usedPlays[k])):max;
     horenParts.forEach((p,i)=>{
       normalizeHorenPlays(p,d);
-      S['listenPlays_'+i]=p.plays||2;
-      if(p.segments)p.segments.forEach((s,si)=>{S['listenPlays_'+i+'_'+si]=p.plays||2;});
+      S['listenPlays_'+i]=playsLeft('listenPlays_'+i,p.plays||2);
+      if(p.segments)p.segments.forEach((s,si)=>{S['listenPlays_'+i+'_'+si]=playsLeft('listenPlays_'+i+'_'+si,p.plays||2);});
       secs+=renderGoetheHorenPart(p,i,isPrac,ui);
     });
   }
@@ -844,15 +849,15 @@ async function playListeningPassage(id,ui,opts={}){
   const updateControls=(playing)=>{
     if(!btn)return;
     btn.disabled=!!playing||remaining()<=0;
-    if(playing){btn.textContent='■ Playing…';return;}
+    if(playing){btn.textContent=examLang==='de'?'■ Läuft …':'■ Playing…';return;}
     if(remaining()<=0)btn.textContent=ui?.noPlays||'No plays left';
     else btn.textContent=`${ui?.play||'Play'} (${remaining()})`;
   };
   const finish=(ok)=>{
     _listeningInFlight.delete(playsKey);
     stopWave();updateControls(false);
-    if(!ok&&info)info.textContent='Audio could not start. Your play was not used — please try again.';
-    if(!ok&&typeof notify==='function')notify('Audio could not start. Your play was not used.','warn',6000);
+    if(!ok&&info)info.textContent=examLang==='de'?'Das Audio konnte nicht starten. Der Versuch zählt nicht. Bitte noch einmal versuchen.':'Audio could not start. Your play was not used — please try again.';
+    if(!ok&&typeof notify==='function')notify(examLang==='de'?'Das Audio konnte nicht starten. Der Versuch zählt nicht.':'Audio could not start. Your play was not used.','warn',6000);
     if(typeof LcAnalytics!=='undefined'){const _ap={lang:examLang,level:S.level,exam_type:'listening'};if(ok)LcAnalytics.trackAudioPlaySucceeded(_ap);else LcAnalytics.trackAudioPlayFailed(_ap);}
     if(opts.onDone)opts.onDone(remaining(),ok);
     return ok;
@@ -958,7 +963,7 @@ function renderExam(){
     const qm=S.quickMod;
     const lbl=qm?'Quick '+qm:(isPracticeMode()?'Practice exam':'Official exam');
     const d0=S.examData||{};
-    ActivityTrack.beginSession(qm?'quick':'exam',goal?.id||S.activeGoalId,lbl,String(d0.id||d0.examId||d0._flightId||d0._savedId||'')+'|'+(qm||''));
+    ActivityTrack.beginSession(qm?'quick':'exam',goal?.id||S.activeGoalId,lbl,String(d0.id||d0.examId||d0._flightId||d0._savedId||'')+'|'+(qm||''),S._resumeFieldValues?.__sec);
   }
   S.examSavedWords=[];
   S._passageMeta={};
@@ -986,7 +991,7 @@ function renderExam(){
   const officialH=isOffMode?`<div class="exam-official-banner exam-mode-banner"><b>${isDE?'Prüfungsmodus':'Official mode'}:</b> ${isDE?'Tippen Sie auf ein Wort, um es zu markieren (nochmal tippen = entfernen). Keine Übersetzungen während der Prüfung — markierte Wörter sehen Sie danach in den Ergebnissen.':'Tap a word to mark it (tap again to unmark). No translations during the exam — review marked words on the results screen.'}</div>`:'';
   const demoH=d.guidedDemo?`<div class="demo-banner"><b>5-minute product demo</b> — Experience every module at reduced volume. Click words you miss to see vocabulary detection.</div>`:'';
   const uiLang=typeof resolveVocabUiLang==='function'?resolveVocabUiLang():'en';
-  const langH=isPrac&&!isQ?`<div class="exam-lang-toolbar"><span class="exam-lang-label">${isDE?'Übersetzen:':'Translate to:'}</span>${vocabUiLangs(d.lang||S.subject).map(l=>`<button type="button" class="vt-lb ex-lb${uiLang===l.code?' active':''}" data-lang="${l.code}" onclick="setVocabUiLang('${l.code}',this)">${l.l}</button>`).join('')}</div>`:'';
+  const langH=isPrac?`<div class="exam-lang-toolbar"><span class="exam-lang-label">${isDE?'Übersetzen:':'Translate to:'}</span>${vocabUiLangs(d.lang||S.subject).map(l=>`<button type="button" class="vt-lb ex-lb${uiLang===l.code?' active':''}" data-lang="${l.code}" onclick="setVocabUiLang('${l.code}',this)">${l.l}</button>`).join('')}</div>`:'';
   let secs='';
   // Quick modules run through here too: the branches below only understand the legacy
   // singular shapes (d.lesen/d.horen/…), which library-built exams do not have — they carry
@@ -1038,7 +1043,7 @@ function renderExam(){
   const fromPool=!!(d.poolSource||S.examSource==='pool'||S.examSource==='part'||S.examSource==='library');
   const isPool=fromQuestionLibrary||fromPool;
   const isPersonal=!!d.vocabPersonal;
-  const bc=isDemo?'demo':isPool?'pool':isPersonal?'vocab':isQ?'quick':isPrac?'practice':'official',bl=isDemo?'Demo Exam':fromQuestionLibrary?'From library':fromPool?'From pool':isPersonal?'Personal Mock':isQ?('Quick: '+S.quickMod):isPrac?'Practice':'Official Exam';
+  const bc=isDemo?'demo':isPool?'pool':isPersonal?'vocab':isQ?'quick':isPrac?'practice':'official',isDeEx=resolveExamLang(d,S.subject)==='de',bl=isDemo?(isDeEx?'Demo':'Demo Exam'):isPool?(isDeEx?'Fertige Prüfung':'Ready-made'):isPersonal?(isDeEx?'Persönliche Prüfung':'Personal Mock'):isQ?((isDeEx?'Kurzmodul: ':'Quick: ')+S.quickMod):isPrac?(isDeEx?'Übung':'Practice'):(isDeEx?'Offizielles Format':'Official Exam');
   const titleTxt=esc(isOff?(d.official?.certificate||d.topic):(isPersonal?(d._displayTopic||('Personal · '+d.topic)):(isDE?'Deutsch':'English')+' — '+d.topic));
   const personalVerified=(d._coverageOverall?.found??d.targetUsageVerified?.length??0);
   const personalTotal=(d._coverageOverall?.total??d.vocabWords?.length)||0;
@@ -1333,7 +1338,7 @@ function renderQ(q,num,mod,rfT,rfF,trK,isOff,part){
   }
   return `<div class="question-block"><div class="q-number">${head}</div>${sub}<div class="options">${opts.map(opt=>{const val=optKey(opt);const label=optLabel(opt);return `<label class="opt"><input type="radio" name="${esc(ak)}" value="${esc(val)}" onchange='S.answers[${jsLit(ak)}]=this.value;this.closest(".options").querySelectorAll(".opt").forEach(o=>o.classList.remove("selected"));this.closest(".opt").classList.add("selected");updProg()'><span>${esc(label)}</span></label>`;}).join('')}</div>${review}</div>`;
 }
-function ptSetMatch(k,v,btn){S.answers[k]=v;btn.closest('.pt-match-pills').querySelectorAll('.pt-letter-pill').forEach(b=>b.classList.remove('selected'));btn.classList.add('selected');updProg();}
+function ptSetMatch(k,v,btn){S.answers[k]=v;btn.closest('.pt-match-pills').querySelectorAll('.pt-letter-pill').forEach(b=>{b.classList.remove('selected');b.setAttribute('aria-pressed','false');});btn.classList.add('selected');btn.setAttribute('aria-pressed','true');updProg();}
 // QA #65: the chosen Richtig/Falsch/Ja/Nein button was only shown by colour.
 function markRfPressed(btn){btn.parentElement.querySelectorAll('.rf-btn').forEach(b=>b.setAttribute('aria-pressed',b===btn?'true':'false'));}
 function setRF(k,v,btn,cls){S.answers[k]=v;btn.parentElement.querySelectorAll('.rf-btn').forEach(b=>b.classList.remove('sel-r','sel-f','sel-n'));btn.classList.add(cls);markRfPressed(btn);updProg();}

@@ -389,7 +389,9 @@ function vocabHubTapActivity(act){
     return;
   }
   _vocabHub.pickActivity=act;
-  _vocabHub.selectedIds.clear();
+  // Keep the words already ticked; only drop what does not fit in this activity.
+  const keep=vocabHubSelectedIds(goal).slice(0,vocabHubSelectionCap());
+  _vocabHub.selectedIds=new Set(keep);
   refreshVocabHubPanel();
   setTimeout(()=>document.getElementById('vocabHubPickBar')?.scrollIntoView({behavior:'smooth',block:'nearest'}),80);
 }
@@ -428,7 +430,8 @@ function vocabHubRowHtml(f,goal){
   const on=_vocabHub.selectedIds.has(id);
   const atCap=vocabHubAtSelectionCap(goal);
   const lock=!on&&atCap;
-  const tr=fcTranslation(f);
+  const trRaw=fcTranslation(f);
+  const tr=trRaw==='—'?'':trRaw;
   if(typeof ManualVocab!=='undefined'&&ManualVocab.enrichFlashcard)ManualVocab.enrichFlashcard(f,goal.subject);
   const art=fcGenderArticle(f,goal.subject);
   const artHtml=art
@@ -446,6 +449,7 @@ function vocabHubRowHtml(f,goal){
   const labelInner=art
     ?'<span class="vv-word-cell">'+artHtml+wordSpan+pluralHtml+usedMark+'</span>'
     :wordSpan+pluralHtml+usedMark;
+  const trHtml=tr?'<span class="vv-row-tr">'+esc(tr)+'</span>':'';
   const spellFix=f._spellingSuggestion&&!f.spellingDismissed
     ?'<span class="vv-spell-wrap"><button type="button" class="vv-spell-fix" onclick="event.preventDefault();event.stopPropagation();fixVocabHubSpelling(\''+esc(id)+'\')" title="Apply spelling suggestion">'+esc(f._spellingSuggestion)+'?</button><button type="button" class="vv-spell-dismiss" onclick="event.preventDefault();event.stopPropagation();dismissVocabHubSpelling(\''+esc(id)+'\')" title="Keep my spelling" aria-label="Dismiss suggestion">×</button></span>'
     :'';
@@ -454,7 +458,7 @@ function vocabHubRowHtml(f,goal){
     ?VerbConjugation.conjugationSelectHtml(f,goal,id)
     :'';
   const verbRow=conjHtml?`<div class="vv-conj-row">${conjHtml}</div>`:'';
-  return'<div class="vv-row'+(posType==='verb'?' vv-row--verb':'')+(lock?' vv-row--cap-lock':'')+'"><label class="vv-row-main'+(lock?' vv-row-main--disabled':'')+'"><input type="checkbox"'+(on?' checked':'')+(lock?' disabled':'')+' onchange="toggleVocabHubWord(\''+esc(id)+'\')" aria-label="Select '+esc(word)+'">'+labelInner+spellFix+'</label><button type="button" class="vv-del" onclick="delFCById(\''+esc(id)+'\')" aria-label="Remove '+esc(word)+'" title="Remove word">×</button>'+verbRow+'</div>';
+  return'<div class="vv-row'+(posType==='verb'?' vv-row--verb':'')+(lock?' vv-row--cap-lock':'')+'"><label class="vv-row-main'+(lock?' vv-row-main--disabled':'')+'"><input type="checkbox"'+(on?' checked':'')+(lock?' disabled':'')+' onchange="toggleVocabHubWord(\''+esc(id)+'\')" aria-label="Select '+esc(word)+'">'+'<span class="vv-row-text">'+labelInner+trHtml+'</span>'+spellFix+'</label><button type="button" class="vv-del" onclick="delFCById(\''+esc(id)+'\')" aria-label="Remove '+esc(word)+'" title="Remove word">×</button>'+verbRow+'</div>';
 }
 function vocabHubSectionHtml(type,items,goal){
   if(!items.length)return'';
@@ -473,7 +477,7 @@ function vocabHubAccordionHtml(goal){
   return'<div class="vv-cols">'+parts.join('')+'</div>';
 }
 function vocabHubLegendHtml(goal){
-  const hint='<span class="vv-legend-hint">Hover a word to see its translation.</span>';
+  const hint='<span class="vv-legend-hint"></span>';
   const used=vocabHubUsedLegendSnippet();
   if(goal.subject==='de')return'<p class="vv-legend">der <b class="art-masc">blue</b> · die <b class="art-fem">red</b> · das <b class="art-neut">green</b> · '+hint+used+'</p>';
   if(goal.subject==='es')return'<p class="vv-legend">el <b class="art-masc">blue</b> · la <b class="art-fem">red</b> · '+hint+used+'</p>';
@@ -611,6 +615,28 @@ function refreshVocabHubPanel(){
   if(_vocabHub.activity==='flashcards')renderFcSingleView();
   if(typeof syncNavBackLabels==='function')syncNavBackLabels();
   vocabHubEnsureGenderAi(goal);
+  void vocabHubFillTranslations(goal);
+}
+/** Cards get their translation when a flashcard is flipped; the list needs it too. */
+const _vvTrTried=new Set();
+let _vvTrBusy=false;
+async function vocabHubFillTranslations(goal){
+  if(_vvTrBusy||typeof enrichFlashcardTranslations!=='function')return;
+  const lang=resolveVocabUiLang();
+  const missing=deckForGoal(goal).filter(f=>{const t=fcTranslation(f);return(!t||t==='—')&&!_vvTrTried.has(fcId(f)+lang);}).slice(0,60);
+  if(!missing.length)return;
+  _vvTrBusy=true;
+  let changed=false;
+  try{
+    for(const f of missing){
+      _vvTrTried.add(fcId(f)+lang);
+      if(await enrichFlashcardTranslations(f))changed=true;
+    }
+  }finally{_vvTrBusy=false;}
+  if(!changed)return;
+  if(typeof saveFC==='function')saveFC();
+  // Do not redraw over what the learner is typing in "add a word".
+  if(getActiveGoal()?.id===goal.id&&_vocabHub.activity!=='flashcards'&&!document.activeElement?.closest?.('#wsPanelVocabulary input[type=text],#wsPanelVocabulary select'))refreshVocabHubPanel();
 }
 function setVocabHubFilter(filter){
   _vocabHub.filter=filter;

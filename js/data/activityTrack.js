@@ -124,7 +124,7 @@
     return log.slice(0, 100);
   }
 
-  function beginSession(type, goalId, label, key) {
+  function beginSession(type, goalId, label, key, resumedSec) {
     // QA #73: returning to a paused exam resumes it instead of logging a second
     // "Official exam · 1m" entry without a score.
     if (_session && _session.paused && _session.type === (type || 'study') && _session.goalId === (goalId || null) && key != null && _session.key === key) {
@@ -138,7 +138,7 @@
       goalId: goalId || null,
       label: label || 'Study session',
       startedAt: Date.now(),
-      accSec: 0,
+      accSec: Math.max(0, Number(resumedSec) || 0),
       key: key != null ? key : null,
     };
     return prev;
@@ -151,6 +151,13 @@
     _session.accSec = (_session.accSec || 0) + Math.max(0, (Date.now() - _session.startedAt) / 1000);
     _session.paused = true;
     _session.startedAt = null;
+  }
+
+  /** Seconds so far, kept with the saved exam so a reload does not lose them ("55 s" for a full exam). */
+  function elapsedSec() {
+    if (!_session) return 0;
+    const live = _session.paused || !_session.startedAt ? 0 : (Date.now() - _session.startedAt) / 1000;
+    return Math.round((_session.accSec || 0) + live);
   }
 
   function openSessionType() {
@@ -178,7 +185,8 @@
 
   function recordSession(state, meta) {
     const sec = Math.max(0, Math.round(Number(meta?.sec) || 0));
-    if (sec < 30) return state;
+    // A graded exam always counts as activity, however short it was.
+    if (sec < 30 && meta?.score == null) return state;
     const activityLog = appendActivity(state.activityLog, {
       id: meta.id || 'act_' + Date.now(),
       ts: Date.now(),
@@ -312,6 +320,7 @@
     beginSession,
     pauseSession,
     openSessionType,
+    elapsedSec,
     flushSession,
     hasOpenSession,
     recordSession,

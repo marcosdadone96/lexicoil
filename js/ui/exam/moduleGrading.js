@@ -7,8 +7,8 @@ const GOETHE_MODULAR_LEVELS = new Set(['B1', 'B2', 'C1', 'C2']);
 
 const MODULE_LABELS = {
   de: {
-    lesen: 'Leseverstehen',
-    horen: 'Hörverstehen',
+    lesen: 'Lesen',
+    horen: 'Hören',
     schreiben: 'Schreiben',
     sprechen: 'Sprechen',
     gapfill: 'Gap-Fill',
@@ -582,8 +582,8 @@ function unevaluatedModuleResult() {
 
 function unevaluatedOrientativeResult(hint, isDE) {
   const defaultHint = isDE
-    ? 'Nicht evaluiert (orientativ) — keine KI-Bewertung verfügbar'
-    : 'Not evaluated (orientative) — no AI scoring available';
+    ? 'Nicht bewertet'
+    : 'Not scored';
   return {
     scorePct: null,
     passed: false,
@@ -990,7 +990,7 @@ function moduleStatusLabel(mod, isDE, summary) {
   if (summary?.gradingScope === 'whole-exam') {
     if (!mod?.evaluated) {
       if (mod?.orientative) {
-        return isDE ? 'Nicht evaluiert (orientativ)' : 'Not evaluated (orientative)';
+        return isDE ? 'Nicht bewertet' : 'Not scored';
       }
       return isDE ? 'Nicht bewertet' : 'Not scored';
     }
@@ -1001,7 +1001,7 @@ function moduleStatusLabel(mod, isDE, summary) {
   }
   if (!mod?.evaluated) {
     if (mod?.orientative) {
-      return isDE ? 'Nicht evaluiert (orientativ)' : 'Not evaluated (orientative)';
+      return isDE ? 'Nicht bewertet' : 'Not scored';
     }
     return isDE ? 'Nicht bewertet' : 'Not scored';
   }

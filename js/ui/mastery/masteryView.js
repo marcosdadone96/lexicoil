@@ -20,8 +20,8 @@ const MasteryView = (() => {
   function moduleLabel(mod, subject) {
     const isDE = subject === 'de';
     const map = {
-      lesen: isDE ? 'Leseverstehen' : 'Reading',
-      horen: isDE ? 'Hörverstehen' : 'Listening',
+      lesen: isDE ? 'Lesen' : 'Reading',
+      horen: isDE ? 'Hören' : 'Listening',
       schreiben: isDE ? 'Schreiben' : 'Writing',
       sprechen: isDE ? 'Sprechen' : 'Speaking',
       reading: 'Reading',
@@ -83,6 +83,8 @@ const MasteryView = (() => {
 
   function canRunWeaknessExam(goal) {
     if (!goal || !libraryReady(goal)) return false;
+    // The weakness exam is Pro-only and Pro is not on sale in the beta: do not offer a dead end.
+    if (typeof LcAiMode !== 'undefined' && !LcAiMode.aiLive() && !(typeof isPaidPlan === 'function' && isPaidPlan())) return false;
     const store = analyticsStore();
     if (!store) return false;
     return store.getWeakGrammarTags(goal, 1).length > 0 || store.getWeakTopicTags(goal, 1).length > 0;
@@ -229,7 +231,7 @@ const MasteryView = (() => {
       '">' +
       pct +
       '%' +
-      (mastery ? ' · ' + esc(mastery) : '') +
+      (mastery ? ' · ' + esc(mastery === 'unknown' ? 'few answers' : mastery) : '') +
       (extra || '') +
       '</span></div>' +
       '<div class="dash-bar"><i style="width:' +
@@ -290,11 +292,11 @@ const MasteryView = (() => {
       }
     }
     const examsNote = summary?.examsTaken
-      ? '<p class="mastery-meta">Based on ' +
+      ? '<p class="mastery-meta">From the questions you answered in ' +
         summary.examsTaken +
         ' exam' +
         (summary.examsTaken === 1 ? '' : 's') +
-        ' with skill data.</p>'
+        '. A topic appears after several answers.</p>'
       : '';
     const practiceBtn = canRunWeaknessExam(goal)
       ? '<button type="button" class="dash-panel-link" onclick="startRecommendedExam(\'' +
@@ -398,9 +400,9 @@ const MasteryView = (() => {
                 esc(r.category) +
                 "','" +
                 gid +
-                '\')">Practice (' +
-                drillCost +
-                ' credits)</button>'
+                '\')">Practice' +
+                (typeof LcAiMode !== 'undefined' && !LcAiMode.aiLive() ? '' : ' (' + drillCost + ' credits)') +
+                '</button>'
               : '';
             return (
               '<div class="mastery-prod-row" style="margin-bottom:10px">' +

@@ -11,7 +11,7 @@ function examUiStrings(lang) {
     return {
       lang: 'de',
       reading: 'Lesen',
-      listening: 'Hörverstehen',
+      listening: 'Hören',
       writing: 'Schreiben',
       speaking: 'Sprechen',
       teil: 'Teil',

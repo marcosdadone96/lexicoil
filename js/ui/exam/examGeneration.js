@@ -1336,8 +1336,16 @@ function coalesceLesenForumOpinions(part){
     delete item.options;
     normalizeGoetheQuestion(item,part);
   });
-  if(part.text&&!part.textTitle)part.textTitle=part.text.slice(0,120);
-  if(part.items?.length)delete part.text;
+  // The text introduces the proposal the opinions are about: deleting it always left learners
+  // answering "for or against" without knowing what (reviewer N38). Drop it only when it repeats
+  // the title or the opinions themselves.
+  const flat=t=>String(t||'').replace(/\s+/g,' ').trim();
+  const intro=flat(part.text);
+  const repeats=!intro||intro===flat(part.textTitle)||(part.items||[]).some(it=>{const s=flat(it.signText);return s.length>20&&intro.includes(s.slice(0,60));});
+  if(part.items?.length&&repeats){
+    if(intro&&!part.textTitle)part.textTitle=part.text.slice(0,120);
+    delete part.text;
+  }
 }
 function coalesceLesenPartQuestions(part){
   if(!part)return;
@@ -2066,9 +2074,9 @@ function normalizeGoetheExam(d){
       const lv=d.level||'B1';
       d.modules={
         lesen:{title:'Lesen',time:lv==='A1'?'25 Minuten':lv==='A2'?'30 Minuten':'65 Minuten'},
-        horen:{title:'Hörverstehen',time:lv==='A1'?'ca. 20 Minuten':lv==='A2'?'30 Minuten':'40 Minuten'},
+        horen:{title:'Hören',time:lv==='A1'?'ca. 20 Minuten':lv==='A2'?'30 Minuten':'40 Minuten'},
         schreiben:{title:'Schreiben',time:lv==='A1'?'20 Minuten':lv==='A2'?'30 Minuten':'60 Minuten'},
-        sprechen:{title:'Sprechen',time:lv==='A1'?'ca. 15 Minuten':'15 Minuten (zwei Teilnehmende)'}
+        sprechen:{title:'Sprechen',time:lv==='A1'?'ca. 15 Minuten':'ca. 15 Minuten (in der Prüfung zu zweit)'}
       };
     }
     if(!d.official){
@@ -3627,15 +3635,15 @@ function personalPoolEmptyMessage(topic, lang, module) {
   const isDE = String(lang || '').toLowerCase() === 'de';
   const mod = String(module || 'lesen').toLowerCase();
   if (mod === 'horen' || mod === 'listening') {
-    if (isDE) return 'Im Pool ist noch kein Hören-Inhalt verfügbar. Probiere es später erneut.';
+    if (isDE) return 'Im Pool ist noch kein Hören-Inhalt verfügbar. Bitte versuchen Sie es später noch einmal.';
     return 'No listening content in the pool yet. Try again later.';
   }
   if (mod === 'schreiben' || mod === 'writing') {
-    if (isDE) return 'Im Pool ist noch kein Schreiben-Inhalt verfügbar. Probiere es später erneut.';
+    if (isDE) return 'Im Pool ist noch kein Schreiben-Inhalt verfügbar. Bitte versuchen Sie es später noch einmal.';
     return 'No writing content in the pool yet. Try again later.';
   }
   if (isDE) {
-    return `Für „${topic}“ ist im Pool noch kein Lesen-Inhalt verfügbar. Probiere ein anderes Thema (z. B. Bildung oder Technik).`;
+    return `Für „${topic}“ ist im Pool noch kein Lesen-Inhalt verfügbar. Bitte wählen Sie ein anderes Thema (z. B. Bildung oder Technik).`;
   }
   return `No reading content in the pool for "${topic}" yet. Try another topic (e.g. Bildung or Technik).`;
 }
@@ -3658,7 +3666,7 @@ function personalPoolVocabInsufficientMessage(lang, found, minVisible) {
   }
   const isDE = String(lang || '').toLowerCase() === 'de';
   if (isDE) {
-    return `Im Pool fehlt passender Inhalt für mindestens ${need} deiner Wörter (${found ?? 0} gefunden). Probiere ein anderes Thema oder später — deine Kontingent wurde nicht verbraucht.`;
+    return `Im Pool fehlt passender Inhalt für mindestens ${need} Ihrer Wörter (${found ?? 0} gefunden). Bitte wählen Sie ein anderes Thema oder versuchen Sie es später. Ihr Kontingent wurde nicht verbraucht.`;
   }
   return `Not enough pool content to include at least ${need} of your words (${found ?? 0} found). Try another topic or later — your quota was not used.`;
 }
@@ -3719,7 +3727,7 @@ function hybridPersonalUiMessages(lang){
   if(isDE){
     return{
       loaderTitle:'Dein personalisiertes Examen wird erstellt…',
-      loaderSub:'Wir integrieren dein Vokabular — das kann etwa eine Minute dauern.',
+      loaderSub:'Wir bauen Ihre Wörter ein. Das kann etwa eine Minute dauern.',
       banner:'Dein Examen wird personalisiert…',
       pendingSection:'Wird personalisiert…',
     };
@@ -4154,7 +4162,7 @@ async function generatePersonalExam(words,skills,goalId,opts){
       :'Assembling your personalized exam from the pool…')
     :isPersonalLesenHybridEnabled(configSkills,S.subject,S.level)
       ?(S.subject==='de'
-        ?'Wir integrieren dein Vokabular — das kann etwa eine Minute dauern.'
+        ?'Wir bauen Ihre Wörter ein. Das kann etwa eine Minute dauern.'
         :'Integrating your vocabulary — this may take about a minute.')
       :'This may take ~1–2 min per module.';
   renderPersonalGenProgress(initPersonalGenReport(configSkills));
@@ -4394,7 +4402,7 @@ async function generatePersonalExam(words,skills,goalId,opts){
             lcToast('AI exam could not be validated; assembled from the question library instead.','warn',7000);
           }else if(built?.hybrid&&built.exam?._partialGen){
             lcToast(S.subject==='de'
-              ? 'Einige Teile konnten nicht validiert werden — dein personalisiertes Examen bleibt erhalten.'
+              ? 'Einige Teile konnten nicht validiert werden — Ihre persönliche Prüfung bleibt erhalten.'
               : 'Some parts could not be validated — your personalized exam is kept.','warn',8000);
           }
         }else throw aiErr;
@@ -4442,7 +4450,7 @@ async function generatePersonalExam(words,skills,goalId,opts){
         hideAll();
         if(typeof renderExam==='function')renderExam();
         lcToast(S.subject==='de'
-          ? 'Einige Teile konnten nicht verifiziert werden — du kannst mit dem vorhandenen Examen weitermachen.'
+          ? 'Einige Teile konnten nicht verifiziert werden — Sie können mit der vorhandenen Prüfung weitermachen.'
           : 'Some parts could not be verified — you can continue with the exam you have.','warn',8000);
         return;
       }

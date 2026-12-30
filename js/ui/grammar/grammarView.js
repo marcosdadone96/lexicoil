@@ -366,6 +366,8 @@
   }
 
   function renderTypeTabs() {
+    // Vocabulary and Phrases have no content yet: two tabs that only said "coming soon".
+    if (_state.contentType === 'grammar') return '';
     return (
       '<div class="grammar-toolbar-row grammar-type-tabs" role="tablist" aria-label="Reference type">' +
       Object.values(CONTENT_TYPES)

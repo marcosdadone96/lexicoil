@@ -105,8 +105,8 @@ const SpeakingConversation = (() => {
 
     const soloPath = `
       <div class="speak-path speak-path--solo" id="speakSoloPath_${esc(k)}">
-        <div class="speak-path-head">${de ? 'Nur Aufnahme' : 'Record only'}</div>
-        <p class="speak-path-hint">${(typeof escKeepBold==='function'?escKeepBold:esc)(ui.speakFmt || (de ? 'Sprich ins Mikrofon — dein Text erscheint unten.' : 'Speak into the mic — your words appear below.'))}</p>
+        <div class="speak-path-head">${de ? 'Allein üben: sprechen oder schreiben' : 'Practise alone: speak or write'}</div>
+        <p class="speak-path-hint">${(typeof escKeepBold==='function'?escKeepBold:esc)(ui.speakFmt || (de ? 'Sprechen Sie ins Mikrofon — Ihr Text erscheint unten.' : 'Speak into the mic — your words appear below.'))}</p>
         ${typeof renderSpeakingMicHtml === 'function' ? renderSpeakingMicHtml(k, typeof S !== 'undefined' ? S.subject : ui?.lang || 'de') : `<textarea class="write-field" id="${esc(k)}" style="min-height:160px"></textarea>`}
       </div>`;
 
@@ -295,7 +295,7 @@ const SpeakingConversation = (() => {
       if (status) {
         if (st.whoStarts === 'user') {
           status.textContent = de
-            ? `Du beginnst — die Aufgabe steht oben. Sprich oder tippe zuerst, dann sende.`
+            ? `Sie beginnen. Die Aufgabe steht oben. Sprechen oder schreiben Sie zuerst und senden Sie dann.`
             : `You start — the task is above. Speak or type first, then send.`;
         } else {
           status.textContent = de

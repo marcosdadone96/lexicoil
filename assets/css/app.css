@@ -956,6 +956,7 @@ body>*:not(#pdf-export-container){display:none!important}
 .ws-coach-banner--compact .ws-coach-lead{font-size:14px}
 .ws-coach-banner--compact .readiness-row{margin-top:8px}
 .ws-quota{margin-bottom:16px}
+@media(max-width:640px){.quota-bar #quotaHomeHint{flex:1 1 100%!important;order:3;text-align:left;line-height:1.5}.dash-sec-head h1{font-size:22px}}
 .profile-bar--workspace .profile-bar__label{color:var(--brand)}
 .profile-bar--dash .profile-bar__change{display:inline-flex}
 .deck-hub-seclbl{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--text-muted);margin:0 0 10px}
@@ -1044,9 +1045,9 @@ button.ws-exam-card:disabled:hover{border-color:var(--border);transform:none}
 .vv-selall{font-size:12px;font-weight:600;color:var(--brand);background:none;border:none;cursor:pointer;font-family:var(--lc-font);padding:4px 0;min-height:36px}
 .vv-row{display:flex;align-items:flex-start;gap:8px;padding:9px 0;border-top:1px solid var(--border);font-family:var(--lc-font)}
 .vv-row-main{display:flex;align-items:flex-start;gap:8px;flex:1;min-width:0;cursor:pointer;margin:0}
-.vv-word-cell{display:inline-flex;align-items:baseline;gap:4px;flex:1;min-width:0;max-width:100%}
+.vv-word-cell{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:4px;flex:1;min-width:0;max-width:100%}
 .vv-word-cell .vv-art{width:auto;min-width:0;flex-shrink:0;padding-top:0;margin-right:1px}
-.vv-word-cell .vv-row-word{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;word-break:normal}
+.vv-word-cell .vv-row-word{flex:0 1 auto;min-width:0;overflow-wrap:anywhere}
 .vv-grp .vv-row:first-of-type{border-top:0}
 .vv-row input[type=checkbox]{width:19px;height:19px;flex-shrink:0;margin-top:2px;cursor:pointer;accent-color:var(--brand)}
 .vv-del{flex-shrink:0;background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:18px;line-height:1;padding:2px 8px;border-radius:6px;min-width:32px;min-height:32px;font-family:var(--lc-font);opacity:.55;transition:opacity .15s,color .15s,background .15s}
@@ -1055,6 +1056,8 @@ button.ws-exam-card:disabled:hover{border-color:var(--border);transform:none}
 .vv-row-word{flex:1;min-width:0;font-size:14px;font-weight:600;color:var(--text);line-height:1.45;word-break:normal;overflow-wrap:normal;position:relative;cursor:help}
 .vv-row-word[data-tip]::after{content:attr(data-tip);position:absolute;left:0;bottom:calc(100% + 6px);max-width:min(240px,90vw);padding:6px 10px;border-radius:8px;background:var(--text);color:var(--bg2);font-size:12px;font-weight:600;line-height:1.4;white-space:normal;box-shadow:var(--shadow-card);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .15s ease,visibility .15s ease;z-index:20}
 .vv-row-word[data-tip]:hover::after,.vv-row-word[data-tip]:focus-visible::after{opacity:1;visibility:visible}
+.vv-row-text{flex:1;min-width:0}
+.vv-row-tr{display:block;font-size:12px;font-weight:500;color:var(--text-muted);line-height:1.4;overflow-wrap:anywhere}
 .vv-art{font-weight:700;width:30px;flex-shrink:0;line-height:1.45;padding-top:1px}
 .vv-art--empty{width:0;min-width:0;overflow:hidden;padding:0;margin:0;border:0}
 .vv-art--masc{color:var(--art-masc)}

@@ -57,6 +57,10 @@ const OfflineTutor = (() => {
   delete DE_SPELL.warten_;
   delete DE_SPELL.danach_;
 
+  // Everyday B1 nouns missing from the shared word list: lemma:gender:plural.
+  const DE_MORE = 'Kühlschrank:m:Kühlschränke Schrank:m:Schränke Tisch:m:Tische Stuhl:m:Stühle Park:m:Parks Urlaub:m:Urlaube Ausflug:m:Ausflüge Vorschlag:m:Vorschläge Vorteil:m:Vorteile Nachteil:m:Nachteile Grund:m:Gründe Platz:m:Plätze Balkon:m:Balkone Garten:m:Gärten Flughafen:m:Flughäfen Bahnhof:m:Bahnhöfe Supermarkt:m:Supermärkte Hund:m:Hunde Nachbar:m:Nachbarn Verkehr:m: Lärm:m: Strand:m:Strände Fernseher:m: Vermieter:m: Besitzer:m: Mieter:m: Verkäufer:m: Partner:m: Teilnehmer:m: '
+    + 'Umwelt:f: Straße:f:Straßen Prüfung:f:Prüfungen Einladung:f:Einladungen Reise:f:Reisen Lösung:f:Lösungen Meinung:f:Meinungen Küche:f:Küchen Firma:f:Firmen Stelle:f:Stellen Freizeit:f: Natur:f: Gesundheit:f: Erfahrung:f:Erfahrungen Zeitung:f:Zeitungen Werbung:f: Heizung:f:Heizungen Präsentation:f:Präsentationen Nachricht:f:Nachrichten Bibliothek:f:Bibliotheken Party:f:Partys Zukunft:f: Verspätung:f:Verspätungen Miete:f:Mieten '
+    + 'Fahrrad:n:Fahrräder Geschenk:n:Geschenke Internet:n: Handy:n:Handys Restaurant:n:Restaurants Hotel:n:Hotels Konzert:n:Konzerte Museum:n:Museen Angebot:n:Angebote Gespräch:n:Gespräche Thema:n:Themen Beispiel:n:Beispiele Dorf:n:Dörfer Wetter:n: Frühstück:n: Gemüse:n: Obst:n: Fleisch:n:';
   let nounIdx = null;
   function deNouns() {
     if (nounIdx) return nounIdx;
@@ -71,12 +75,24 @@ const OfflineTutor = (() => {
       // Nouns whose singular equals the plural accept several articles: never judged.
       if (!n.pluralOnly && !n.samePlural && String(n.plural || '').toLowerCase() !== low) sing.set(low, n);
     }
-    nounIdx = { sing, any };
+    // -er nouns take -n in the dative plural, so "mit den Lehrer" is wrong in every reading.
+    const erNouns = ['lehrer', 'schüler', 'besucher', 'einwohner', 'computer'];
+    for (const row of DE_MORE.split(' ')) {
+      const [lemma, gender, plural] = row.split(':');
+      const low = lemma.toLowerCase();
+      if (/er$/.test(low) && gender === 'm' && !plural && low !== 'lärm') { erNouns.push(low); any.set(low, lemma); continue; }
+      if (!any.has(low)) any.set(low, lemma);
+      if (plural && !any.has(plural.toLowerCase())) any.set(plural.toLowerCase(), plural);
+      if (!sing.has(low)) sing.set(low, { lemma, gender, plural });
+    }
+    // "Eltern, die arbeiten" is a verb, not a noun without its capital.
+    for (const low of [...any.keys()]) if (V?.DE_VERBS?.has?.(low)) any.delete(low);
+    nounIdx = { sing, any, erNouns };
     return nounIdx;
   }
 
   function deRules() {
-    const { sing, any } = deNouns();
+    const { sing, any, erNouns } = deNouns();
     const nounAlt = [...any.keys()].sort((a, b) => b.length - a.length).join('|') || 'zzzz';
     const singAlt = [...sing.keys()].sort((a, b) => b.length - a.length).join('|') || 'zzzz';
     const DET = 'der|die|das|den|dem|des|ein|eine|einen|einem|einer|kein|keine|keinen|keinem|keiner|mein|meine|meinen|meinem|meiner|dein|deine|sein|seine|seinen|ihr|ihre|ihren|unser|unsere|diese|dieser|dieses|diesen|jeden|jede|jedes|im|am|zum|zur|vom|beim|ins';
@@ -90,6 +106,14 @@ const OfflineTutor = (() => {
     const DAT = { m: 'em', n: 'em', f: 'er' };
     return [
       spelling(DE_SPELL, 'Rechtschreibung.'),
+      X('spelling', new RegExp(`(?<![${L}])(${L}*)(strasse|strassen)(?![${L}])`, 'giu'), (m) => m.replace(/strasse/i, (s) => (s[0] === 'S' ? 'Straße' : 'straße')).replace(/^s/, 'S'), 'Nach langem Vokal schreibt man „ß“: Straße.'),
+      G(rx('(denke|denkst|denkt|denken|glaube|glaubst|glaubt|glauben|finde|findest|findet|finden|meine|meint|hoffe|hofft|hoffen|weiß|weißt|wissen|sage|sagt|sagen)(,?) das (ich|du|wir|man|viele|alle|jeder|die|der|es)'), (m, v, comma, next, off, str) => {
+        // "Ich finde das viele Essen gut" is a real object: only judged when a verb ends the clause.
+        const rest = str.slice(off + m.length).split(/[.,;!?\n]/)[0];
+        if (/^(finde|findest|findet|finden|meine)$/i.test(v) && !comma && !new RegExp(`(?:${FIN}|\\p{L}{3,}(?:en|t))\\s*$`, 'iu').test(rest)) return null;
+        if (words(rest).length < 2) return null;
+        return `${v}, dass ${next}`;
+      }, 'konnektor', 'Nach „denken, glauben, finden, wissen“ steht „dass“ (mit ss), nicht „das“.'),
       X('spelling', new RegExp(`(?<=[${L},] )Ich(?![${L}])`, 'gu'), () => 'ich', '„ich“ schreibt man im Satz klein.'),
       X('spelling', new RegExp(`(?<![${L}])(${DET}) (${nounAlt})(?![${L}])`, 'gu'), (m, d, n) => {
         const right = any.get(n);
@@ -124,7 +148,22 @@ const OfflineTutor = (() => {
       }, 'wortstellung', 'Im Nebensatz steht das konjugierte Verb am Ende.'),
       G(rx(`(mit|bei|von|zu|aus|nach|seit) (ein|mein|dein|sein|ihr|unser|kein) (${singAlt})`), (m, prep, d, n) =>
         `${prep} ${d}${DAT[sing.get(n.toLowerCase())?.gender] || 'em'} ${n}`, 'kasus', 'Nach dieser Präposition steht der Dativ.'),
-      G(rx(`(mit|bei|von|zu|aus|nach|seit) (der|die|das|den) (${singAlt})`), (m, prep, d, n) => {
+      G(rx(`(mit|bei|von|zu|aus|nach|seit) (eine|meine|deine|seine|ihre|unsere|keine) (${singAlt})`), (m, prep, d, n) =>
+        `${prep} ${d}${sing.get(n.toLowerCase())?.gender === 'f' ? 'r' : 'm'} ${n}`, 'kasus', 'Nach dieser Präposition steht der Dativ.'),
+      G(rx(`(mit|bei|von|zu|aus|nach) den (${erNouns.join('|')})`), (m, prep, n) => `${prep} dem ${n}`, 'kasus', 'Nach dieser Präposition steht der Dativ: Singular „dem …er“, Plural „den …ern“.'),
+      G(rx('(seit|vor|nach|mit) (zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|\\d{1,3}|einigen|vielen|wenigen) (Monate|Jahre|Tage)'), (m, prep, num, u) => (num === '1' ? null : `${prep} ${num} ${u}n`), 'kasus', 'Bei Zeitangaben mit „seit, vor, nach, mit“ steht der Dativ Plural auf -n.'),
+      G(rx(`(ein|kein|mein|dein|sein|unser) (\\p{Ll}{2,}e) (${singAlt})`), (m, d, adj, n, off, str) => {
+        const noun = sing.get(n.toLowerCase());
+        if (n !== noun.lemma || /^(eine|meine|keine|diese|jede|alle|viele)$/.test(adj)) return null;
+        if (noun.gender === 'f') return `${d}e ${adj} ${n}`;
+        if (noun.gender === 'n') return `${d} ${adj}s ${n}`;
+        const before = str.slice(0, off).split(/[.!?,;\n]/).pop();
+        const object = /(?:^|\s)(ich|du|er|wir|man)(?:\s|$)/iu.test(before) && !/(?:^|\s)(bin|bist|ist|sind|war|waren|wird|werde|werden|bleibt)(?:\s|$)/iu.test(before);
+        return object ? `${d}en ${adj}n ${n}` : `${d} ${adj}r ${n}`;
+      }, 'adjektivdeklination', 'Die Endung des Adjektivs muss zu Genus und Kasus passen.'),
+      G(rx(`(mit|bei|von|zu|aus|nach|seit) (der|die|das|den) (${singAlt})`), (m, prep, d, n, off, str) => {
+        // "Ihrer Meinung nach die Bürger…", "seit das Handy im Schrank bleibt": not prepositions here.
+        if (/^seit$/i.test(prep) || (/^nach$/i.test(prep) && /(?:Meinung|Ansicht)\s+$/.test(str.slice(0, off)))) return null;
         const right = sing.get(n.toLowerCase())?.gender === 'f' ? 'der' : 'dem';
         return right === d.toLowerCase() ? null : `${prep} ${right} ${n}`;
       }, 'kasus', 'Nach dieser Präposition steht der Dativ.'),
@@ -142,7 +181,7 @@ const OfflineTutor = (() => {
         if (g === 'f' && low === 'das') return `${likeCase(d, 'die')} ${n}`;
         return null;
       }, 'artikel', 'Das Nomen hat ein anderes Genus.'),
-      G(rx(`(ein|eine) (${singAlt})`), (m, d, n) => {
+      G(rx(`(ein|eine) (${singAlt})(?!-)`), (m, d, n) => {
         const right = sing.get(n.toLowerCase())?.gender === 'f' ? 'eine' : 'ein';
         return right === d.toLowerCase() ? null : `${likeCase(d, right)} ${n}`;
       }, 'artikel', 'Der Artikel passt nicht zum Genus des Nomens.'),
@@ -308,9 +347,12 @@ const OfflineTutor = (() => {
     };
   }
 
+  // Tasks say "circa 80 Wörter": 90% of the target counts as long enough, as in writingLengthHint.
+  const longEnough = (count, target) => count >= Math.round(target * 0.9);
+
   /** Four 0–1 scores. Capped at 0.9: fixed rules cannot certify a perfect text. */
   function rate(a, minWords, isLetter, lang) {
-    const len = minWords ? share(a.count, minWords) : share(a.count, 40);
+    const len = minWords ? (longEnough(a.count, minWords) ? 1 : share(a.count, minWords)) : share(a.count, 40);
     let task = 0.55 * len + 0.3 * a.onTopic + 0.15 * (isLetter ? (Number(a.greeting) + Number(a.closing)) / 2 : 1);
     let coherence = 0.35 + 0.4 * share(a.connectors.length, 4) + 0.25 * share(a.sentences, 5);
     let vocab = 0.3 + 0.45 * share(a.variety - 2, 3) + 0.25 * share(a.longWords, 0.16);
@@ -318,12 +360,14 @@ const OfflineTutor = (() => {
     let grammar = 0.88 - 0.06 * per100;
     const cut = a.wrongLanguage ? 0.1 : len < 0.5 ? 0.35 + len : 1;
     const plagiarised = a.copied > 0.5 ? 0.3 : 1;
+    // A short answer has not finished the task, whatever else it does well.
+    if (minWords && !longEnough(a.count, minWords)) task = Math.min(task, 0.45 + 0.35 * len);
     [task, coherence, vocab, grammar] = [task, coherence, vocab, grammar].map((x) => Math.max(0, Math.min(0.9, x)) * cut * plagiarised);
     return { task, coherence, vocab, grammar };
   }
 
   const NOTE = {
-    de: 'Automatische Prüfung ohne KI: Sie erkennt häufige Fehler, aber nicht alle. Die Punktzahl ist nur orientativ.',
+    de: 'Automatische Prüfung ohne KI: Sie erkennt häufige Fehler, aber nicht alle. Die Punktzahl ist nur ein Richtwert.',
     en: 'Automatic check without AI: it finds common mistakes, not all of them. The score is only a guide.',
   };
 
@@ -331,15 +375,16 @@ const OfflineTutor = (() => {
     const de = lang === 'de';
     const good = [];
     const todo = [];
+    const linking = a.connectors.slice(0, 4).join(', ').replace('zum beispiel', 'zum Beispiel');
     if (a.wrongLanguage) todo.push(de ? 'Der Text scheint nicht auf Deutsch zu sein.' : 'The text does not seem to be in English.');
     if (a.copied > 0.5) todo.push(de ? 'Große Teile sind aus der Aufgabe kopiert. Schreiben Sie eigene Sätze.' : 'Large parts are copied from the task. Use your own sentences.');
     if (minWords) {
-      if (a.count >= minWords) good.push(de ? `Länge erreicht (${a.count} Wörter).` : `Length reached (${a.count} words).`);
-      else todo.push(de ? `Zu kurz: ${a.count} von mindestens ${minWords} Wörtern.` : `Too short: ${a.count} of at least ${minWords} words.`);
+      if (longEnough(a.count, minWords)) good.push(de ? `Länge erreicht (${a.count} Wörter).` : `Length reached (${a.count} words).`);
+      else todo.push(de ? `Zu kurz: ${a.count} von ca. ${minWords} Wörtern.` : `Too short: ${a.count} of about ${minWords} words.`);
     }
     if (isLetter && !a.greeting) todo.push(de ? 'Die Anrede fehlt (z. B. „Liebe Anna,“).' : 'The greeting is missing (e.g. "Dear Sam,").');
     if (isLetter && !a.closing) todo.push(de ? 'Der Gruß am Ende fehlt (z. B. „Viele Grüße“).' : 'The closing is missing (e.g. "Best wishes").');
-    if (a.connectors.length >= 3) good.push(de ? `Gute Verbindungen: ${a.connectors.slice(0, 4).join(', ')}.` : `Good linking words: ${a.connectors.slice(0, 4).join(', ')}.`);
+    if (a.connectors.length >= 3) good.push(de ? `Gute Verbindungen: ${linking}.` : `Good linking words: ${linking}.`);
     else todo.push(de ? 'Verbinden Sie Ihre Sätze mehr (weil, deshalb, außerdem, trotzdem).' : 'Link your sentences more (because, however, also, so).');
     if (a.onTopic < 0.5) todo.push(de ? 'Gehen Sie genauer auf die Punkte der Aufgabe ein.' : 'Cover the points in the task more clearly.');
     if (a.count >= 25 && !a.wrongLanguage && !a.errors.length) good.push(de ? 'Keine der bekannten häufigen Fehler gefunden.' : 'None of the common mistakes we check for were found.');
@@ -399,7 +444,7 @@ const OfflineTutor = (() => {
     a.sentences = Math.max(a.sentences, Math.floor(a.count / 12));
     const minWords = Number(t.teil) === 2 ? 80 : 40;
     const r = rate(a, minWords, false, lg);
-    const s5 = (x) => Math.round(x * 5);
+    const s5 = (x) => Math.min(Math.round(x * 5), longEnough(a.count, minWords) ? 5 : 4);
     const criteria = [
       [de ? 'Aufgabenerfüllung' : 'Task achievement', r.task], [de ? 'Wortschatz' : 'Vocabulary', r.vocab],
       [de ? 'Grammatik' : 'Grammar', r.grammar], [de ? 'Kohärenz' : 'Coherence', r.coherence],

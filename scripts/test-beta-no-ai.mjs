@@ -166,4 +166,56 @@ await test('nothing is replaced in the browser once AI is live', () => {
   vm.runInNewContext(read('js/bootstrap/betaNoAi.js'), ctx);
   assert.deepEqual(Object.keys(ctx.window), []);
 });
+// ── Reviewer 1, 30 Dec 2026 ──
+await test('reviewer 1: the mistakes left on purpose are corrected', () => {
+  for (const [a, b] of [
+    ['Ich lebe hier seit zwei Monate.', 'Ich lebe hier seit zwei Monaten.'],
+    ['Ich spreche mit den Besitzer.', 'Ich spreche mit dem Besitzer.'],
+    ['Die Strasse ist lang.', 'Die Straße ist lang.'],
+  ]) assert.equal(fixed(a, 'de'), b);
+  for (const t of ['Ich finde das viele Essen gut.', 'Ich lerne seit das Kind schläft.'])
+    assert.equal(fixed(t, 'de'), t);
+});
+await test('79 of about 80 words is long enough; an empty task counts as zero', () => {
+  const core = require('../js/ui/exam/productionEvalCore.js');
+  const fill = core.fillEmptyTasks || globalThis.ProductionEvalCore?.fillEmptyTasks;
+  assert.equal(typeof fill, 'function');
+  const parts = [{ aufgabe: 1, fieldId: 'a' }, { aufgabe: 2, fieldId: 'b' }];
+  const out = fill([{ id: '1', aufgabe: 1, score: 84 }], parts, (p) => (p.fieldId === 'a' ? 'Text' : ''), true);
+  assert.equal(out.length, 2);
+  assert.equal(out.find((e) => e.empty)?.score, 0);
+  const text = Array.from({ length: 79 }, () => 'Wort').join(' ') + '.';
+  assert.doesNotMatch(JSON.stringify(T.evaluateWriting({ userText: text, minWords: 80 }, { lang: 'de' })), /Zu kurz/);
+});
+await test('weak areas do not move without new answers', () => {
+  const store = new Map();
+  const ctx = vm.createContext({ console, Date, Math, JSON, localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) } });
+  vm.runInContext(read('js/library/AnalyticsStore.js') + ';globalThis.A = AnalyticsStore;', ctx);
+  const day = 86400000;
+  const tag = (c, n) => ({ correct: c, total: n, streak: 0 });
+  store.set('lc_mastery', JSON.stringify({ profiles: { g: { grammarTags: { dativ: tag(2, 5), futur: tag(3, 7), passiv: tag(1, 2), nebensatz: tag(4, 9) }, topicTags: {}, modules: {}, itemStats: {}, examsTaken: 3, lastUpdated: Date.now() - 6 * day } } }));
+  const goal = { id: 'g', subject: 'de', level: 'B1' };
+  const before = [...ctx.A.getWeakGrammarTags(goal)];
+  assert.deepEqual(before, ['dativ', 'futur', 'nebensatz'], 'two answers are not enough to call a topic weak');
+  ctx.A.recordExamResult(goal, {}, null, {});
+  assert.deepEqual([...ctx.A.getWeakGrammarTags(goal)], before);
+});
+await test('a graded exam is always recorded and a resumed one keeps its time', () => {
+  const ctx = vm.createContext({ Date, Math, window: {} });
+  vm.runInContext(read('js/data/activityTrack.js'), ctx);
+  const A = ctx.window.ActivityTrack;
+  assert.equal(A.recordSession({ activityLog: [] }, { type: 'exam', sec: 12, score: 80 }).activityLog.length, 1);
+  assert.equal(A.recordSession({ activityLog: [] }, { type: 'exam', sec: 12 }).activityLog.length, 0);
+  A.beginSession('exam', 'g', 'x', 'k', '900');
+  assert.ok(A.elapsedSec() >= 900);
+});
+await test('Texts asks only for parts that carry a text to read', () => {
+  const src = read('netlify/functions/lib/textosPick.js');
+  assert.match(src, /\[1, 2, 5\]/);
+});
+await test('the German sentences the reviewer reported are gone', () => {
+  const bad = /günstigen Unterkunft für|Anwendung zu Schulen|, Pünktlich zu sein|Gerichte bearbeitet|niemand war leise|zu konflikten|neues zu erleben|Pragmatik des Reisens|Gartenarbeit Wissen/;
+  for (const f of ['data/exams/de_B1.json', 'library/reusable-seed/de_B1.json', 'library/de/B1/questions.json']) assert.doesNotMatch(read(f), bad, f);
+});
+
 console.log(`\ntest-beta-no-ai: ${n} OK`);

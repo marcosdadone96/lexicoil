@@ -189,6 +189,10 @@ html.exam-scroll-active::-webkit-scrollbar-thumb:hover {
   outline: 2px solid var(--brand);
   outline-offset: 2px;
 }
+/* Screens receive focus for screen readers only; the frame around the page meant nothing. */
+[tabindex="-1"][role="main"]:focus-visible {
+  outline: none;
+}
 .btn-sm:focus-visible,
 .opt:focus-within,
 .fc-card:focus-visible {

@@ -53,7 +53,7 @@ function pdfReportStrings(lang) {
       notPassed: 'NICHT BESTANDEN',
       modules: 'Module',
       modLesen: 'Lesen',
-      modHoren: 'Hörverstehen',
+      modHoren: 'Hören',
       modGapfill: 'Gap-Fill',
       modSchreiben: 'Schreiben',
       modSprechen: 'Sprechen',

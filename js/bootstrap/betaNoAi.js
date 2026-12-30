@@ -23,6 +23,34 @@
   ['requireAiCredits', 'hasAiCreditsFor', 'requireProOnlyAction'].forEach(wrapGate);
   ['canUseWritingCorrection', 'canUseVocabQuizAi', 'canUseListeningGame'].forEach((n) => { window[n] = signedIn; });
   window.aiCreditCostSuffix = () => '';
+  // Reviewer N64: credits and purchase buttons were on screen in a version that uses neither.
+  window.aiCreditsMeterLabel = window.aiCreditsSummaryLabel = window.aiCreditsBreakdownLabel = () => '';
+  window.accountCreditsDetailRows = () => [];
+  window.formatCreditCost = () => '';
+  window.showCreditPackModal = window.checkAiCreditsNotify = () => {};
+  const realPanel = window.accountPanelHtml;
+  if (typeof realPanel === 'function') {
+    window.accountPanelHtml = function () {
+      const box = document.createElement('div');
+      box.innerHTML = realPanel.call(this);
+      box.querySelectorAll('.user-dropdown__meta-row').forEach((row) => {
+        const label = row.querySelector('.user-dropdown__meta-label')?.textContent || '';
+        if (/credit|^Exams this month$|^Personal (reading|listening)$|^Vocab queue/i.test(label)) row.remove();
+      });
+      return box.innerHTML;
+    };
+  }
+  const realQuotaUI = window.updQuotaUI;
+  window.updQuotaUI = function () {
+    if (typeof realQuotaUI === 'function') realQuotaUI.call(this);
+    const count = document.getElementById('quotaCount');
+    const hint = document.getElementById('quotaHomeHint');
+    if (count) count.style.display = 'none';
+    if (hint && signedIn()) {
+      const outside = typeof canAccessCombo === 'function' && !canAccessCombo(S.subject, S.level);
+      if (!outside) hint.textContent = 'Free beta: prepared exams and practice are included, with no monthly limit.';
+    }
+  };
   window.openCreditPackModal = () => {
     if (typeof lcToast === 'function') lcToast('This beta has no AI and needs no credits.', 'info', 5000);
   };
@@ -161,7 +189,11 @@
 
   // ── Say it plainly on screen ──
   document.documentElement.classList.add('lc-beta-no-ai');
+  const style = document.createElement('style');
+  style.textContent = '#udUpgrade,#udBuyCredits,.ai-credit-badge,.vv-pro-badge,#examConfigAiCredits{display:none!important}';
+  document.head.appendChild(style);
   const RULES = [
+    [/^AI quiz$/, 'Quiz'], [/^AI quiz /, 'Quiz '], [/^Personalisiert nur mit Pro$/, 'Kommt mit der KI-Version'], [/^Personalized exams require Pro$/, 'Coming with the AI version'],
     [/^Upgrade$/, 'Coming soon'], [/^Upgrade to Pro$/, 'See what is coming'], [/ Upgrade to Pro for [^.]*\./g, ' Pro opens with the AI version.'], [/ and \d+ AI credits/g, ''],
     [/\bAI evaluated\b/g, 'Automatic check'], [/Orientative AI feedback/g, 'Automatic feedback'],
     [/\bWith AI partner\b/g, 'With practice partner'], [/Mit KI-Partner/g, 'Mit Übungspartner'],
@@ -175,7 +207,7 @@
   const clean = (root) => {
     const it = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let n = it.nextNode(); n; n = it.nextNode()) {
-      if (!/AI|KI|redit|Upgrade/.test(n.nodeValue) || /^(SCRIPT|STYLE|TEXTAREA)$/.test(n.parentNode?.nodeName || '')) continue;
+      if (!/AI|KI|redit|Upgrade|Pro\b/.test(n.nodeValue) || /^(SCRIPT|STYLE|TEXTAREA)$/.test(n.parentNode?.nodeName || '')) continue;
       const next = RULES.reduce((t, [re, to]) => t.replace(re, to), n.nodeValue);
       if (next !== n.nodeValue) n.nodeValue = next;
     }
@@ -187,8 +219,6 @@
     bar.style.cssText = 'text-align:center;font-size:12px;line-height:1.5;padding:7px 14px;background:rgba(255,180,60,.14);color:var(--text)';
     bar.innerHTML = '<b>Free beta</b> · Goethe B1 and Cambridge B1 included · Corrections are automatic, without AI, and only a guide. Pro is not on sale yet.';
     document.querySelector('.app')?.prepend(bar);
-    const buy = document.getElementById('udBuyCredits');
-    if (buy) buy.style.display = 'none';
     clean(document.body);
     new MutationObserver((list) => list.forEach((m) => m.addedNodes.forEach((n) => {
       if (n.nodeType === 1) clean(n);

@@ -154,11 +154,11 @@ const PersonalTopicStockFactory = (() => {
       const suggested = pickDefaultTopicForWords(words);
       const score = scoreWordsForTopic(words, suggested);
       if (!words?.length) {
-        return isDE ? 'Wähle Wörter — wir schlagen ein Thema vor.' : 'Pick words — we will suggest a topic.';
+        return isDE ? 'Wählen Sie Wörter. Wir schlagen ein Thema vor.' : 'Pick words — we will suggest a topic.';
       }
       if (score <= 0) {
         return isDE
-          ? 'Deine Wörter passen schwach zu einem Thema — du kannst trotzdem eins wählen.'
+          ? 'Ihre Wörter passen kaum zu einem Thema. Sie können trotzdem eines wählen.'
           : 'Your words match topics weakly — you can still pick one.';
       }
       return isDE

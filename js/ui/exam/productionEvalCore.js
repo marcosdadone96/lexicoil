@@ -103,6 +103,27 @@ function weightedSchreibenModuleScore(items) {
   return Math.round(acc / weightSum);
 }
 
+/**
+ * A task left empty in a started module scores 0, as in the real exam and as blanks already do
+ * in Lesen/Hören. Without this, one good Schreiben task out of three gave the module's full score.
+ * A module with no answer at all stays unscored: it was not started.
+ */
+function fillEmptyTasks(evals, parts, getText, isDE) {
+  const list = (evals || []).slice();
+  if (!(parts || []).length || !list.some((e) => e?.score != null)) return list;
+  const idOf = (p, i) => String(p.aufgabe ?? p.teil ?? i + 1);
+  return parts.map((p, i) => {
+    const found = list.find((e) => String(e.part?.aufgabe ?? e.partMeta?.aufgabe ?? e.part?.teil ?? e.partMeta?.teil ?? e.teil ?? e.id) === idOf(p, i));
+    if (found && found.score != null) return found;
+    if (String(getText(p) || '').trim()) return found || null;
+    return {
+      id: idOf(p, i), part: p, partMeta: { aufgabe: p.aufgabe, teil: p.teil }, score: 0, totalScore: 0,
+      passed: false, evaluated: true, empty: true,
+      note: isDE ? 'Keine Antwort: 0 Punkte.' : 'No answer: 0 points.',
+    };
+  }).filter(Boolean);
+}
+
 function applyProductionEvalToModules(moduleResults, prodEval, passPercent, MG) {
   const out = { ...(moduleResults || {}) };
   if (!prodEval?.ok) return out;
@@ -152,6 +173,7 @@ const productionEvalCoreExports = {
   applyOrientativeFallback,
   averageScores,
   weightedSchreibenModuleScore,
+  fillEmptyTasks,
   GOETHE_SCHREIBEN_TEIL_WEIGHTS,
   CACHE_KEY,
 };

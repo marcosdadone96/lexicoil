@@ -50,6 +50,13 @@ function navBack(){
     }
     return;
   }
+  // "← Exams" on the results: the browser history leads back into the finished exam instead.
+  if(screen==='resultsScreen'){
+    const goal=getActiveGoal();
+    if(goal&&typeof LcRouter!=='undefined'){LcRouter.navigate(LcRouter.goalPath(goal,'exams'),{label:'Exams'});return;}
+    goHome();
+    return;
+  }
   if(screen==='flashcardScreen'){
     _navCleanupDeckHub();
   }
