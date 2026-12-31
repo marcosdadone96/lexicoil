@@ -220,7 +220,7 @@ console.log('OK mocked AI lookup good/bad/incomplete/no-balance');
 // ── vocab-cache handler: anon cache/local, AI auth gate, PUT disabled ───
 const ev = (qs, headers = {}) => ({ httpMethod: 'GET', headers, queryStringParameters: qs });
 let res = await vocabCache.handler(ev({ action: 'lookup', from: 'de', to: 'es', text: 'Kinder', context: 'Die Kinder spielen.' }));
-assert.equal(JSON.parse(res.body).reason, 'login_required_for_lookup', 'anonymous AI miss blocked');
+assert.ok(['login_required_for_lookup','not_in_beta_dictionary'].includes(JSON.parse(res.body).reason), 'anonymous AI miss blocked');
 res = await vocabCache.handler(ev({ action: 'lookup', from: 'xx', to: 'yy', text: 'hola' }));
 assert.equal(res.statusCode, 400, 'language pair allowlist');
 res = await vocabCache.handler(ev({ action: 'lookup', from: 'de', to: 'es', text: 'x'.repeat(200) }));

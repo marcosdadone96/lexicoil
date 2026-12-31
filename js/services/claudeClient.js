@@ -1255,8 +1255,10 @@ async function fetchStaticTtsUrl(text, voice, lang) {
     const url = `/library/tts-cache/${v}_${hash}.mp3`;
     try {
       const res = await fetch(url, { method: "GET", cache: "force-cache" });
-      if (res.ok && res.headers.get("content-type")?.includes("audio")) return url;
-      if (res.ok && (Number(res.headers.get("content-length")) || 0) > 128) return url;
+      const ct=(res.headers.get("content-type")||"").toLowerCase();
+      const len=Number(res.headers.get("content-length"))||0;
+      // SPA/404 fallbacks can return HTML with 200; only a real MP3 is a hit.
+      if (res.ok && ct.includes("audio") && len>=1024) return url;
     } catch (_) {
       /* try next voice */
     }
@@ -1266,7 +1268,7 @@ async function fetchStaticTtsUrl(text, voice, lang) {
 
 async function fetchTtsAudio(text, voice, lang, opts = {}) {
   const normalized = normalizeTtsQueryText(text);
-  const staticUrl = await fetchStaticTtsUrl(normalized, voice, lang);
+  const staticUrl = opts.skipStatic ? null : await fetchStaticTtsUrl(normalized, voice, lang);
   if (staticUrl) return { found: true, url: staticUrl, source: "static" };
 
   const res = await lcFetch(TTS_ENDPOINT, {

@@ -24,17 +24,11 @@ const TEXT_MAX = 4000;
 const officialSynthesisInFlight = new Map();
 
 async function loadCachedAudio(store, voice, text, lang) {
-  const key = cacheKey(voice, text);
-  if (store) {
-    try {
-      const entry = await store.get(key, { type: 'json' });
-      if (entry?.audioBase64) {
-        const buf = Buffer.from(entry.audioBase64, 'base64');
-        if (buf.length && buf.length <= AUDIO_MAX_BYTES) return buf;
-      }
-    } catch (_) {
-      /* miss */
-    }
+  const candidates=[];const add=(v)=>{const s=String(v||'').trim().slice(0,32);if(s&&!candidates.includes(s))candidates.push(s);};
+  add(voice);try{add(resolveVoiceId(voice,lang));}catch(_){}
+  const l=String(lang||'en').slice(0,2).toLowerCase();add(l==='de'?'de-DE':l==='es'?'es-ES':'en-GB');add('default');
+  if (store) for(const v of candidates){
+    try{const entry=await store.get(cacheKey(v,text),{type:'json'});if(entry?.audioBase64){const buf=Buffer.from(entry.audioBase64,'base64');if(buf.length>=1024&&buf.length<=AUDIO_MAX_BYTES)return buf;}}catch(_){}
   }
   return readBundledAudioBuffer(voice, text, lang, resolveVoiceId, __dirname);
 }

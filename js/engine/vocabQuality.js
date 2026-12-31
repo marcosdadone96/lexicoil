@@ -1422,14 +1422,38 @@ const VocabQuality = (() => {
     return `${lang}|${cert}|${level}|${lemma}|${pos}|${sense}`;
   }
   function tombstoneKey(card) { return identityKey(card); }
+
+  /**
+   * Safe sync timestamp for a card. `nextReview` is a future SRS date, never
+   * a modification time: using it let a reviewed card outrank its own
+   * tombstone and resurrect after Clear All. A clock set far in the future
+   * (or a poisoned payload) is ignored, so it cannot win forever
+   * against later edits, re-adds or deletions.
+   */
+  const TS_SKEW_MS = 5 * 60 * 1000;
+  function safeTimestamp(value, now = Date.now()) {
+    const ts = Number(value);
+    if (!Number.isFinite(ts) || ts <= 0) return 0;
+    // Beyond a small clock skew the value is untrustworthy, not "newest":
+    // ignoring it lets a real edit/deletion win and falls back to savedAt.
+    return ts > now + TS_SKEW_MS ? 0 : ts;
+  }
+  function cardTimestamp(card, now = Date.now()) {
+    for (const v of [card?.updatedAt, card?.savedAt, card?.createdAt]) {
+      const ts = safeTimestamp(v, now);
+      if (ts) return ts;
+    }
+    return 0;
+  }
   function isTombstoned(card, tombstones) {
     const key = identityKey(card);
     const legacyKey = `legacy|${low(card?.lemma || card?.word || '')}`;
     const wordLangKey = `${low(card?.lemma || card?.word || '')}|${normLang(card?.lang || card?.sourceLang || '')}`;
-    const ts = Number(card?.savedAt || card?.nextReview || 0);
+    const ts = cardTimestamp(card);
     for (const t of tombstones || []) {
       if (!t?.key) continue;
-      if ((t.key === key || t.key === legacyKey || t.key === wordLangKey) && Number(t.deletedAt) >= ts) return true;
+      if ((t.key === key || t.key === legacyKey || t.key === wordLangKey)
+        && safeTimestamp(t.deletedAt) >= ts) return true;
     }
     return false;
   }
@@ -1440,15 +1464,62 @@ const VocabQuality = (() => {
       if (!fc || !(fc.word || fc.lemma)) continue;
       const key = identityKey(fc);
       const prev = map.get(key);
-      const ts = Number(fc.savedAt || fc.nextReview || 0);
-      const prevTs = Number(prev?.savedAt || prev?.nextReview || 0);
+      const ts = cardTimestamp(fc);
+      const prevTs = prev ? cardTimestamp(prev) : 0;
       if (!prev || ts >= prevTs) map.set(key, fc);
     }
     return [...map.values()].filter((fc) => !isTombstoned(fc, tombstones)).slice(0, 500);
   }
+
+  /**
+   * Legacy cards saved before validation existed can carry a URL / provider
+   * warning as their "translation" (or even as the word). They are hidden
+   * from every deck view and count, but the stored data is never rewritten
+   * or deleted here: a later repair/sync can still see the original record.
+   */
+  function isQuarantinedCard(card) {
+    if (!card || typeof card !== 'object') return true;
+    const word = norm(card.lemma || card.word || '');
+    if (!word || isJunkText(word)) return true;
+    const glosses = [];
+    if (card.translations && typeof card.translations === 'object') {
+      glosses.push(...Object.values(card.translations));
+    }
+    glosses.push(card.translation, card.meaning);
+    const present = glosses.map((g) => norm(g)).filter(Boolean);
+    return present.length > 0 && present.every((g) => isJunkText(g));
+  }
+
+  /**
+   * The one deck every count and list must agree on: quarantined legacy
+   * cards out, duplicate identities collapsed to the newest copy. Purely a
+   * view — the input array and its cards are left untouched.
+   */
+  function displayableCards(cards) {
+    const list = (cards || []).filter((fc) => fc && !isQuarantinedCard(fc));
+    const baseOf = (fc) => {
+      const parts = identityKey(fc).split('|');
+      return parts.length >= 6 ? parts.slice(0, 4).join('|') : identityKey(fc);
+    };
+    const knownBases = new Set(
+      list.filter((fc) => normPos(fc.pos || fc.type || '')).map(baseOf),
+    );
+    const byKey = new Map();
+    for (const fc of list) {
+      const pos = normPos(fc.pos || fc.type || '');
+      // An old copy without POS is the same card as its classified twin.
+      if (!pos && knownBases.has(baseOf(fc))) continue;
+      const key = identityKey(fc);
+      const prev = byKey.get(key);
+      if (!prev || cardTimestamp(fc) >= cardTimestamp(prev)) byKey.set(key, fc);
+    }
+    // Keep the deck's own order (type grouping/sorting happens upstream).
+    const kept = new Set(byKey.values());
+    return list.filter((fc) => kept.has(fc));
+  }
   function dedupeDecision(candidate, existing) {
     const key = identityKey(candidate);
-    const dup = (existing || []).find((c) => identityKey(c) === key);
+    const dup = (existing || []).find((c) => !isQuarantinedCard(c) && identityKey(c) === key);
     return { duplicate: !!dup, existing: dup || null, key };
   }
 
@@ -1541,6 +1612,7 @@ const VocabQuality = (() => {
     VERSION, CACHE_VERSION, CERT_BY_LANG,
     resolveSurface, validateEntry, enrichEntry, identityKey, tombstoneKey,
     isTombstoned, mergeCards, dedupeDecision, isFunctionWord, functionPos,
+    safeTimestamp, cardTimestamp, isQuarantinedCard, displayableCards,
     isFragment, isJunkText, tokenize, normPos, normLang, normCert,
     buildAiLookupPrompt, parseAiLookup, deVerbForms, lookupLemma,
     entryTranslation,

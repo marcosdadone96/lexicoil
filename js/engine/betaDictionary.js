@@ -22,12 +22,22 @@ const BetaDictionary = (() => {
     return at === 0 || (at > 0 && /[.!?:„“"»\n]\s*$/.test(context.slice(0, at)));
   }
 
-  /** English homographs: the word before decides between noun and verb. */
+  /** English homographs: the words around decide noun / verb / adjective. */
   function wantedPos(word, context) {
-    const at = String(context || '').toLowerCase().indexOf(word.toLowerCase());
-    const before = at > 0 ? (context.slice(0, at).toLowerCase().match(/([a-z']+)\s+$/) || [])[1] : '';
+    const ctx = String(context || '');
+    const at = ctx.toLowerCase().indexOf(word.toLowerCase());
+    const before = at > 0 ? (ctx.slice(0, at).toLowerCase().match(/([a-z']+)\s+$/) || [])[1] : '';
+    const after = at >= 0
+      ? (ctx.slice(at + word.length).toLowerCase().match(/^\s+([a-z']+)/) || [])[1] || ''
+      : '';
+    const determiner = /^(the|a|an|my|your|his|her|its|our|their|this|that|these|those|some|any|every|each|no)$/.test(before || '');
+    // "a liquid soap" / "use liquid soap": a following noun makes it an
+    // adjective; "the liquid is/in…" keeps it a noun.
+    const afterIsNounish = !!after
+      && !/^(is|are|was|were|be|been|being|has|have|had|will|would|can|could|should|may|might|must|in|into|on|onto|at|to|for|with|from|of|over|under|through|against|between|about|after|before|and|or|but|that|which|than|then|now|here|there)$/.test(after);
+    if (afterIsNounish && (determiner || /^(use|using|add|apply|buy|get|need|want)$/.test(before || ''))) return 'adjective';
     if (/^(to|i|you|we|they|can|could|will|would|should|must|may|might|don't|didn't|doesn't|let's|please)$/.test(before || '')) return 'verb';
-    if (/^(the|a|an|my|your|his|her|its|our|their|this|that|these|those|some|any|every|each|no)$/.test(before || '')) return 'noun';
+    if (determiner) return 'noun';
     return '';
   }
 

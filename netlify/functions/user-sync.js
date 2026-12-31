@@ -25,13 +25,29 @@ const VocabQuality = require('../../js/engine/vocabQuality.js');
 
 const MAX_BODY = 900_000;
 
+// Server time is authoritative: a client clock set in the future (or a
+// poisoned payload) must not make updatedAt/deletedAt win forever.
+const TS_SKEW_MS = 5 * 60 * 1000;
+function safeTs(value) {
+  const ts = Number(value);
+  return Number.isFinite(ts) && ts > 0 && ts <= Date.now() + TS_SKEW_MS ? ts : 0;
+}
+function clampEntryTs(entry) {
+  if (!entry || typeof entry !== 'object') return entry;
+  const out = { ...entry };
+  for (const k of ['updatedAt', 'createdAt', 'savedAt']) {
+    if (out[k] != null && Number.isFinite(Number(out[k]))) out[k] = safeTs(out[k]);
+  }
+  return out;
+}
+
 // ── Sanitise payload (same as before — keeps limits / types safe) ─────────────
 function sanitizeSync(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
-  const flashcards  = Array.isArray(src.flashcards)  ? src.flashcards.slice(0, 500)  : [];
+  const flashcards  = Array.isArray(src.flashcards)  ? src.flashcards.slice(0, 500).map(clampEntryTs)  : [];
   const history     = Array.isArray(src.history)     ? src.history.slice(0, 200)     : [];
   const savedExams  = Array.isArray(src.savedExams)  ? src.savedExams.slice(0, 50)   : [];
-  const savedQuizzes = Array.isArray(src.savedQuizzes) ? src.savedQuizzes.slice(0, 30) : [];
+  const savedQuizzes = Array.isArray(src.savedQuizzes) ? src.savedQuizzes.slice(0, 30).map(clampEntryTs) : [];
   const activityLog = Array.isArray(src.activityLog) ? src.activityLog.slice(0, 100) : [];
 
   const studyTime = src.studyTime && typeof src.studyTime === 'object'
@@ -116,21 +132,21 @@ function sanitizeSync(raw) {
   const deletedSavedExams = Array.isArray(src.deletedSavedExams)
     ? src.deletedSavedExams.slice(0, 500).filter((t) => t && t.id).map((t) => ({
         id: String(t.id).slice(0, 120),
-        deletedAt: Math.max(0, Math.min(Number(t.deletedAt) || 0, 9999999999999)),
+        deletedAt: safeTs(t.deletedAt),
       }))
     : [];
 
   const deletedSavedQuizzes = Array.isArray(src.deletedSavedQuizzes)
     ? src.deletedSavedQuizzes.slice(0, 500).filter((t) => t && t.id).map((t) => ({
         id: String(t.id).slice(0, 120),
-        deletedAt: Math.max(0, Math.min(Number(t.deletedAt) || 0, 9999999999999)),
+        deletedAt: safeTs(t.deletedAt),
       }))
     : [];
 
   const deletedFlashcards = Array.isArray(src.deletedFlashcards)
     ? src.deletedFlashcards.slice(0, 1000).filter((t) => t && t.key).map((t) => ({
         key: String(t.key).slice(0, 120),
-        deletedAt: Math.max(0, Math.min(Number(t.deletedAt) || 0, 9999999999999)),
+        deletedAt: safeTs(t.deletedAt),
       }))
     : [];
 
@@ -209,18 +225,22 @@ function mergeSavedExamsPut(existing, incoming) {
   return [...byId.values()].slice(0, 50);
 }
 
-function mergeSavedQuizzesPut(existing, incoming) {
+function savedQuizTs(q) {
+  return safeTs(q?.updatedAt) || safeTs(q?.createdAt);
+}
+function mergeSavedQuizzesPut(existing, incoming, tombstones) {
   const byId = new Map();
-  for (const q of existing || []) {
-    if (q?.id) byId.set(String(q.id), q);
-  }
-  for (const q of incoming || []) {
+  for (const q of [...(existing || []), ...(incoming || [])]) {
     if (!q?.id) continue;
     const sid = String(q.id);
     const prev = byId.get(sid);
-    byId.set(sid, { ...prev, ...q });
+    if (!prev || savedQuizTs(q) >= savedQuizTs(prev)) byId.set(sid, q);
   }
-  return [...byId.values()].slice(0, 30);
+  return [...byId.values()]
+    .filter((q) => !(tombstones || []).some(
+      (t) => String(t.id) === String(q.id) && safeTs(t.deletedAt) >= savedQuizTs(q),
+    ))
+    .slice(0, 30);
 }
 
 function mergeActiveSessionsPut(existing, incoming) {
@@ -240,11 +260,18 @@ function mergeActiveSessionsPut(existing, incoming) {
 function mergeSyncPut(existing, incoming) {
   const base = existing && typeof existing === 'object' ? existing : {};
   const inc = incoming && typeof incoming === 'object' ? incoming : {};
+  const deletedFlashcards = mergeTombstones(base.deletedFlashcards, inc.deletedFlashcards);
+  const deletedSavedQuizzes = mergeTombstones(base.deletedSavedQuizzes, inc.deletedSavedQuizzes);
+  const deletedSavedExams = mergeTombstones(base.deletedSavedExams, inc.deletedSavedExams);
   return sanitizeSync({
     ...base,
     ...inc,
+    flashcards: VocabQuality.mergeCards(base.flashcards, inc.flashcards, deletedFlashcards),
+    deletedFlashcards,
+    deletedSavedQuizzes,
+    deletedSavedExams,
     savedExams: mergeSavedExamsPut(base.savedExams, inc.savedExams),
-    savedQuizzes: mergeSavedQuizzesPut(base.savedQuizzes, inc.savedQuizzes),
+    savedQuizzes: mergeSavedQuizzesPut(base.savedQuizzes, inc.savedQuizzes, deletedSavedQuizzes),
     activeSessions: mergeActiveSessionsPut(base.activeSessions, inc.activeSessions),
     updatedAt: Date.now(),
   });
@@ -285,16 +312,8 @@ function isFcTombstoned(fc, tombstones) {
 }
 
 function mergeFlashcardsForGet(blobCards, sbCards, tombstones) {
-  const map = new Map();
-  for (const fc of [...(sbCards || []), ...(blobCards || [])]) {
-    if (!fc || !fc.word) continue;
-    const key = fcKey(fc);
-    const prev = map.get(key);
-    const ts = Number(fc.savedAt || fc.nextReview || 0);
-    const prevTs = Number(prev?.savedAt || prev?.nextReview || 0);
-    if (!prev || ts >= prevTs) map.set(key, fc);
-  }
-  return [...map.values()].filter((fc) => !isFcTombstoned(fc, tombstones)).slice(0, 500);
+  // VocabQuality owns the timestamp rule (updatedAt, never nextReview).
+  return VocabQuality.mergeCards(blobCards, sbCards, tombstones);
 }
 
 function fcTombstonesToDeleteKeys(tombstones) {
@@ -400,10 +419,11 @@ async function writeToSupabase(userId, email, data) {
 
     // Flashcards
     const fcTombstones = data.deletedFlashcards || [];
-    const fcTombstoneKeys = new Set(fcTombstones.map((t) => String(t.key)));
     const cardsToUpsert = (data.flashcards || []).filter(
-      (f) => f?.word && !fcTombstoneKeys.has(fcKey(f)),
+      (f) => f?.word && !isFcTombstoned(f, fcTombstones),
     );
+    const liveKeys = new Set(cardsToUpsert.map((f) => fcKey(f)));
+    const fcTombstonesToDelete = fcTombstones.filter((t) => !liveKeys.has(String(t.key)));
     if (cardsToUpsert.length) {
       const cards = cardsToUpsert.map((f) => ({
         lang:          f.lang || f.sourceLang || '',
@@ -417,8 +437,8 @@ async function writeToSupabase(userId, email, data) {
       }));
       ops.push(sb.upsertFlashcards(userId, cards));
     }
-    if (fcTombstones.length) {
-      ops.push(sb.deleteFlashcards(userId, fcTombstonesToDeleteKeys(fcTombstones)));
+    if (fcTombstonesToDelete.length) {
+      ops.push(sb.deleteFlashcards(userId, fcTombstonesToDeleteKeys(fcTombstonesToDelete)));
     }
 
     // Exam history (relational mirror; rich fields stay in Blobs)

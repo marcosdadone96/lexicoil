@@ -106,8 +106,16 @@ const GoalStore = (() => {
     }
   }
 
+  function dedupeGoals(){
+    if(!Array.isArray(S.goals))return;
+    const beta=typeof LcAiMode!=='undefined'&&!LcAiMode.aiLive();
+    const by=new Map();
+    for(const g of S.goals){if(!g)continue;const level=normalizeGoalLevel(g.level);if(beta&&level!=='B1')continue;const k=String(g.subject||'').toLowerCase()+':'+level;const old=by.get(k);if(!old){by.set(k,g);continue;}const future=(x)=>x.examDate&&new Date(x.examDate+'T00:00:00')>=new Date(new Date().toDateString());const keep=future(g)&&!future(old)?g:old;keep.examDate=future(keep)?keep.examDate:(future(g)?g.examDate:future(old)?old.examDate:null);if(S.activeGoalId===g.id||S.activeGoalId===old.id)S.activeGoalId=keep.id;by.set(k,keep);}
+    const next=[...by.values()];if(next.length!==S.goals.length){S.goals=next;save();}
+  }
   function afterLoad() {
     if (!hasState()) return;
+    dedupeGoals();
     ensureSlugs();
     const active = getActive();
     if (active) {
@@ -170,7 +178,12 @@ const GoalStore = (() => {
   }
 
   function deckFor(goal) {
-    return (S.flashcards || []).filter((f) => fcMatchesGoal(f, goal));
+    const deck = (S.flashcards || []).filter((f) => fcMatchesGoal(f, goal));
+    // One view for badge, hub, filters and review tray: legacy URL-gloss
+    // cards hidden and duplicate identities collapsed, stored data intact.
+    return typeof VocabQuality !== 'undefined' && VocabQuality.displayableCards
+      ? VocabQuality.displayableCards(deck)
+      : deck;
   }
 
   function dueFor(goal) {

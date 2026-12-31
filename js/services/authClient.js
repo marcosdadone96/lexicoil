@@ -16,6 +16,19 @@ const Auth = (() => {
     localStorage.removeItem(GUEST_KEY);
   }
 
+  const OWNER_KEY='lc_state_owner';
+  const USER_STATE_KEYS=['lc_fc','lc_fc_del','lc_hist','lc_saved','lc_saved_del','lc_saved_quizzes','lc_saved_quizzes_del','lc_saved_phrases','lc_saved_listening','lc_saved_flashcard_sets','lc_activity','lc_time','lc_mastery','lc_burned','lc_goals','lc_active_goal','lc_goal','lc_notes','lc_quota','lc_active_sessions','lc_exam_progress_active','lc_profiles','lc_active_profile','lc_show_beta'];
+  function ownerId(user){return String(user?.id||user?.email||'').trim().toLowerCase();}
+  function resetUserMemory(){if(typeof S==='undefined')return;S.flashcards=[];S.deletedFlashcards=[];S.history=[];S.savedExams=[];S.deletedSavedExams=[];S.savedQuizzes=[];S.deletedSavedQuizzes=[];S.savedPhrases=[];S.savedListening=[];S.savedFlashcardSets=[];S.activityLog=[];S.studyTime={};S.goals=[];S.activeGoalId=null;S.notebook={tabs:[]};S.activeSessionsByGoal={};S.activeSession=null;S.examData=null;S.quotaUsed=0;}
+  function clearUserStateKeys(){USER_STATE_KEYS.forEach(k=>{try{localStorage.removeItem(k);}catch(_){}});resetUserMemory();}
+  function guardStateOwner(user){
+    const next=ownerId(user);if(!next)return;
+    let prev='';try{prev=localStorage.getItem(OWNER_KEY)||'';}catch(_){}
+    if(!prev){try{const cached=JSON.parse(localStorage.getItem('lc_user')||'null');prev=ownerId(cached);}catch(_){}}
+    // Legacy state with no provable owner, or another account's state, must never merge into this login.
+    if(prev!==next)clearUserStateKeys();
+    try{localStorage.setItem(OWNER_KEY,next);}catch(_){}
+  }
   function continueAsGuest() {
     clearGuest();
     localStorage.setItem(GUEST_KEY, '1');
@@ -80,9 +93,9 @@ const Auth = (() => {
   function handleTokenRevoked() {
     clearLegacyToken();
     clearGuest();
+    clearLocalUserData();
     S.user = null;
     S.plan = 'guest';
-    localStorage.removeItem('lc_user');
     api('auth-logout', { method: 'POST' }).catch(() => {});
     if (typeof switchTab === 'function') switchTab('login');
     if (typeof showAuthOverlay === 'function') showAuthOverlay();
@@ -113,6 +126,7 @@ const Auth = (() => {
 
   function applyUser(user) {
     if (!user) return;
+    guardStateOwner(user.guest?{email:'guest@lexicoil.com'}:user);
     if (typeof applyUserFromServer === 'function') {
       applyUserFromServer(user);
       return;
@@ -314,6 +328,7 @@ const Auth = (() => {
 
   async function pullSync() {
     if (localMode || isGuest()) return;
+    if (typeof S!=='undefined'&&S.user)guardStateOwner(S.user);
     const localBefore = localSyncSnapshot();
     const { res, data } = await api('user-sync');
     if (!res.ok) return;
@@ -864,11 +879,9 @@ const Auth = (() => {
       'lc_burned', 'lc_goals', 'lc_active_goal', 'lc_notes', 'lc_quota', 'lc_guest', 'lc_demo',
       'lc_pref_xlat', 'lc_ui_lang', 'lc_active_sessions', 'lc_exam_progress_active',
     ];
-    keys.forEach((k) => {
-      try {
-        localStorage.removeItem(k);
-      } catch (_) {}
-    });
+    keys.forEach((k) => {try{localStorage.removeItem(k);}catch(_){}});
+    clearUserStateKeys();
+    try{localStorage.removeItem(OWNER_KEY);}catch(_){}
     if (typeof S !== 'undefined') {
       S.user = null;
       S.plan = 'guest';
@@ -918,9 +931,9 @@ const Auth = (() => {
     }
     clearLegacyToken();
     clearGuest();
+    clearLocalUserData();
     S.user = null;
     S.plan = 'guest';
-    localStorage.removeItem('lc_user');
   }
 
   function hasSession() {

@@ -720,7 +720,9 @@ const ManualVocab = (() => {
     if (VQ && (subject === 'de' || subject === 'en')) {
       const r = VQ.resolveSurface(word, '', { lang: subject, pos });
       const cand = { word: r.lemma || word, lemma: r.lemma || word, pos: pos || r.pos, senseKey: senseKey || '', sourceLang: subject, sourceLevel: String(level || '').toUpperCase() || 'B1' };
-      return (typeof S !== 'undefined' ? S.flashcards || [] : []).some((f) => VQ.identityKey(f) === VQ.identityKey(cand));
+      return (typeof S !== 'undefined' ? S.flashcards || [] : []).some(
+        (f) => !(VQ.isQuarantinedCard && VQ.isQuarantinedCard(f)) && VQ.identityKey(f) === VQ.identityKey(cand),
+      );
     }
     const key = wordKey(word, subject);
     const goalLevel = String(level || (typeof S !== 'undefined' ? S.level : '') || '').toUpperCase();
