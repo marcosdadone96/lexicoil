@@ -11,7 +11,7 @@ type SupabaseAuthClient = {
     signUp: (args: {
       email: string;
       password: string;
-      options?: { data?: Record<string, string>; emailRedirectTo?: string };
+      options?: { data?: Record<string, string | boolean>; emailRedirectTo?: string };
     }) => Promise<{
       data: { session?: { access_token?: string } | null; user?: { identities?: unknown[] } | null };
       error: { message?: string } | null;
