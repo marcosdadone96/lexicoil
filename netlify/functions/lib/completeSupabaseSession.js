@@ -11,7 +11,8 @@ const {
   freeComboForResponse,
 } = require('./freeComboLib.js');
 const { mergeSupabasePlanIntoBlob } = require('./planSync.js');
-const { reserveBetaPlace } = require('./betaInvite.js');
+const { reserveBetaPlace, INVITE_LIMIT, INVITE_WINDOW_MS } = require('./betaInvite.js');
+const { checkIpRateLimit, recordIpRateLimitHit } = require('./ipRateLimit.js');
 const { marketingConsentRecord, hasMarketingConsent } = require('./marketingConsent.js');
 const sb = require('./supabaseAdmin.js');
 const { fetchSupabaseUser, readSupabaseEnv } = require('./supabaseAuthRest.js');
@@ -87,11 +88,14 @@ async function completeSupabaseSession(event, cors, accessToken, body = {}) {
     // the sign-up metadata; existing blob users are never gated.
     // Try both: either one can be stale (mistyped at sign-up, or cached in the browser).
     const typed = body.inviteCode || body.betaInviteCode;
+    const inviteRl = await checkIpRateLimit(store, event, 'ratelimit_invite', { limit: INVITE_LIMIT, windowMs: INVITE_WINDOW_MS });
+    if (!inviteRl.ok) return jsonResponse(429, cors, { error: 'too_many_attempts' });
     let reservation = await reserveBetaPlace(store, email, typed || meta.beta_invite_code);
     if (reservation.error === 'beta_invite_required' && typed && meta.beta_invite_code) {
       reservation = await reserveBetaPlace(store, email, meta.beta_invite_code);
     }
     if (!reservation.ok) {
+      if (typed && reservation.error === 'beta_invite_required') await recordIpRateLimitHit(store, { ...inviteRl, windowMs: INVITE_WINDOW_MS });
       return jsonResponse(reservation.status || 403, cors, { error: reservation.error });
     }
     user = ensureUserFreeCombo({

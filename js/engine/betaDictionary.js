@@ -9,7 +9,7 @@ const BetaDictionary = (() => {
 
   async function load(pair) {
     if (!PAIRS.includes(pair)) return null;
-    files[pair] ||= fetch(`/data/dictionary/${pair}.json?v=1`)
+    files[pair] ||= fetch(`/data/dictionary/${pair}.json?v=2`)
       .then((r) => (r.ok ? r.json() : null))
       .catch(() => null)
       .then((d) => { if (!d) delete files[pair]; return d; });
@@ -31,7 +31,10 @@ const BetaDictionary = (() => {
     return '';
   }
 
-  function find(dict, lang, raw, context) {
+  const near = (a, b) => a === b || (/^(adjective|adverb)$/.test(a) && /^(adjective|adverb)$/.test(b));
+
+  /** known: what the local lexicon is sure this word is here ({lemma, pos}), if anything. */
+  function find(dict, lang, raw, context, known) {
     if (!dict) return null;
     const word = clean(raw);
     if (!word) return null;
@@ -41,14 +44,32 @@ const BetaDictionary = (() => {
       ? (/^\p{Lu}/u.test(word) && startsSentence(word, context) && has(lower)) || has(word) || (/^\p{Lu}/u.test(word) ? has(lower) : null)
       : has(lower);
     if (!ids) return null;
-    const list = ids.map((id) => dict.entries[id]).filter(Boolean);
+    // "turn it on" is not "turn": better no translation than the one of the plain verb.
+    if (known && known.lemma.includes(' ') && !/^sich /.test(known.lemma) && !word.includes(' ')) return null;
+    const all = known ? [...ids, ...(has(known.lemma) || []), ...(has(known.lemma.toLowerCase()) || [])] : ids;
+    const list = [...new Set(all)].map((id) => dict.entries[id]).filter(Boolean);
+    const isKnown = (e) => e[2].toLowerCase() === known.lemma.toLowerCase().replace(/^sich /, '') && near(e[0], known.pos);
     const want = lang === 'en' && list.length > 1 ? wantedPos(word, context) : '';
-    const [pos, translation, lemma] = list.find((e) => e[0] === want) || list[0] || [];
-    return translation ? { lemma, pos, translation, source: 'wikdict' } : null;
+    const [pos, translation, lemma, noun] = (known && list.find(isKnown)) || list.find((e) => e[0] === want) || list[0] || [];
+    if (!translation) return null;
+    const hit = { lemma, pos, translation, source: 'wikdict' };
+    // The card would carry one word's grammar and another's meaning: show it, do not save it.
+    // Same for "die See" (sea): the dictionary only has the lake.
+    if (known && (!isKnown([pos, translation, lemma]) || known.senseKey === 'see-sea')) hit.otherWord = true;
+    // German nouns: [article, plural, 'pl' if plural only]; the plural is '' when the source does not give one.
+    if (noun) {
+      hit.article = noun[0];
+      hit.gender = { der: 'm', die: 'f', das: 'n' }[noun[0]];
+      if (noun[1]) hit.pluralForm = noun[1];
+      if (noun[2]) hit.pluralOnly = true;
+      else if (noun[1] && noun[1] === lemma) hit.samePlural = true;
+    }
+    return hit;
   }
 
   async function lookup(from, to, word, context) {
-    return find(await load(`${from}-${to}`), from, word, context);
+    const r = typeof VocabQuality !== 'undefined' ? VocabQuality.resolveSurface(word, context || '', { lang: from, level: 'B1' }) : null;
+    return find(await load(`${from}-${to}`), from, word, context, r?.verified && r.lemma && r.pos ? r : null);
   }
 
   return { lookup, find, PAIRS };

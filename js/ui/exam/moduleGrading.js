@@ -134,7 +134,8 @@ function scorePctToScale(scorePct, rule = {}) {
 function summarizeCambridgeScale(moduleResults, blueprint) {
   const rule = blueprint?.passRule || {};
   const passScale = Number(rule.passScale ?? 140);
-  const moduleIds = Object.keys(moduleResults || {});
+  // The certificate is the average of ALL skills: one perfect Reading paper is not a pass.
+  const moduleIds = [...new Set([...(blueprint?.modules || []).map((m) => m.id), ...Object.keys(moduleResults || {})])];
   const perModuleScale = {};
   const scales = [];
   const pcts = [];

@@ -442,9 +442,9 @@ const MasteryView = (() => {
     let gapsHtml = '';
     if (summary.vocabularyGaps?.length) {
       gapsHtml =
-        '<p class="mastery-seclbl">Vocabulary gaps</p><ul class="mastery-gap-list">' +
+        '<p class="mastery-seclbl">Words you save most</p><ul class="mastery-gap-list">' +
         summary.vocabularyGaps
-          .map((g) => '<li><strong>' + esc(g.word) + '</strong> · missed ' + g.count + '×</li>')
+          .map((g) => '<li><strong>' + esc(g.word) + '</strong> · saved in ' + g.count + (g.count === 1 ? ' exam' : ' exams') + '</li>')
           .join('') +
         '</ul>';
     }

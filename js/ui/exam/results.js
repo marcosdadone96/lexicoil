@@ -752,6 +752,12 @@ async function gradeAndShowExam(){
     }
   }
   }
+  // A module left blank is still part of this exam: without it, one good module read as a pass of the whole exam.
+  if(MG&&d.goetheFormat){
+    [['lesen','lesenParts'],['horen','horenParts'],['schreiben','schreibenParts'],['sprechen','sprechenParts']].forEach(([id,parts])=>{
+      if(d[parts]?.length&&!moduleResults[id])moduleResults[id]=MG.unevaluatedOrientativeResult(isDE?'Nicht bearbeitet':'Not answered',isDE);
+    });
+  }
   const summary=MG?MG.summarizeExam(moduleResults,{modular,passPercent,legacyCorrect,legacyTotal,blueprint,gradingScope,exam:d}):{legacyScore:legacyTotal?Math.round(legacyCorrect/legacyTotal*100):0,modulesPassed:0,modulesEvaluated:0,totalModules:0,globalPassed:false,informativeScorePct:null,passPercent,gradingScope:'legacy'};
   const score=MG?MG.computeDisplayScore(summary,moduleResults):(wholeExam?(summary.legacyScore??0):modular?(summary.informativeScorePct??summary.legacyScore):summary.legacyScore);
   const displayScore=Number.isFinite(Number(score))?Math.round(Number(score)):0;

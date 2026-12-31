@@ -12,6 +12,10 @@ const crypto = require('crypto');
 const { betaNoAi } = require('../../../js/config/aiMode.js');
 const { casWriteJson } = require('./casBlob.js');
 
+/** Wrong codes allowed per IP, shared by every route that accepts one. */
+const INVITE_LIMIT = 10;
+const INVITE_WINDOW_MS = 15 * 60 * 1000;
+
 const COUNT_KEY = 'beta:invite:admitted:v1';
 
 function betaGateEnabled() {
@@ -111,4 +115,4 @@ async function releaseBetaPlace(store, email) {
   }
 }
 
-module.exports = { betaGateEnabled, betaMaxUsers, checkBetaInvite, reserveBetaPlace, releaseBetaPlace, COUNT_KEY };
+module.exports = { betaGateEnabled, betaMaxUsers, checkBetaInvite, reserveBetaPlace, releaseBetaPlace, COUNT_KEY, INVITE_LIMIT, INVITE_WINDOW_MS };

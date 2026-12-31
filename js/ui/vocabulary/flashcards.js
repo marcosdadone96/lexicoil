@@ -276,6 +276,9 @@ function saveToFCData(data){
   if(typeof VocabQuality!=='undefined'&&(sourceLang==='de'||sourceLang==='en')){
     resolved=VocabQuality.resolveSurface(data.surface||data.word||'',data.context||'',{lang:sourceLang,level:sourceLevel,pos:data.pos||data.type,senseKey:data.senseKey});
   }
+  // The local analyser is unsure of any noun it does not list; the dictionary did find the word.
+  const fromDictionary=data.source==='wikdict'&&!resolved?.verified;
+  if(data.otherWord)return false;
   let word=(resolved?.verified?resolved.lemma:(data.lemma||data.word))||'';
   if(!word)return false;
   // "Gemeinsam" at the start of a sentence is still an adjective: only nouns keep the capital.
@@ -325,13 +328,13 @@ function saveToFCData(data){
     article:data.article||resolved?.article,gender:data.gender||resolved?.gender,
     plural:data.pluralForm??data.plural??resolved?.pluralForm,pluralForm:data.pluralForm??data.plural??resolved?.pluralForm,
     pluralOnly:data.pluralOnly??resolved?.pluralOnly,noPlural:data.noPlural??resolved?.noPlural,
-    countability:data.countability||resolved?.countability,separability:data.separability||resolved?.separability,
+    countability:data.countability||resolved?.countability,separability:data.separability||resolved?.separability,samePlural:data.samePlural,
     comparative:data.comparative??resolved?.comparative,superlative:data.superlative??resolved?.superlative,
     notComparable:data.notComparable??resolved?.notComparable,reflexive:data.reflexive??resolved?.reflexive,
     prefix:data.prefix??resolved?.prefix,prefixType:data.prefixType||resolved?.prefixType,
     forms:{...(resolved?.forms||{}),...(data.forms||{})},
     source:data.source||(resolved?.verified?'local':''),
-    confidence:data.confidence??resolved?.confidence,lemmaUncertain:!!data.lemmaUncertain&&!resolved?.verified,
+    confidence:data.confidence??(fromDictionary?undefined:resolved?.confidence),lemmaUncertain:!!data.lemmaUncertain&&!resolved?.verified&&!fromDictionary,
   };
   let entry=candidate;
   if(typeof VocabQuality!=='undefined'&&(sourceLang==='de'||sourceLang==='en')){
@@ -365,6 +368,7 @@ function saveToFCData(data){
     separability:entry.separability||null,comparative:entry.comparative??null,superlative:entry.superlative??null,
     reflexive:entry.reflexive,prefix:entry.prefix||'',prefixType:entry.prefixType||'',
     source:entry.source||'',confidence:entry.confidence,verified:true};
+  if(entry.formsIncomplete)fc.formsIncomplete=true;
   if(data.reunified||resolved?.reunified)fc.reunified=true;
   if(data.pairId)fc.pairId=data.pairId;
   if(typeof ManualVocab!=='undefined'&&ManualVocab.enrichFlashcard)ManualVocab.enrichFlashcard(fc,S.subject);
@@ -826,7 +830,25 @@ function setFcLang(lang,btn){
   void refreshFlashcardTranslationsForUiLang();
   if(typeof Auth!=='undefined'&&typeof Auth.pushSync==='function')Auth.pushSync();
 }
-function clearFC(){if(confirm('Remove all words?')){S.flashcards=[];S.fcSelected.clear();saveFC();renderFC();}}
+function clearFC(){
+  const cards=S.flashcards||[];
+  if(!cards.length||!confirm(`Remove all ${cards.length} words from your deck?`))return;
+  // Without a tombstone per card the next sync brought every word back from the server.
+  const deletedAt=Date.now();
+  const gone=cards.filter((fc)=>fc?.word).map((fc)=>({
+    key:typeof VocabQuality!=='undefined'?VocabQuality.tombstoneKey(fc):`${String(fc.word).toLowerCase().trim()}|${fc.sourceLang||fc.lang||''}`,
+    deletedAt,
+  }));
+  const keys=new Set(gone.map((t)=>t.key));
+  // Newest first: the server keeps the first 1,000.
+  S.deletedFlashcards=[...gone,...(S.deletedFlashcards||[]).filter((t)=>!keys.has(t?.key))];
+  try{localStorage.setItem('lc_fc_del',JSON.stringify(S.deletedFlashcards));}catch(_){}
+  S.flashcards=[];
+  S.fcSelected.clear();
+  saveFC();
+  if(typeof updBadges==='function')updBadges();
+  renderFC();
+}
 
 // ═══════════════════════════════════════════
 // VOCAB EXAM (AI hints → pick the word)
