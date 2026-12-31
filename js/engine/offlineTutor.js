@@ -403,6 +403,8 @@ const OfflineTutor = (() => {
   };
   const langOf = (l) => (String(l || 'de').slice(0, 2) === 'en' ? 'en' : 'de');
 
+  const TAG_EN = { zeitform: 'verb forms', wortstellung: 'word order', kasus: 'prepositions and pronouns', artikel: 'articles' };
+
   function evaluateWriting(t, { lang, passPercent = 60 } = {}) {
     const lg = langOf(lang);
     const text = String(t.userText || '').trim();
@@ -422,7 +424,7 @@ const OfflineTutor = (() => {
     const { good, todo } = comments(a, minWords, isLetter, lg);
     const points = grammarSummary(a.errors).slice(0, 3).map((s) => {
       const e = a.errors.find((x) => x.grammarCategory === s.category);
-      return { tag: s.category.replace(/_/g, ' '), explanation: e.explanation, example: e.correction };
+      return { tag: (lg === 'en' && TAG_EN[s.category]) || s.category.replace(/_/g, ' '), explanation: e.explanation, example: e.correction };
     });
     return {
       id: String(t.id ?? ''), score: totalScore, totalScore, passed: totalScore >= passPercent,
@@ -438,7 +440,10 @@ const OfflineTutor = (() => {
     const lg = langOf(lang);
     const de = lg === 'de';
     // Speech recognition gives no punctuation or capitals: those are not the learner's mistakes.
-    const text = String(t.transcript || '').trim();
+    // Only the learner's words count: drop typed examiner/partner lines and the "Me:" labels.
+    const text = String(t.transcript || '').split('\n')
+      .filter((l) => !/^\s*(examiner|partner(in)?|prüfer(in)?|examinador(a)?)\s*:/i.test(l))
+      .map((l) => l.replace(/^\s*(me|ich|yo)\s*:\s*/i, '')).join('\n').trim();
     const a = analyse(text, [t.situation, ...(t.points || [])].join(' '), lg);
     a.errors = a.errors.filter((e) => e.type !== 'spelling' && e.type !== 'cohesion');
     a.sentences = Math.max(a.sentences, Math.floor(a.count / 12));

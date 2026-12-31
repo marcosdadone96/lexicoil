@@ -617,6 +617,8 @@ async function gradeAndShowExam(){
   const gradingScope=MG?MG.getGradingScope(blueprint,d):'legacy';
   const modular=gradingScope==='modular';
   const wholeExam=gradingScope==='whole-exam';
+  // Cambridge has its own scale, neither modular nor whole-exam: its writing and speaking were never scored.
+  const cambridge=gradingScope==='cambridge-scale';
   const usePoints=wholeExam&&!!blueprint;
   const mkScorable=(c,t,modId)=>usePoints&&MG?MG.scorableModuleResultWithPoints(c,t,passPercent,blueprint,modId):MG?MG.scorableModuleResult(c,t,passPercent):null;
   let moduleResults={};
@@ -665,7 +667,7 @@ async function gradeAndShowExam(){
     if(ha){legacyCorrect+=hc;legacyTotal+=Math.max(hp,ha);}
     if(d.schreibenParts?.length||d.sprechenParts?.length){
       let writingEvals=null;
-      const hasProdEval=(modular||wholeExam)&&!isDemo&&typeof evalProductionModulesWithAI==='function';
+      const hasProdEval=(modular||wholeExam||cambridge)&&!isDemo&&typeof evalProductionModulesWithAI==='function';
       if(hasProdEval){
         hideAll();show('loadingScreen');
         if(typeof setLoaderStep==='function')setLoaderStep(isDE?'Schreiben und Sprechen werden bewertet…':'Evaluating writing and speaking…',isDE?'KI-Prüfer bewertet Ihre Antworten':'AI examiner is reviewing your responses');
@@ -923,7 +925,7 @@ function renderResults(score,moduleResults,d,isDE,writeAns,speakAns,entryId,corr
   }
   let answerHtml='';
   if(d.goetheFormat){
-    answerHtml=(d.schreibenParts||[]).map(p=>{const v=document.getElementById(p.fieldId)?.value.trim();return v?`<div class="text-display"><h3>${isDE?'Schreiben':'Writing'} — Aufgabe ${p.aufgabe}</h3><div class="readable-text" style="white-space:pre-wrap">${esc(v)}</div></div>`:'';}).join('');
+    answerHtml=(d.schreibenParts||[]).map(p=>{const v=document.getElementById(p.fieldId)?.value.trim();return v?`<div class="text-display"><h3>${isDE?'Schreiben — Aufgabe':'Writing — Task'} ${p.aufgabe}</h3><div class="readable-text" style="white-space:pre-wrap">${esc(v)}</div></div>`:'';}).join('');
     answerHtml+=(d.sprechenParts||[]).map(p=>{const v=document.getElementById(p.fieldId)?.value.trim();return v?`<div class="text-display"><h3>${isDE?'Sprechen':'Speaking'} — ${isDE?'Teil':'Part'} ${p.teil}</h3><div class="readable-text" style="white-space:pre-wrap">${esc(v)}</div></div>`:'';}).join('');
   }else{
     if(writeAns)answerHtml+=`<div class="text-display"><h3>${isDE?'Ihre Antwort — Schreiben':'Your Writing Response'}</h3><div class="readable-text" style="white-space:pre-wrap">${esc(writeAns)}</div></div>`;

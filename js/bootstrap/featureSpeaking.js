@@ -40,11 +40,12 @@ For every error with type "grammar", include grammarCategory from the closed tax
       };
     }
     const exchanges = countSpeakExchanges(speakAns, isDE);
+    const said = String(speakAns || '').split(/\s+/).filter(Boolean).length;
     const min = part.minExchanges || 3;
     return {
       note: isDE
-        ? `Nicht bewertet — ${exchanges}/${min} „Ich:“-Antworten`
-        : `Not scored — ${exchanges}/${min} “Me:” replies`,
+        ? `Nicht bewertet — ${said ? `${said} Wörter` : 'keine Antwort'}`
+        : `Not scored — ${said ? `${said} words` : 'no answer'}`,
       exchanges,
       min,
     };

@@ -40,7 +40,7 @@ function renderSpeakingMicHtml(fieldId,subject){
 }
 
 function initSpeakingMic(fieldId,subject){
-  _speakingMicState[fieldId]={recording:false,recognition:null,timer:null,seconds:0,lang:speechLangForSubject(subject),finalText:''};
+  _speakingMicState[fieldId]={recording:false,recognition:null,timer:null,seconds:0,lang:speechLangForSubject(subject),session:null};
   const warn=document.getElementById('speakMicWarn_'+fieldId);
   if(warn&&(!hasSpeechAPI()||/firefox/i.test(navigator.userAgent)))warn.style.display='block';
 }
@@ -51,6 +51,24 @@ function initSpeakingMicsForExam(examData,subject){
   (examData.sprechenParts||[]).forEach(p=>{if(p.fieldId)ids.push(p.fieldId);});
   if(examData.sprechen)ids.push('speakAns');
   [...new Set(ids)].forEach(id=>initSpeakingMic(id,subject));
+}
+
+/**
+ * Whole text of one recording, rebuilt from every result so that a repeated event adds nothing.
+ * Chrome on Android sends each final as the previous one plus the new words: keep the longest.
+ */
+function micSessionText(results){
+  const norm=t=>t.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu,'').replace(/\s+/g,' ').trim();
+  const out=[];
+  for(const r of Array.from(results||[])){
+    const t=String(r[0]?.transcript||'').replace(/\s+/g,' ').trim();
+    if(!t)continue;
+    const prev=out.length?norm(out[out.length-1]):'';
+    const cur=norm(t);
+    if(prev&&(cur===prev||cur.startsWith(prev+' ')))out[out.length-1]=t;
+    else out.push(t);
+  }
+  return out.join(' ');
 }
 
 function _syncMicTranscript(fieldId,text){
@@ -79,14 +97,15 @@ function startSpeakingMic(fieldId){
   rec.lang=st.lang;
   rec.continuous=true;
   rec.interimResults=true;
-  st.finalText=document.getElementById(fieldId)?.value||'';
+  const base=(document.getElementById(fieldId)?.value||'').trim();
+  let shown=null;
+  st.session=rec;
   rec.onresult=(e)=>{
-    let interim='';
-    for(let i=e.resultIndex;i<e.results.length;i++){
-      if(e.results[i].isFinal)st.finalText+=(st.finalText?' ':'')+e.results[i][0].transcript;
-      else interim+=e.results[i][0].transcript;
-    }
-    _syncMicTranscript(fieldId,(st.finalText+(interim?' '+interim:'')).trim());
+    // The last phrase arrives once more, as final, after Stop: it used to be added twice.
+    if(st.session!==rec)return;
+    if(!st.recording&&shown!==null&&document.getElementById(fieldId)?.value!==shown)return; // edited by hand since
+    shown=[base,micSessionText(e.results)].filter(Boolean).join(' ');
+    _syncMicTranscript(fieldId,shown);
   };
   rec.onerror=(e)=>{
     stopSpeakingMic(fieldId);
@@ -97,7 +116,7 @@ function startSpeakingMic(fieldId){
     if(status)status.textContent=msg;
     lcToast(msg,'warn',6000);
   };
-  rec.onend=()=>{if(st.recording)stopSpeakingMic(fieldId);};
+  rec.onend=()=>{if(st.recording&&st.session===rec)stopSpeakingMic(fieldId);};
   try{rec.start();}catch(_){lcToast(speakMicTxt().err,'error',6000);return;}
   st.recognition=rec;
   st.recording=true;
@@ -129,7 +148,5 @@ function stopSpeakingMic(fieldId){
   document.getElementById('speakMicStart_'+fieldId)?.style.setProperty('display','inline-flex');
   document.getElementById('speakMicStop_'+fieldId)?.style.setProperty('display','none');
   for(let i=0;i<7;i++)document.getElementById('speakMicBar_'+fieldId+'_'+i)?.classList.remove('active');
-  const ta=document.getElementById(fieldId);
-  if(ta&&ta.value.trim())st.finalText=ta.value.trim();
-  _syncMicTranscript(fieldId,st.finalText);
+  if(typeof updProg==='function')updProg();
 }
