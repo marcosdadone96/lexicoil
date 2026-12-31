@@ -11,7 +11,7 @@ type SupabaseAuthClient = {
     signUp: (args: {
       email: string;
       password: string;
-      options?: { data?: Record<string, string>; emailRedirectTo?: string };
+      options?: { data?: Record<string, string | boolean>; emailRedirectTo?: string };
     }) => Promise<{
       data: { session?: { access_token?: string } | null; user?: { identities?: unknown[] } | null };
       error: { message?: string } | null;
@@ -196,6 +196,17 @@ export function rememberInviteCode(code: string) {
     if (code.trim()) localStorage.setItem(INVITE_KEY, code.trim());
   } catch {
     /* ignore */
+  }
+}
+
+const OFFERS_KEY = 'lc_marketing_opt_in'; // read by the app after the Google round trip
+
+function rememberOffers(on: boolean) {
+  try {
+    if (on) localStorage.setItem(OFFERS_KEY, '1');
+    else localStorage.removeItem(OFFERS_KEY);
+  } catch {
+    /* ignore: stays off */
   }
 }
 
@@ -405,7 +416,9 @@ export async function registerWithEmail(
   password: string,
   combo?: RegisterCombo,
   inviteCode?: string,
+  marketingOptIn = false,
 ): Promise<RegisterResult> {
+  rememberOffers(false); // an abandoned Google attempt must not opt this person in
   const em = email.trim().toLowerCase();
   const lang = combo?.lang || 'de';
   const level = combo?.level || 'B1';
@@ -432,6 +445,7 @@ export async function registerWithEmail(
           free_combo_lang: lang,
           free_combo_level: level,
           beta_invite_code: inviteCode || '',
+          marketing_opt_in: marketingOptIn,
         },
         emailRedirectTo: emailRedirectUrl(),
       },
@@ -455,7 +469,7 @@ export async function registerWithEmail(
 
   const res = await apiFetch('/.netlify/functions/auth-register', {
     method: 'POST',
-    body: JSON.stringify({ name: name.trim(), email: em, password, lang, level, inviteCode: inviteCode || '' }),
+    body: JSON.stringify({ name: name.trim(), email: em, password, lang, level, inviteCode: inviteCode || '', marketingOptIn }),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new AuthError(data.error);
@@ -467,7 +481,8 @@ export async function registerWithEmail(
   return {};
 }
 
-export async function signInWithGoogle() {
+export async function signInWithGoogle(marketingOptIn = false) {
+  rememberOffers(marketingOptIn);
   const cfg = await getAuthConfig();
   if (!cfg.supabase) throw new Error('Google sign-in is not configured on the server.');
   const sb = await getSupabase();

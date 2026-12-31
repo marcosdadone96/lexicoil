@@ -11,3 +11,14 @@
 .feedback-actions{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}
 .feedback-actions .btn-start{flex:1;margin:0;min-width:140px}
 .feedback-actions .btn-secondary{flex:0 0 auto}
+
+.auth-offers{display:flex;gap:8px;align-items:flex-start;font-size:12px;line-height:1.5;color:var(--text-secondary);text-align:left;margin:0 0 12px;cursor:pointer}
+.auth-offers input{margin-top:3px;flex-shrink:0}
+.feedback-open{color:var(--text-secondary);font-family:inherit;font-weight:600}
+
+/* One question at the end of an exam */
+.exam-fb{margin:0 0 14px;padding:14px 16px}
+.exam-fb h4{margin:0 0 10px;font-size:15px}
+.exam-fb__rates{display:flex;gap:8px;flex-wrap:wrap}
+.exam-fb__rates .btn-sm[aria-pressed="true"]{border-color:var(--brand);color:var(--brand);font-weight:700}
+.exam-fb textarea{width:100%;box-sizing:border-box;margin:10px 0;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--bg3);color:var(--text-primary);font:inherit;font-size:14px;min-height:80px}

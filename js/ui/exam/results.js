@@ -993,6 +993,7 @@ function renderResults(score,moduleResults,d,isDE,writeAns,speakAns,entryId,corr
       <p>${loopMsg}</p>
     </div>
     <div class="module-scores-grid">${modCards}</div>
+    ${typeof examFeedbackHtml==='function'?examFeedbackHtml(d.examId||d.id||entryId||d._savedId||d._flightId,isDE):''}
     ${weakHtml}
     ${weakTeileHtml}
     ${vocabGameHtml}

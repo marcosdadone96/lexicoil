@@ -1,9 +1,11 @@
 'use strict';
 
 const { getStoreForEvent } = require('./lib/blobStore.js');
-const { requireAuth } = require('./lib/authLib.js');
+const { requireAuth, userKey } = require('./lib/authLib.js');
 const { corsHeaders, jsonResponse, parseJsonBody } = require('./lib/http.js');
 const { setAutoRechargeEnabled, getAiCredits } = require('./lib/aiCredits.js');
+const { casWriteJson } = require('./lib/casBlob.js');
+const { marketingConsentRecord } = require('./lib/marketingConsent.js');
 
 exports.handler = async (event) => {
   const cors = corsHeaders(event, 'GET, POST, OPTIONS');
@@ -33,6 +35,14 @@ exports.handler = async (event) => {
     body = parseJsonBody(event);
   } catch (_) {
     return jsonResponse(400, cors, { error: 'invalid_json' });
+  }
+
+  if (typeof body.marketingOptIn === 'boolean') {
+    const saved = await casWriteJson(store, userKey(auth.email), (user) => (user
+      ? { payload: { ...user, marketingConsent: marketingConsentRecord(body.marketingOptIn, 'account') }, result: true }
+      : { skip: true, result: false }), { logTag: '[marketing-consent]' });
+    if (!saved) return jsonResponse(404, cors, { error: 'user_not_found' });
+    return jsonResponse(200, cors, { ok: true, marketingOptIn: body.marketingOptIn });
   }
 
   if (typeof body.autoRechargeEnabled !== 'boolean') {

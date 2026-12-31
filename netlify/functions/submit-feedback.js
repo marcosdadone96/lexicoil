@@ -10,6 +10,7 @@ const {
   checkFeedbackRateLimit,
 } = require('./lib/feedbackLib.js');
 const sb = require('./lib/supabaseAdmin.js');
+const { sendOpsAlertEmail } = require('./lib/email.js');
 
 function optionalSession(event) {
   const token = getBearer(event);
@@ -58,23 +59,29 @@ exports.handler = async (event) => {
     return jsonResponse(429, cors, { error: 'rate_limited' });
   }
 
-  if (!sb.isConfigured()) {
-    console.error('[submit-feedback] Supabase not configured');
-    return jsonResponse(503, cors, { error: 'feedback_unavailable' });
-  }
-
   const email = validated.email || session.email || null;
 
-  const id = await sb.insertFeedback({
+  const saveRow = async () => (sb.isConfigured() ? sb.insertFeedback({
     user_id: session.userId,
     email,
     message: validated.message,
     page: validated.page,
     user_agent: userAgent(event),
-  });
+  }) : null);
+  const mail = () => sendOpsAlertEmail(
+    `Feedback: ${validated.message.slice(0, 60)}`,
+    `${validated.message}\n\nFrom: ${email || 'no email given'}\nScreen: ${validated.page}\nDevice: ${userAgent(event)}`,
+    { replyTo: email },
+  );
+  // Either copy is enough: the free database can be paused, and mail can bounce.
+  const [row, sent] = await Promise.allSettled([saveRow(), mail()]);
+  const id = row.status === 'fulfilled' ? row.value : null;
+  const mailed = sent.status === 'fulfilled' && !sent.value?.skipped;
+  if (!id) console.error('[submit-feedback] not saved in Supabase:', row.reason?.message || 'no row');
+  if (!mailed) console.error('[submit-feedback] not emailed:', sent.reason?.message || 'email not configured');
 
-  if (!id) {
-    return jsonResponse(500, cors, { error: 'insert_failed' });
+  if (!id && !mailed) {
+    return jsonResponse(503, cors, { error: 'feedback_unavailable' });
   }
 
   return jsonResponse(200, cors, { ok: true, id });
