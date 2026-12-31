@@ -74,7 +74,9 @@ assert.equal(
     exports: { getStoreForEvent: () => store, STORE_NAME: 'lexicoil-data' },
   };
   const previousProvider = process.env.TTS_PROVIDER;
+  const previousAiMode = process.env.LC_AI_MODE;
   process.env.TTS_PROVIDER = 'stub';
+  process.env.LC_AI_MODE = 'on'; // synthesis path; beta serves cached clips only
   try {
     const tts = require(path.join(ROOT, 'netlify/functions/tts.js')).handler;
     const event = (body) => ({
@@ -100,6 +102,7 @@ assert.equal(
     assert.equal(blobs.size, 1);
   } finally {
     process.env.TTS_PROVIDER = previousProvider;
+    if(previousAiMode===undefined)delete process.env.LC_AI_MODE;else process.env.LC_AI_MODE=previousAiMode;
   }
 }
 

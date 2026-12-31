@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';
+const read=p=>fs.readFileSync(p,'utf8');
+assert.ok(!read('js/ui/exam/examRunner.js').includes('Also when the audio fails'));
+assert.ok(read('js/ui/exam/examRunner.js').includes('Transcript unlocks only after a successful listen'));
+assert.ok(read('js/services/claudeClient.js').includes('ct.includes("audio") && len>=1024'));
+assert.ok(read('js/bootstrap/betaNoAi.js').includes('mock exams left this month across Goethe B1 and Cambridge B1'));
+assert.ok(!read('js/bootstrap/betaNoAi.js').includes('no monthly limit'));
+assert.ok(read('js/data/goalStore.js').includes('function dedupeGoals'));
+assert.ok(read('js/ui/exam/results.js').includes('no overall result'));
+assert.ok(read('js/services/authClient.js').includes('guardStateOwner'));
+assert.ok(read('index.html').includes("DEBUG_LEXICOIL='0'"));
+console.log('OK segunda-prueba beta regressions');

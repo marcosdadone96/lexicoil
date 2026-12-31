@@ -64,11 +64,12 @@ function getDeckViewCards(){
   const goal=(typeof getActiveGoal==='function')?getActiveGoal():null;
   if(goal)return deckForGoal(goal);
   const ap=typeof ExamProfile!=='undefined'?ExamProfile.getActive():null;
-  if(ap){
-    const pseudo={subject:ap.subject,level:ap.level};
-    return(S.flashcards||[]).filter(f=>fcMatchesGoal(f,pseudo));
-  }
-  return S.flashcards||[];
+  const raw=ap
+    ?(S.flashcards||[]).filter(f=>fcMatchesGoal(f,{subject:ap.subject,level:ap.level}))
+    :(S.flashcards||[]);
+  return typeof VocabQuality!=='undefined'&&VocabQuality.displayableCards
+    ?VocabQuality.displayableCards(raw)
+    :raw;
 }
 function readinessQualLabel(pct,examCount){
   if(examCount<2||pct<25)return 'Getting started';
@@ -483,11 +484,15 @@ function vocabHubLegendHtml(goal){
   if(goal.subject==='es')return'<p class="vv-legend">el <b class="art-masc">blue</b> · la <b class="art-fem">red</b> · '+hint+used+'</p>';
   return'<p class="vv-legend">'+hint+used+'</p>';
 }
-function vocabHubListToolbarHtml(){
-  if(!_vocabHub.pickActivity)return'';
+function vocabHubListToolbarHtml(goal){
+  const deckLen=goal?deckForGoal(goal).length:0;
+  const clearBtn=deckLen
+    ?'<button type="button" class="vv-selall vv-clearall" onclick="clearFC()">Clear all ('+deckLen+')</button>'
+    :'';
+  if(!_vocabHub.pickActivity)return clearBtn?'<div class="vv-list-toolbar">'+clearBtn+'</div>':'';
   const cap=vocabHubSelectionCap();
   const capNote=cap<9999?' (max '+cap+')':'';
-  return'<div class="vv-list-toolbar"><button type="button" class="vv-selall" onclick="vocabHubSelectAllVisible()">Select all'+capNote+'</button><button type="button" class="vv-selall vv-selnone" onclick="vocabHubDeselectAll()">Deselect all</button></div>';
+  return'<div class="vv-list-toolbar"><button type="button" class="vv-selall" onclick="vocabHubSelectAllVisible()">Select all'+capNote+'</button><button type="button" class="vv-selall vv-selnone" onclick="vocabHubDeselectAll()">Deselect all</button>'+clearBtn+'</div>';
 }
 function vocabHubPickBarHtml(goal){
   const act=_vocabHub.pickActivity;
@@ -567,7 +572,7 @@ function vocabHubActionsHtml(selN){
     ?'<button'+vocabHubCardAttrs('ws-exam-card ws-exam-card--personal','custom_exam',noDeck)+'><span class="ws-exam-card-ic">✦</span><span class="ws-exam-card-title">Custom exam'+personalBadge+'</span><span class="ws-exam-card-desc">Pick '+VV_MIN_CUSTOM+'+ words · then configure</span></button>'
     :'';
   const quizCard=aiAllowed
-    ?'<button'+vocabHubCardAttrs('ws-exam-card ws-exam-card--oral','vocab_quiz',noDeck)+'><span class="ws-exam-card-ic">⚡</span><span class="ws-exam-card-title">AI quiz'+quizBadge+'</span><span class="ws-exam-card-desc">Select '+VV_MIN_DRILL+'–'+caps.quiz+' words · hint → pick word</span></button>'
+    ?(typeof LcAiMode!=='undefined'&&!LcAiMode.aiLive()?'<button'+vocabHubCardAttrs('ws-exam-card ws-exam-card--oral','vocab_quiz',noDeck)+'><span class="ws-exam-card-ic">⚡</span><span class="ws-exam-card-title">Quiz</span><span class="ws-exam-card-desc">Select '+VV_MIN_DRILL+'–'+caps.quiz+' words · hint → pick word</span></button>':'<button'+vocabHubCardAttrs('ws-exam-card ws-exam-card--oral','vocab_quiz',noDeck)+'><span class="ws-exam-card-ic">⚡</span><span class="ws-exam-card-title">AI quiz'+quizBadge+'</span><span class="ws-exam-card-desc">Select '+VV_MIN_DRILL+'–'+caps.quiz+' words · hint → pick word</span></button>')
     :'';
   const listenCard=aiAllowed
     ?'<button'+vocabHubCardAttrs('ws-exam-card ws-exam-card--practice','listening_game',noDeck)+'><span class="ws-exam-card-ic">🎧</span><span class="ws-exam-card-title">Listening game'+listenBadge+'</span><span class="ws-exam-card-desc">Select '+VV_MIN_LISTEN+'–'+caps.listen+' words · hear & spot</span></button>'
@@ -744,7 +749,7 @@ function renderWsVocabularyHtml(goal){
     renderWsVocabFilterChipsHtml(goal)+
     '<div class="ws-panel vv-list-panel">'+
     vocabHubManualAddHtml()+
-    (deck.length?vocabHubLegendHtml(goal)+vocabHubListToolbarHtml():'')+
+    (deck.length?vocabHubLegendHtml(goal)+vocabHubListToolbarHtml(goal):'')+
     bodyHtml+
     '</div>'+
     (typeof SavedVocabPractice!=='undefined'&&SavedVocabPractice.renderSavedPracticeHtml?SavedVocabPractice.renderSavedPracticeHtml(goal):'')+

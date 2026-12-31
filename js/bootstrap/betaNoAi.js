@@ -45,11 +45,10 @@
     if (typeof realQuotaUI === 'function') realQuotaUI.call(this);
     const count = document.getElementById('quotaCount');
     const hint = document.getElementById('quotaHomeHint');
-    if (count) count.style.display = 'none';
-    if (hint && signedIn()) {
-      const outside = typeof canAccessCombo === 'function' && !canAccessCombo(S.subject, S.level);
-      if (!outside) hint.textContent = 'Free beta: prepared exams and practice are included, with no monthly limit.';
-    }
+    const used=typeof getQuotaUsed==='function'?getQuotaUsed():0; const max=typeof getQuotaMax==='function'?getQuotaMax():10;
+    if (count) {count.style.display='';count.textContent=`${used}/${max} used`;}
+    const up=document.getElementById('upgradeBtnHome'); if(up)up.style.display='none';
+    if (hint && signedIn()) hint.textContent=`Free beta: ${Math.max(0,max-used)} of ${max} mock exams left this month across Goethe B1 and Cambridge B1. Retakes do not count.`;
   };
   window.openCreditPackModal = () => {
     if (typeof lcToast === 'function') lcToast('This beta has no AI and needs no credits.', 'info', 5000);
@@ -190,7 +189,8 @@
   // ── Say it plainly on screen ──
   document.documentElement.classList.add('lc-beta-no-ai');
   const style = document.createElement('style');
-  style.textContent = '#udUpgrade,#udBuyCredits,.ai-credit-badge,.vv-pro-badge,#examConfigAiCredits{display:none!important}';
+  style.textContent = '#udUpgrade,#udBuyCredits,.ai-credit-badge,.vv-pro-badge,#examConfigAiCredits,#upgradeBtnHome{display:none!important}';
+  window.showQuotaExceededModal=function(err){const used=err?.used??(typeof getQuotaUsed==='function'?getQuotaUsed():10);const max=err?.max??10;const msg=document.getElementById('quotaExceededMsg');if(msg)msg.innerHTML=`You've used <b>${used}/${max}</b> mock exams this month across both B1 certifications.<br>Retake a saved exam without using quota, or wait until next month.`;document.getElementById('quotaExceededModal')?.classList.add('show');};
   document.head.appendChild(style);
   const RULES = [
     [/^AI quiz$/, 'Quiz'], [/^AI quiz /, 'Quiz '], [/^Personalisiert nur mit Pro$/, 'Kommt mit der KI-Version'], [/^Personalized exams require Pro$/, 'Coming with the AI version'],

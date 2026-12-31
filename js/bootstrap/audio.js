@@ -165,6 +165,10 @@ async function playMultiVoiceSegments(segments,lang,onEnd,opts={}){
   for(const item of prepared){
     let played=false;
     if(item.hit)played=await playTtsHit(item.hit,()=>{});
+    if(!played&&item.hit?.source==='static'&&typeof fetchTtsAudio==='function'){
+      // Static URL was stale/bad: ask API/Blobs before giving up.
+      try{const voice=item.seg.voice||(typeof ttsVoiceForLang==='function'?ttsVoiceForLang(lang):lang);const hit=await fetchTtsAudio(item.seg.text,voice,lang,{...(opts.ttsOptions||{}),skipStatic:true});if(hit)played=await playTtsHit(hit,()=>{});}catch(_){}
+    }
     if(!played){
       played=await new Promise((res)=>_speakWithBrowser(item.seg.text,lang,(ok)=>res(ok===true)));
     }

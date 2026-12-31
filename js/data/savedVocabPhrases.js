@@ -9,7 +9,8 @@
   }
 
   function ts(entry) {
-    return Number(entry?.updatedAt) || Number(entry?.createdAt) || 0;
+    const cap=Date.now()+5*60*1000;const safe=(v)=>{const n=Number(v);return Number.isFinite(n)&&n>0&&n<=cap?n:0;};
+    return safe(entry?.updatedAt) || safe(entry?.createdAt) || 0;
   }
 
   function normLevel(level) {

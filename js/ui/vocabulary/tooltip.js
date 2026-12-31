@@ -3,7 +3,35 @@
 // ═══════════════════════════════════════════
 // C-1 fix: tooltip receives AI/pool-sourced data — escape before innerHTML
 function _ttEsc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
-const TT=document.getElementById('VT');let ttTimer=null;let _vocabActiveCk='';let _vocabHoverSpan=null;let _vocabDelegateBound=false;let _vocabMoveRaf=0;let _vocabHoverTimer=null;let _vocabFetchCtrl=null;let _vocabFetchTimer=null;let _vocabFetchCk='';let _vocabFetchPromise=null;
+const TT=document.getElementById('VT');let ttTimer=null;let _vocabActiveCk='';let _vocabHoverSpan=null;let _vocabDelegateBound=false;let _vocabMoveRaf=0;let _vocabHoverTimer=null;let _vocabFetchCtrl=null;let _vocabFetchTimer=null;let _vocabFetchCk='';let _vocabFetchPromise=null;let _vocabAnchor=null;
+/** Close for real: no faded ghost left focusable, clickable or re-renderable. */
+function closeVocabPopup(){
+  clearTimeout(ttTimer);ttTimer=null;
+  clearTimeout(_vocabHoverTimer);_vocabHoverTimer=null;
+  cancelAnimationFrame(_vocabMoveRaf);
+  _vocabAnchor=null;
+  // Do not abort an in-flight lookup: a click-to-save must still land.
+  // Render guards (popup shown + active key) stop it repainting a ghost.
+  if(TT){
+    TT.classList.remove('show');
+    TT.setAttribute('aria-hidden','true');
+    if('inert' in TT)TT.inert=true;
+    TT.innerHTML='';
+  }
+  clearVocabActiveSpan();
+}
+window.closeVocabPopup=closeVocabPopup;
+function openVocabPopup(anchor){
+  if(isOfficialMode()){closeVocabPopup();return false;}
+  _vocabAnchor=anchor||null;
+  clearTimeout(ttTimer);ttTimer=null;
+  if(TT){
+    TT.removeAttribute('aria-hidden');
+    if('inert' in TT)TT.inert=false;
+    TT.classList.add('show');
+  }
+  return true;
+}
 function _trLang(){return typeof translationLang==='function'?translationLang():(typeof resolveVocabUiLang==='function'?resolveVocabUiLang():(S.vocabLang||'en'));}
 function abortVocabFetch(){if(_vocabFetchTimer){clearTimeout(_vocabFetchTimer);_vocabFetchTimer=null;}if(_vocabFetchCtrl){try{_vocabFetchCtrl.abort();}catch(_){}_vocabFetchCtrl=null;}_vocabFetchCk='';_vocabFetchPromise=null;}
 /** Reject MyMemory spam URLs / non-gloss payloads in tooltip display + cache. */
@@ -61,7 +89,7 @@ function vocabWordAtPoint(x,y){
   return null;
 }
 function scheduleVocabHover(e){
-  if(isOfficialMode())return;
+  if(isOfficialMode()){if(TT?.classList.contains('show'))closeVocabPopup();return;}
   const x=e.clientX,y=e.clientY;
   cancelAnimationFrame(_vocabMoveRaf);
   _vocabMoveRaf=requestAnimationFrame(()=>{
@@ -131,7 +159,9 @@ function vocabTTLangRowHtml(word){
   return `<div class="vt-lang-row">${vocabUiLangs().map(l=>`<button type="button" class="vt-lb vt-lb-tt vt-interactive${_trLang()===l.code?' active':''}" data-lang="${l.code}" onclick="chTTLang('${encodeURIComponent(word)}','${l.code}',this)">${l.l}</button>`).join('')}</div>`;
 }
 function renderVocabMiss(word,reason){
+  if(!TT?.classList.contains('show')||isOfficialMode())return;
   TT.innerHTML=`<div class="vt-word">${esc(word)}</div><div class="vt-loading" style="color:var(--text-secondary);line-height:1.5">${esc(vocabMissMessage(reason))}</div><div class="vt-interactive vt-interactive-row">${vocabTTLangRowHtml(word)}</div>`;
+  posTT(null,_vocabAnchor);
 }
 function vocabContextForSpan(span){
   if(!span)return'';
@@ -141,13 +171,14 @@ function vocabContextForSpan(span){
 }
 function spanShowSave(span){return span?.dataset?.vocabSave!=='0';}
 function spanSec(span){return span?.dataset?.vocabSec||'';}
+function _fcDisplayable(f){return!(typeof VocabQuality!=='undefined'&&VocabQuality.isQuarantinedCard&&VocabQuality.isQuarantinedCard(f));}
 function isWordSaved(word,senseKey){
   const lvl=String(S.level||'').toUpperCase();
-  return S.flashcards.some(f=>(f.word===word||f.lemma===word||f.surface===word)&&f.sourceLang===S.subject&&fcSourceLevel(f)===lvl&&(!senseKey||(f.senseKey||'')===senseKey));
+  return S.flashcards.some(f=>_fcDisplayable(f)&&(f.word===word||f.lemma===word||f.surface===word)&&f.sourceLang===S.subject&&fcSourceLevel(f)===lvl&&(!senseKey||(f.senseKey||'')===senseKey));
 }
 function flashcardForWord(word){
   const lvl=String(S.level||'').toUpperCase();
-  return(S.flashcards||[]).find(f=>(f.word===word||f.surface===word)&&f.sourceLang===S.subject&&fcSourceLevel(f)===lvl);
+  return(S.flashcards||[]).find(f=>_fcDisplayable(f)&&(f.word===word||f.surface===word)&&f.sourceLang===S.subject&&fcSourceLevel(f)===lvl);
 }
 /** Resolve separable / lemma at save time (sentence context from DOM). */
 function resolveVocabForSave(word,context){
@@ -331,7 +362,7 @@ function vocabClick(e,ew,sec,showSave){
   e.stopPropagation();
   clearTimeout(ttTimer);
   const word=decodeVocabToken(ew);
-  if(isOfficialMode()){markWordOfficial(word,sec,'', '');TT.classList.remove('show');return;}
+  if(isOfficialMode()){markWordOfficial(word,sec,'', '');closeVocabPopup();return;}
   showVocab(e,ew,sec,showSave);
   if(showSave&&isPracticeMode())void saveWordQuick(word,vocabContextForSpan(_vocabHoverSpan),_vocabHoverSpan?.dataset?.vocabPairId);
 }
@@ -350,7 +381,7 @@ function vocabClickFromSpan(e,span){
       resolved.context,
       resolved.reunified?resolved.word:''
     );
-    TT.classList.remove('show');
+    closeVocabPopup();
     return;
   }
   showVocabFromSpan(e,span);
@@ -433,9 +464,9 @@ async function saveWordQuick(word,context,pairId,preResolved){
     renderVocabMiss(saveWord,'network');
   }
 }
-function showVocab(e,ew,sec,showSave=true){if(isOfficialMode())return;const span=e?.currentTarget?.classList?.contains('vocab-word')?e.currentTarget:null;if(span){showVocabFromSpan(e,span);return;}clearTimeout(ttTimer);const word=decodeVocabToken(ew);if(word.length<2)return;S._vocabShowSave=showSave;clearVocabActiveSpan();posTT(e,null);TT.classList.add('show');const ck=`${word}_${S.subject}_${_trLang()}`;if(S.vocabCache[ck]){renderTT(S.vocabCache[ck],word,showSave);return;}TT.innerHTML=`<div class="vt-word">${esc(word)}</div><div class="vt-loading"><span class="vt-dot"></span><span class="vt-dot"></span><span class="vt-dot"></span> Looking up\u2026</div>`;fetchVocab(word,ck,showSave,false,'');}
+function showVocab(e,ew,sec,showSave=true){if(isOfficialMode()){closeVocabPopup();return;}const span=e?.currentTarget?.classList?.contains('vocab-word')?e.currentTarget:null;if(span){showVocabFromSpan(e,span);return;}clearTimeout(ttTimer);const word=decodeVocabToken(ew);if(word.length<2)return;S._vocabShowSave=showSave;clearVocabActiveSpan();if(!openVocabPopup(null))return;posTT(e,null);const ck=`${word}_${S.subject}_${_trLang()}`;_vocabActiveCk=ck;if(S.vocabCache[ck]){renderTT(S.vocabCache[ck],word,showSave);return;}TT.innerHTML=`<div class="vt-word">${esc(word)}</div><div class="vt-loading"><span class="vt-dot"></span><span class="vt-dot"></span><span class="vt-dot"></span> Looking up\u2026</div>`;posTT(e,null);fetchVocab(word,ck,showSave,false,'');}
 async function showVocabFromSpan(e,span){
-  if(isOfficialMode()||!span)return;
+  if(isOfficialMode()||!span){closeVocabPopup();return;}
   clearTimeout(ttTimer);
   clearTimeout(_vocabHoverTimer);
   let resolved=resolveVocabFromSpan(span);
@@ -444,8 +475,8 @@ async function showVocabFromSpan(e,span){
   setVocabActiveSpan(span);
   const showSave=spanShowSave(span);
   S._vocabShowSave=showSave;
+  if(!openVocabPopup(span))return;
   posTT(e,span);
-  TT.classList.add('show');
   const context=resolved.context||vocabContextForSpan(span);
   let lookupWord=resolved.reunified?resolved.word:(resolved.word||surface);
   let reunified=!!resolved.reunified;
@@ -463,6 +494,7 @@ async function showVocabFromSpan(e,span){
         resolved={...resolved,word:hit.lemma,reunified,lemmaUncertain:false,aiLemma:true};
       }
     }catch(_){/* keep surface/list lemma */}
+    if(!TT.classList.contains('show')||_vocabAnchor!==span||isOfficialMode())return;
   }
   const ck=vocabCacheKey(lookupWord,context);
   _vocabActiveCk=ck;
@@ -473,25 +505,33 @@ async function showVocabFromSpan(e,span){
   fetchVocab(lookupWord,ck,showSave,false,context,hoverMeta);
 }
 function posTT(e,span){
-  const r=span?.getBoundingClientRect?.();
+  if(!TT)return;
+  const anchor=span||_vocabAnchor;
+  const r=anchor?.getBoundingClientRect?.();
   const vw=window.innerWidth,vh=window.innerHeight;
-  const tw=290,th=230;
+  const margin=8;
+  // Measure the real popup (content height varies); never assume 290x230.
+  const tw=Math.min(290,Math.max(0,vw-margin*2));
+  TT.style.width=tw+'px';
+  const th=Math.min(TT.offsetHeight||230,Math.max(0,vh-margin*2));
   let left,top;
   if(r){
     left=r.left+r.width/2-tw/2;
     top=r.top-th-10;
-    if(top<8)top=r.bottom+8;
+    if(top<margin)top=r.bottom+8;
   }else{
-    left=(e?.clientX||0)+14;
-    top=(e?.clientY||0)-20;
+    left=(e?.clientX||margin)+14;
+    top=(e?.clientY||margin)-20;
   }
-  if(left+tw>vw-16)left=vw-tw-16;
-  if(left<8)left=8;
-  if(top+th>vh-16)top=Math.max(8,vh-th-16);
+  left=Math.max(margin,Math.min(left,vw-tw-margin));
+  top=Math.max(margin,Math.min(top,vh-th-margin));
   TT.style.left=left+'px';
   TT.style.top=top+'px';
 }
-function hideVocab(){ttTimer=setTimeout(()=>{TT.classList.remove('show');clearVocabActiveSpan();},350);}
+function hideVocab(){
+  clearTimeout(ttTimer);
+  ttTimer=setTimeout(closeVocabPopup,350);
+}
 async function fetchVocab(word,ck,showSave=true,autoSave=false,context='',saveMeta=null){
   const reqCk=ck;
   const ctx=String(context||'').trim().slice(0,500);
@@ -513,8 +553,7 @@ async function fetchVocab(word,ck,showSave=true,autoSave=false,context='',saveMe
       data.word=word;
     }else if(!data.word)data.word=word;
     S.vocabCache[ck]=data;
-    if(reqCk!==_vocabActiveCk)return;
-    renderTT(data,word,showSave);
+    if(reqCk===_vocabActiveCk)renderTT(data,word,showSave);
     if(autoSave){
       if(typeof ManualVocab!=='undefined'&&ManualVocab.isFunctionWord&&ManualVocab.isFunctionWord(data.word||word,S.subject))return;
       if(saveToFCData(withMeta({...data,context:ctx})))markVocabSaved(markSurface,data.type||data.pos,markPair);}
@@ -613,6 +652,7 @@ function vocabSaveable(data,word){
   return VocabQuality.validateEntry({...data,lang,word:data.lemma||word,lemma:data.lemma||word,surface:data.lemma||word,context:'',translation}).ok;
 }
 function renderTT(data,word,showSave=true){
+  if(!data||!TT?.classList.contains('show')||isOfficialMode())return;
   const isEnDef=S.subject==='en'&&_trLang()==='en';
   const tk=isEnDef?'definition_en':'translation_'+_trLang();
   const exk=`example_${S.subject==='de'?'german':'english'}`,extk=`example_${_trLang()}`;
@@ -646,8 +686,10 @@ function renderTT(data,word,showSave=true){
   const wordHead=typeof fcWordDisplayHtml==='function'?fcWordDisplayHtml(fcLike,S.subject):esc(w);
   const safePhon=_ttEsc(data.phonetic||''),safePos=_ttEsc(data.pos||'');
   TT.innerHTML=`<div class="vt-body">${`<div class="vt-header"><div class="vt-word">${wordHead}</div><button class="vt-ab vt-interactive" onclick="speakBtn('${encodeURIComponent(typeof fcSpeakPhrase==='function'?fcSpeakPhrase(fcLike,S.subject):(data.word||word))}','${lang}',this)">\uD83D\uDD0A</button></div>${safePhon?`<div class="vt-phonetic">${safePhon}</div>`:''} ${safePos?`<span class="vt-pos">${safePos}</span>`:''}${vocabFormsLine(data)?`<div class="vt-forms" style="font-size:12px;color:var(--text-secondary);margin-top:4px">${esc(vocabFormsLine(data))}</div>`:''}<div class="vt-translation">${esc(trans)}</div>${enAlt}${ex?`<div class="vt-example">${esc(ex)}${ext?`<br><em style="color:var(--text-muted);margin-top:3px;display:block">${esc(ext)}</em>`:''}</div>`:''}`}</div><div class="vt-interactive vt-interactive-row">${`${vocabTTLangRowHtml(data.word||word)}${saveBtn}`}</div>`;
+  posTT(null,_vocabAnchor);
 }
 async function chTTLang(ew,lang,btn){
+  if(!TT?.classList.contains('show')||isOfficialMode())return;
   if(typeof setVocabUiLang==='function')setVocabUiLang(lang,btn);
   else if(typeof syncUiLangMirrors==='function')syncUiLangMirrors(lang);
   const fromSpan=_vocabHoverSpan?resolveVocabFromSpan(_vocabHoverSpan):null;
@@ -741,8 +783,19 @@ function bindVocabWordEvents(){
   document.addEventListener('pointerdown',(e)=>{
     if(e.target.closest?.('#VT .vt-interactive'))return;
     const span=e.target.closest?.('.vocab-word');
-    if(!span?.dataset?.vocab)return;
+    if(!span?.dataset?.vocab){if(TT?.classList.contains('show'))closeVocabPopup();return;}
     vocabClickFromSpan(e,span);
+  });
+  // The popup belongs to one word on one screen: it must not survive a
+  // route change, exam-mode switch, scroll or resize as a floating ghost.
+  window.addEventListener('hashchange',closeVocabPopup);
+  window.addEventListener('popstate',closeVocabPopup);
+  window.addEventListener('resize',()=>{if(TT?.classList.contains('show'))posTT(null,_vocabAnchor);},{passive:true});
+  document.addEventListener('scroll',(e)=>{
+    if(TT?.classList.contains('show')&&!TT.contains(e.target))closeVocabPopup();
+  },{passive:true,capture:true});
+  document.addEventListener('keydown',(e)=>{
+    if(e.key==='Escape'&&TT?.classList.contains('show'))closeVocabPopup();
   });
   if(TT){
     TT.addEventListener('mouseenter',()=>clearTimeout(ttTimer));

@@ -25,11 +25,12 @@ function getProfileFlashcards(){
   if(goal)return deckForGoal(goal);
   if(S.deckGoalFilter)return getDeckViewCards();
   const ap=typeof ExamProfile!=='undefined'?ExamProfile.getActive():null;
-  if(ap){
-    const pseudo={subject:ap.subject,level:ap.level};
-    return(S.flashcards||[]).filter(f=>fcMatchesGoal(f,pseudo));
-  }
-  return S.flashcards||[];
+  const raw=ap
+    ?(S.flashcards||[]).filter(f=>fcMatchesGoal(f,{subject:ap.subject,level:ap.level}))
+    :(S.flashcards||[]);
+  return typeof VocabQuality!=='undefined'&&VocabQuality.displayableCards
+    ?VocabQuality.displayableCards(raw)
+    :raw;
 }
 function getProfileHistory(){
   const goal=(typeof getActiveGoal==='function')?getActiveGoal():null;

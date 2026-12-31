@@ -227,7 +227,7 @@ function fcCardExample(fc,langCode){
   return val!=null?String(val).trim():'';
 }
 function getSRS(fc,q){const ef=fc.ef||2.5;let iv=fc.interval||1;if(q===0)iv=1;else if(q===1)iv=Math.max(1,Math.round(iv*.5));else if(q===2)iv=iv<=1?3:Math.round(iv*ef);else iv=Math.round(iv*ef*1.3);const nef=Math.max(1.3,ef+(0.1-(3-q)*(0.08+(3-q)*0.02)));return{interval:iv,ef:nef,nextReview:Date.now()+iv*24*60*60*1000};}
-function srsRate(i,q){const fc=S.flashcards[i];if(!fc)return;const r=getSRS(fc,q);fc.interval=r.interval;fc.ef=r.ef;fc.nextReview=r.nextReview;saveFC();}
+function srsRate(i,q){const fc=S.flashcards[i];if(!fc)return;const r=getSRS(fc,q);fc.interval=r.interval;fc.ef=r.ef;fc.nextReview=r.nextReview;fc.updatedAt=Date.now();saveFC();}
 function fcEvidence(fc){
   if(fc.manual)return 'Added manually';
   if(fc.sourceExam){
@@ -347,7 +347,7 @@ function saveToFCData(data){
     entry=v.entry;
     const dup=VocabQuality.dedupeDecision(entry,S.flashcards||[]);
     if(dup.duplicate){
-      dup.existing.missCount=(dup.existing.missCount||1)+1;
+      dup.existing.missCount=(dup.existing.missCount||1)+1;dup.existing.updatedAt=Date.now();
       clearFcTombstone(dup.key);saveFC();
       if(!S.examSavedWords)S.examSavedWords=[];
       if(!S.examSavedWords.includes(word))S.examSavedWords.push(word);
@@ -361,7 +361,7 @@ function saveToFCData(data){
     if(!translation||(typeof isJunkVocabTranslation==='function'&&isJunkVocabTranslation(translation)))return false;
   }
   const wtype=typeof normWordType==='function'?normWordType(entry.pos||entry.type):(entry.pos||'');
-  const fc={id:'fc_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,9),word:entry.lemma||word,lemma:entry.lemma||word,phonetic:data.phonetic||'',pos:entry.pos||'',type:wtype,translations:tr,examples:ex,sourceLang,sourceLevel,certification:entry.certification,sourceExam,savedAt:Date.now(),interval:1,ef:2.5,nextReview:null,missCount:1,
+  const fc={id:'fc_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,9),word:entry.lemma||word,lemma:entry.lemma||word,phonetic:data.phonetic||'',pos:entry.pos||'',type:wtype,translations:tr,examples:ex,sourceLang,sourceLevel,certification:entry.certification,sourceExam,savedAt:Date.now(),updatedAt:Date.now(),interval:1,ef:2.5,nextReview:null,missCount:1,
     surface:candidate.surface,context:candidate.context,senseKey:entry.senseKey||'',forms:entry.forms||{},
     article:entry.article,gender:entry.gender,pluralForm:entry.pluralForm??entry.plural??null,
     pluralOnly:!!entry.pluralOnly,noPlural:!!entry.noPlural,countability:entry.countability||null,
@@ -471,6 +471,7 @@ async function submitManualVocab(context){
     fc=ManualVocab.entryToFlashcard(result.entry,subject,targetLang,trans,level);
   }
   if(!fc.sourceLevel&&level)fc.sourceLevel=String(level).toUpperCase();
+  fc.updatedAt=Date.now();if(!fc.savedAt)fc.savedAt=fc.updatedAt;
   if(typeof ManualVocab!=='undefined'&&ManualVocab.enrichGenderAiFallback){
     await ManualVocab.enrichGenderAiFallback(fc,subject);
   }
@@ -684,7 +685,7 @@ function renderFC(reinit=true){
   const inHub=!!S.deckGoalFilter;
   const goal=getActiveGoal();
   mountFcDirectionBar(goal?.subject||S.subject);
-  if(cb)cb.style.display=(!inHub&&profileCards.length>0)?'':'none';
+  if(cb){cb.style.display=profileCards.length>0?'':'none';cb.textContent='Clear all ('+profileCards.length+')';}
   const hasCards=profileCards.length>0;
   if(sb)sb.style.display=hasCards?'flex':'none';
   if(es&&!inHub)es.style.display=hasCards?'block':'none';
@@ -830,25 +831,113 @@ function setFcLang(lang,btn){
   void refreshFlashcardTranslationsForUiLang();
   if(typeof Auth!=='undefined'&&typeof Auth.pushSync==='function')Auth.pushSync();
 }
-function clearFC(){
-  const cards=S.flashcards||[];
-  if(!cards.length||!confirm(`Remove all ${cards.length} words from your deck?`))return;
-  // Without a tombstone per card the next sync brought every word back from the server.
+/** Cards Clear All acts on: the visible goal deck, raw copies included. */
+function clearFCScope(){
+  const goal=typeof getActiveGoal==='function'?getActiveGoal():null;
+  const raw=(S.flashcards||[]).filter((fc)=>fc?.word&&(!goal||(typeof fcMatchesGoal==='function'&&fcMatchesGoal(fc,goal))));
+  const visible=goal&&typeof deckForGoal==='function'?deckForGoal(goal)
+    :(typeof getDeckViewCards==='function'?getDeckViewCards():raw);
+  return{goal,raw,visible};
+}
+let _clearFCUndo=null;let _clearFCUndoTimer=null;
+function dismissClearFCUndo(){
+  clearTimeout(_clearFCUndoTimer);_clearFCUndoTimer=null;_clearFCUndo=null;
+  document.getElementById('fcUndoBar')?.remove();
+}
+function showClearFCUndo(count){
+  dismissClearFCUndoKeep();
+  const bar=document.createElement('div');
+  bar.id='fcUndoBar';bar.className='fc-undo-bar';bar.setAttribute('role','status');
+  bar.innerHTML='<span>Removed '+count+' word'+(count===1?'':'s')+'.</span>'
+    +'<button type="button" class="fc-undo-btn" onclick="undoClearFC()">Undo</button>'
+    +'<button type="button" class="fc-undo-close" onclick="dismissClearFCUndo()" aria-label="Dismiss">\u2715</button>';
+  document.body.appendChild(bar);
+  _clearFCUndoTimer=setTimeout(dismissClearFCUndo,12000);
+}
+function dismissClearFCUndoKeep(){
+  clearTimeout(_clearFCUndoTimer);_clearFCUndoTimer=null;
+  document.getElementById('fcUndoBar')?.remove();
+}
+function undoClearFC(){
+  const snap=_clearFCUndo;
+  if(!snap)return;
+  dismissClearFCUndo();
+  // Restored cards are newer than their tombstones, so a sync that already
+  // pushed the deletion cannot kill them again on the way back.
+  const restoredAt=Math.max(Date.now(),snap.deletedAt+1);
+  const liveKeys=new Set((S.flashcards||[]).map((fc)=>typeof VocabQuality!=='undefined'?VocabQuality.identityKey(fc):fc?.word));
+  const back=snap.cards
+    .filter((fc)=>!liveKeys.has(typeof VocabQuality!=='undefined'?VocabQuality.identityKey(fc):fc?.word))
+    .map((fc)=>({...fc,updatedAt:restoredAt}));
+  S.flashcards=[...(S.flashcards||[]),...back];
+  S.deletedFlashcards=(S.deletedFlashcards||[]).filter((t)=>!snap.keys.has(t?.key));
+  try{localStorage.setItem('lc_fc_del',JSON.stringify(S.deletedFlashcards));}catch(_){}
+  saveFC();
+  if(typeof updBadges==='function')updBadges();
+  if(typeof refreshVocabHubPanel==='function'&&document.getElementById('goalWorkspaceScreen')?.style.display==='block')refreshVocabHubPanel();
+  if(document.getElementById('flashcardScreen')?.style.display==='block')renderFC(false);
+  if(typeof lcToast==='function')lcToast('Restored '+back.length+' word'+(back.length===1?'':'s')+'.','success');
+}
+window.undoClearFC=undoClearFC;
+window.dismissClearFCUndo=dismissClearFCUndo;
+/** Own confirm dialog (native confirm is invisible/blocked in some webviews). */
+function confirmClearFC(count,goal){
+  return new Promise((resolve)=>{
+    document.getElementById('fcClearConfirm')?.remove();
+    const wrap=document.createElement('div');
+    wrap.id='fcClearConfirm';wrap.className='fc-confirm-backdrop';
+    const scope=goal?(' from '+(typeof goalLabel==='function'?goalLabel(goal):'this deck')):' from your deck';
+    wrap.innerHTML='<div class="fc-confirm-box" role="alertdialog" aria-modal="true" aria-labelledby="fcClearConfirmTitle" aria-describedby="fcClearConfirmBody">'
+      +'<h3 id="fcClearConfirmTitle">Remove all '+count+' word'+(count===1?'':'s')+'?</h3>'
+      +'<p id="fcClearConfirmBody">Every word'+_fcEsc(scope)+' will be removed, including its review progress. You can undo right after.</p>'
+      +'<div class="fc-confirm-actions"><button type="button" class="btn-sm" data-fc-clear="cancel">Cancel</button>'
+      +'<button type="button" class="btn-sm red" data-fc-clear="confirm">Remove all</button></div></div>';
+    const done=(ok)=>{
+      document.removeEventListener('keydown',onKey,true);
+      wrap.remove();resolve(ok);
+    };
+    const onKey=(e)=>{
+      if(e.key==='Escape'){e.preventDefault();done(false);}
+      if(e.key==='Enter'&&document.activeElement?.dataset?.fcClear==='confirm'){e.preventDefault();done(true);}
+    };
+    wrap.addEventListener('click',(e)=>{
+      if(e.target===wrap)done(false);
+      const btn=e.target.closest?.('[data-fc-clear]');
+      if(btn)done(btn.dataset.fcClear==='confirm');
+    });
+    document.addEventListener('keydown',onKey,true);
+    document.body.appendChild(wrap);
+    wrap.querySelector('[data-fc-clear="cancel"]')?.focus();
+  });
+}
+async function clearFC(){
+  const{goal,raw,visible}=clearFCScope();
+  if(!visible.length)return;
+  if(!await confirmClearFC(visible.length,goal))return;
+  // Re-read after the dialog: the deck may have changed while it was open.
+  const scope=clearFCScope();
+  if(!scope.visible.length)return;
   const deletedAt=Date.now();
-  const gone=cards.filter((fc)=>fc?.word).map((fc)=>({
+  const gone=scope.raw.map((fc)=>({
     key:typeof VocabQuality!=='undefined'?VocabQuality.tombstoneKey(fc):`${String(fc.word).toLowerCase().trim()}|${fc.sourceLang||fc.lang||''}`,
     deletedAt,
   }));
   const keys=new Set(gone.map((t)=>t.key));
-  // Newest first: the server keeps the first 1,000.
+  _clearFCUndo={cards:scope.raw.map((fc)=>({...fc})),keys,deletedAt};
+  // Newest first: the server keeps the first 1,000. Without a tombstone per
+  // card the next sync brought every word back from the server.
   S.deletedFlashcards=[...gone,...(S.deletedFlashcards||[]).filter((t)=>!keys.has(t?.key))];
   try{localStorage.setItem('lc_fc_del',JSON.stringify(S.deletedFlashcards));}catch(_){}
-  S.flashcards=[];
-  S.fcSelected.clear();
+  const goneIds=new Set(scope.raw.map((fc)=>fcId(fc)));
+  S.flashcards=(S.flashcards||[]).filter((fc)=>!scope.raw.includes(fc));
+  goneIds.forEach((id)=>{S.fcSelected?.delete(id);if(typeof _vocabHub!=='undefined')_vocabHub.selectedIds?.delete(id);});
   saveFC();
   if(typeof updBadges==='function')updBadges();
-  renderFC();
+  if(typeof refreshVocabHubPanel==='function'&&document.getElementById('goalWorkspaceScreen')?.style.display==='block')refreshVocabHubPanel();
+  if(document.getElementById('flashcardScreen')?.style.display==='block')renderFC(false);
+  showClearFCUndo(scope.visible.length);
 }
+window.clearFC=clearFC;
 
 // ═══════════════════════════════════════════
 // VOCAB EXAM (AI hints → pick the word)

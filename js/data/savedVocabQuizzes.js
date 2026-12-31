@@ -9,7 +9,8 @@
   }
 
   function savedQuizTs(q) {
-    return Number(q?.updatedAt) || Number(q?.createdAt) || 0;
+    const cap=Date.now()+5*60*1000;const safe=(v)=>{const n=Number(v);return Number.isFinite(n)&&n>0&&n<=cap?n:0;};
+    return safe(q?.updatedAt) || safe(q?.createdAt) || 0;
   }
 
   function normLevel(level) {
@@ -362,7 +363,7 @@
     if (!id) return true;
     const ts = savedQuizTs(q);
     for (const t of tombstones || []) {
-      if (String(t.id) === String(id) && Number(t.deletedAt) >= ts) return true;
+      if (String(t.id) === String(id) && (Number(t.deletedAt)>0&&Number(t.deletedAt)<=Date.now()+5*60*1000?Number(t.deletedAt):0) >= ts) return true;
     }
     return false;
   }

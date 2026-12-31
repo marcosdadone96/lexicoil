@@ -860,10 +860,8 @@ async function playListeningPassage(id,ui,opts={}){
   const finish=(ok)=>{
     _listeningInFlight.delete(playsKey);
     stopWave();updateControls(false);
-    // Also when the audio fails: then the text is the only way to do the task.
-    const trBox=document.getElementById('trBox_'+key),trLock=document.getElementById('trLock_'+key);
-    if(trBox)trBox.hidden=false;
-    if(trLock)trLock.hidden=true;
+    // Transcript unlocks only after a successful listen (or later in results review).
+    if(ok){const trBox=document.getElementById('trBox_'+key),trLock=document.getElementById('trLock_'+key);if(trBox)trBox.hidden=false;if(trLock)trLock.hidden=true;}
     if(!ok&&info)info.textContent=examLang==='de'?'Das Audio konnte nicht starten. Der Versuch zählt nicht. Bitte noch einmal versuchen.':'Audio could not start. Your play was not used — please try again.';
     if(!ok&&typeof notify==='function')notify(examLang==='de'?'Das Audio konnte nicht starten. Der Versuch zählt nicht.':'Audio could not start. Your play was not used.','warn',6000);
     if(typeof LcAnalytics!=='undefined'){const _ap={lang:examLang,level:S.level,exam_type:'listening'};if(ok)LcAnalytics.trackAudioPlaySucceeded(_ap);else LcAnalytics.trackAudioPlayFailed(_ap);}
@@ -884,6 +882,7 @@ async function playListeningPassage(id,ui,opts={}){
       if(typeof fetchTtsAudio==='function'){
         const hit=await fetchTtsAudio(cacheText,voice,examLang,ttsOptions);
         if(hit&&typeof playTtsHit==='function')played=await playTtsHit(hit,null,commitPlay);
+        if(!played&&hit?.source==='static'){const retry=await fetchTtsAudio(cacheText,voice,examLang,{...ttsOptions,skipStatic:true});if(retry&&typeof playTtsHit==='function')played=await playTtsHit(retry,null,commitPlay);}
       }
       if(!played&&typeof isPro==='function'&&isPro()&&typeof generateTtsAudio==='function'){
         const gen=await generateTtsAudio(cacheText,voice,examLang,ttsOptions);

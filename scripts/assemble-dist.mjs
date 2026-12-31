@@ -161,6 +161,8 @@ function syncLandingDesignSystem() {
 syncLandingDesignSystem();
 copyLanding();
 copyAppAssets();
+// Beta ships B1 only: do not publish downloadable A2/other-level exam data.
+for(const rel of ['library/published-exams/de/A2','library/published-exams/de/B2','library/published-exams/en/A2','data/exams/de_A2.json','data/exams/de_B2.json','data/exams/en_A2.json']){fs.rmSync(path.join(DIST,rel),{recursive:true,force:true});}
 copyDesignSystem();
 publishAppEntry();
 publishDemo();

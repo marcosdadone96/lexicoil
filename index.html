@@ -43,7 +43,7 @@ gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personali
 <link rel="stylesheet" href="/assets/css/feedback-modal.css?v=2">
 </head>
 <body>
-<div class="vocab-tooltip" id="VT" onmouseenter="clearTimeout(ttTimer)" onmouseleave="hideVocab()"></div>
+<div class="vocab-tooltip" id="VT" role="tooltip" aria-hidden="true" inert onmouseenter="clearTimeout(ttTimer)" onmouseleave="hideVocab()"></div>
 
 <!-- UPGRADE MODAL -->
 <div id="upgradeModal" onclick="if(event.target===this)closeUpgrade()">
@@ -483,9 +483,9 @@ gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personali
 <script src="js/services/supabaseClient.js?v=9"></script>
 <script src="js/data/activityTrack.js?v=5"></script>
 <script src="js/services/syncMerge.js?v=7"></script>
-<script src="js/services/authClient.js?v=25"></script>
+<script src="js/services/authClient.js?v=26"></script>
 <script src="js/library/adminAccess.js?v=1"></script>
-<script src="js/services/claudeClient.js?v=34"></script>
+<script src="js/services/claudeClient.js?v=35"></script>
 <script src="js/engine/domain/lexicoilDomain.js?v=1"></script>
 <script src="js/engine/knowledge/KnowledgeLoader.js?v=1"></script>
 <script src="js/engine/providers/baseProviderAdapter.js?v=1"></script>
@@ -582,7 +582,7 @@ gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personali
 <script src="js/data/functionWords.js?v=2"></script>
 <script src="js/data/manualVocab.js?v=15"></script>
 <script src="js/data/verbConjugation.js?v=8"></script>
-<script src="js/data/goalStore.js?v=8"></script>
+<script src="js/data/goalStore.js?v=9"></script>
 <script src="js/data/savedVocabQuizzes.js?v=1"></script>
 <script src="js/data/savedVocabPhrases.js?v=1"></script>
 <script src="js/data/savedListeningGames.js?v=1"></script>
@@ -606,7 +606,7 @@ gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personali
 <script src="js/bootstrap/quota.js?v=3"></script>
 <script src="js/bootstrap/auth.js?v=9"></script>
 <script src="js/bootstrap/theme.js?v=2"></script>
-<script src="js/ui/workspace/vocabHub.js?v=22"></script>
+<script src="js/ui/workspace/vocabHub.js?v=23"></script>
 <script src="js/ui/exam/examConfig.js?v=18"></script>
 <script src="js/ui/exam/mistakeReview.js?v=3"></script>
 <script src="js/config/speakingModes.js?v=3"></script>
@@ -623,7 +623,7 @@ gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personali
 <script src="js/bootstrap/router.js?v=5"></script>
 <script src="js/bootstrap/nav.js?v=9"></script>
 <script src="js/ui/exam/examValidation.js?v=2"></script>
-<script>window.LC_DIRECT_POOL='1';window.DEBUG_LEXICOIL='1';/* staging: window.LEXICOIL_SHOW_BETA_LEVELS=true */
+<script>window.LC_DIRECT_POOL='1';window.DEBUG_LEXICOIL='0';/* staging: window.LEXICOIL_SHOW_BETA_LEVELS=true */
 /* Personal exams: pool-only (no live AI assembly). Oral speaking is separate when pool exists. */
 (function(){
   window.EXAM_POOL_ONLY=true;
@@ -640,19 +640,19 @@ window.LEXICOIL_EXAM_SOURCE='published';</script>
 <script src="js/engine/horenPictureMatching.js?v=1"></script>
 <script src="js/library/personalPoolVocabGate.js?v=1"></script>
 <script src="js/ui/exam/examGeneration.js?v=64"></script>
-<script src="js/ui/exam/results.js?v=23"></script>
+<script src="js/ui/exam/results.js?v=24"></script>
 <script src="js/ui/exam/examKeyboard.js?v=1"></script>
 <script src="js/ui/exam/adminContentReview.js?v=6"></script>
 <script src="js/engine/passageTranslate.js?v=1"></script>
-<script src="js/ui/exam/examRunner.js?v=37"></script>
+<script src="js/ui/exam/examRunner.js?v=38"></script>
 <script src="js/ui/workspace/textosReader.js?v=4"></script>
 <script src="js/ui/exam/saveExams.js?v=5"></script>
-<script src="js/ui/vocabulary/tooltip.js?v=24"></script>
-<script src="js/bootstrap/audio.js?v=5"></script>
+<script src="js/ui/vocabulary/tooltip.js?v=25"></script>
+<script src="js/bootstrap/audio.js?v=6"></script>
 <script src="js/ui/vocabulary/fcKeyboard.js?v=1"></script>
 <script src="js/data/vocabQuizUtils.js?v=2"></script>
 <script src="js/ui/vocabulary/vocabPhrases.js?v=3"></script>
-<script src="js/ui/vocabulary/flashcards.js?v=30"></script>
+<script src="js/ui/vocabulary/flashcards.js?v=31"></script>
 <script src="js/library/personalPoolQuota.js?v=1"></script>
 <script src="js/bootstrap/featureQuota.js?v=21"></script>
 <script src="js/bootstrap/init.js?v=7"></script>
@@ -663,7 +663,7 @@ window.LEXICOIL_EXAM_SOURCE='published';</script>
 <script src="js/bootstrap/featureSpeaking.js?v=6"></script>
 <script src="js/bootstrap/featureFlashcards.js?v=1"></script>
 <script src="js/bootstrap/appFeatures.js?v=31"></script>
-<script src="js/bootstrap/betaNoAi.js?v=4"></script>
+<script src="js/bootstrap/betaNoAi.js?v=5"></script>
 <div id="pdf-export-container"></div>
 <div id="nbFab" class="nb-fab" style="display:none"><button type="button" class="nb-fab-main" title="Notes" aria-label="Open notebook">📝</button></div>
 <div id="nbPanel" class="nb-panel" aria-label="Smart notebook"></div>

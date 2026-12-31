@@ -903,8 +903,9 @@ function renderResults(score,moduleResults,d,isDE,writeAns,speakAns,entryId,corr
   S.lastResults={score:displayScore,mods,d,isDE,correction,speakingEvals,summary,passPercent,gradingScope,displayInfo};
   show('resultsScreen');
   const scr=document.getElementById('resultsScreen');
-  const cls=MG?MG.globalResultClass(summary):(displayScore>=passPercent?'pass':displayScore>=passPercent-20?'mid':'fail');
-  const label=MG?MG.globalResultLabel(summary,isDE):(displayScore>=passPercent?(isDE?'Bestanden ✓':'Pass ✓'):displayScore>=passPercent-20?(isDE?'Knapp':'Close'):isDE?'Nicht bestanden':'Fail');
+  const partialRun=!!displayInfo?.partial||!!S.quickMod||!!d._quickModule||histEntry?.source==='part';
+  const cls=partialRun?'mid':MG?MG.globalResultClass(summary):(displayScore>=passPercent?'pass':displayScore>=passPercent-20?'mid':'fail');
+  const label=partialRun?(isDE?'Modul abgeschlossen · kein Gesamtergebnis':'Module complete · no overall result'):MG?MG.globalResultLabel(summary,isDE):(displayScore>=passPercent?(isDE?'Bestanden ✓':'Pass ✓'):displayScore>=passPercent-20?(isDE?'Knapp':'Close'):isDE?'Nicht bestanden':'Fail');
   const heroScore=displayInfo?.heroScore??(wholeExam?`${summary.writtenPoints??'—'}/${summary.writtenMax} · ${summary.speakingPoints??'—'}/${summary.speakingMax}`:modular&&summary.totalModules?`${summary.modulesPassed}/${summary.totalModules}`:`${displayScore}%`);
   const heroSub=displayInfo?.heroSub??(wholeExam&&MG?MG.wholeExamHeroSub(summary,isDE):modular&&summary.informativeScorePct!=null?(isDE?`Ø bewertete Module: ${summary.informativeScorePct}% · Schwelle ${passPercent}% pro Modul`:`Avg scored modules: ${summary.informativeScorePct}% · ${passPercent}% pass per module`):modular?(isDE?`Schwelle ${passPercent}% pro Modul`:`${passPercent}% pass per module`):'');
   const corrHtml=correction?renderCorrectionHtml(correction,d,isDE,passPercent):'';

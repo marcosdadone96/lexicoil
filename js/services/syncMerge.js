@@ -9,14 +9,30 @@
     return lang ? `${w}|${lang}` : `legacy|${w}`;
   }
 
+  // A future-dated updatedAt/deletedAt (skewed clock, poisoned payload)
+  // must not win forever: clamp it to now before comparing.
+  function safeTs(value) {
+    if (typeof VocabQuality !== 'undefined' && VocabQuality.safeTimestamp) {
+      return VocabQuality.safeTimestamp(value);
+    }
+    const ts = Number(value);
+    return Number.isFinite(ts) && ts > 0 && ts <= Date.now() + 5 * 60 * 1000 ? ts : 0;
+  }
+  function entryTs(e) {
+    return safeTs(e?.updatedAt) || safeTs(e?.createdAt) || safeTs(e?.savedAt);
+  }
+
   function mergeFlashcards(local, server, tombstones) {
+    if (typeof VocabQuality !== 'undefined' && VocabQuality.mergeCards) {
+      return VocabQuality.mergeCards(local, server, tombstones);
+    }
     const map = new Map();
     for (const fc of [...(server || []), ...(local || [])]) {
       if (!fc || !fc.word) continue;
       const key = fcKey(fc);
       const prev = map.get(key);
-      const ts = Number(fc.savedAt || fc.nextReview || 0);
-      const prevTs = Number(prev?.savedAt || prev?.nextReview || 0);
+      const ts = entryTs(fc);
+      const prevTs = prev ? entryTs(prev) : 0;
       if (!prev || ts >= prevTs) map.set(key, fc);
     }
     return [...map.values()].filter((fc) => !isFcTombstoned(fc, tombstones)).slice(0, 500);
@@ -25,9 +41,9 @@
   function isFcTombstoned(fc, tombstones) {
     if (typeof VocabQuality !== 'undefined' && VocabQuality.isTombstoned) return VocabQuality.isTombstoned(fc, tombstones);
     const key = fcKey(fc);
-    const fcTs = Number(fc.savedAt || fc.nextReview || 0);
+    const fcTs = entryTs(fc);
     for (const t of tombstones || []) {
-      if (String(t.key) === key && Number(t.deletedAt) >= fcTs) return true;
+      if (String(t.key) === key && safeTs(t.deletedAt) >= fcTs) return true;
     }
     return false;
   }
@@ -74,8 +90,8 @@
       const mapKey = t.id != null ? `i:${t.id}` : t.key != null ? `k:${t.key}` : null;
       if (!mapKey) continue;
       const prev = map.get(mapKey);
-      const ts = Number(t.deletedAt) || 0;
-      const prevTs = Number(prev?.deletedAt) || 0;
+      const ts = safeTs(t.deletedAt);
+      const prevTs = prev ? safeTs(prev.deletedAt) : 0;
       if (!prev || ts >= prevTs) {
         map.set(
           mapKey,
@@ -127,11 +143,15 @@
       if (!q?.id) continue;
       const sid = String(q.id);
       const prev = map.get(sid);
-      const ts = Number(q?.updatedAt) || Number(q?.createdAt) || 0;
-      const prevTs = prev ? (Number(prev?.updatedAt) || Number(prev?.createdAt) || 0) : 0;
+      const ts = entryTs(q);
+      const prevTs = prev ? entryTs(prev) : 0;
       if (!prev || ts >= prevTs) map.set(sid, q);
     }
-    return [...map.values()].slice(0, 30);
+    return [...map.values()]
+      .filter((q) => !(tombstones || []).some(
+        (t) => String(t.id) === String(q.id) && safeTs(t.deletedAt) >= entryTs(q),
+      ))
+      .slice(0, 30);
   }
 
   function goalTs(g) {
