@@ -867,7 +867,9 @@ async function playListeningPassage(id,ui,opts={}){
   const useMulti=typeof ListeningScript!=='undefined'&&ListeningScript.isMultiVoice(rawText);
   try{
     if(useMulti){
-      const segments=ListeningScript.prepare(rawText,examLang);
+      // Clean first, like scripts/lib/ttsJobs.mjs: cutting the raw text left a final full stop in most
+      // turns, so their hash matched no recorded clip and dialogues never played the MP3.
+      const segments=ListeningScript.prepare(typeof normalizeTtsQueryText==='function'?normalizeTtsQueryText(rawText):rawText,examLang);
       // Commit only after every segment has sounded: partial failure is free.
       played=await playMultiVoiceSegments(segments,examLang,null,{ttsOptions,onCommit:commitPlay});
     }else{

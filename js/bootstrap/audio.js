@@ -147,8 +147,8 @@ async function playMultiVoiceSegments(segments,lang,onEnd,opts={}){
   if(!segments?.length)return finish(false);
   // Preflight every segment before any sound. A partial dialogue must not
   // consume a play, so missing audio/voice fails before segment one starts.
-  const prepared=[];
-  for(const seg of segments){
+  // All turns at once: one by one, a 15-turn dialogue waited for 15 requests in a row.
+  const prepared=await Promise.all(segments.map(async(seg)=>{
     let hit=null;
     if(typeof fetchTtsAudio==='function'){
       try{
@@ -158,9 +158,10 @@ async function playMultiVoiceSegments(segments,lang,onEnd,opts={}){
     }
     const hasServerAudio=!!(hit&&(hit.url||hit.audioBase64));
     const hasBrowserVoice=!!bestBrowserVoice(lang);
-    if(!hasServerAudio&&!hasBrowserVoice)return finish(false);
-    prepared.push({seg,hit:hasServerAudio?hit:null});
-  }
+    if(!hasServerAudio&&!hasBrowserVoice)return null;
+    return{seg,hit:hasServerAudio?hit:null};
+  }));
+  if(prepared.includes(null))return finish(false);
   for(const item of prepared){
     let played=false;
     if(item.hit)played=await playTtsHit(item.hit,()=>{});
