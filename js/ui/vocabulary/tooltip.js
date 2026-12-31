@@ -369,6 +369,8 @@ function applyGenderToVocabData(data,word,subject){
 }
 async function applyGenderToVocabDataAsync(data,word,subject){
   if(!data)return data;
+  // The dictionary gives the article or says nothing: the "-er is masculine" guess would teach "der Nummer".
+  if(data.source==='wikdict')return data;
   const fc={word:data.word||word,gender:data.gender,article:data.article,type:data.type||data.pos,sourceLang:subject||S.subject};
   if(typeof ManualVocab!=='undefined'&&ManualVocab.enrichGenderAiFallback){
     await ManualVocab.enrichGenderAiFallback(fc,subject||S.subject);
@@ -601,6 +603,15 @@ async function fetchVocab(word,ck,showSave=true,autoSave=false,context='',saveMe
   _vocabFetchPromise=run();
   await _vocabFetchPromise;
 }
+/** Same test saveToFCData applies, asked before offering the button. */
+function vocabSaveable(data,word){
+  if(data?.source!=='wikdict'||typeof VocabQuality==='undefined')return true;
+  if(data.otherWord)return false;
+  const lang=S.subject;
+  if(typeof ManualVocab!=='undefined'&&ManualVocab.isFunctionWord&&ManualVocab.isFunctionWord(data.lemma||word,lang))return false;
+  const translation=data['translation_'+_trLang()]||data.definition_en||data.translation;
+  return VocabQuality.validateEntry({...data,lang,word:data.lemma||word,lemma:data.lemma||word,surface:data.lemma||word,context:'',translation}).ok;
+}
 function renderTT(data,word,showSave=true){
   const isEnDef=S.subject==='en'&&_trLang()==='en';
   const tk=isEnDef?'definition_en':'translation_'+_trLang();
@@ -629,7 +640,8 @@ function renderTT(data,word,showSave=true){
   const saved=isWordSaved(w);
   const lang=S.subject==='de'?'de-DE':'en-GB';
   window._vtSaveData=data;
-  const saveBtn=showSave?(`<button class="vt-save vt-interactive${saved?' saved':''}" id="vtSave" onmousedown="event.preventDefault();event.stopPropagation()" onclick="event.stopPropagation();saveToFCData(window._vtSaveData)">${saved?(S.subject==='de'?'\u2713 Gespeichert':'\u2713 Saved'):(S.subject==='de'?'\uff0b Wort speichern':'\uff0b Save word')}</button>`):'';
+  const blocked=showSave&&!saved&&!vocabSaveable(data,w);
+  const saveBtn=blocked?`<span style="font-size:11px;color:var(--text-muted)">${S.subject==='de'?'Nur Übersetzung: nicht als Karte speicherbar':'Translation only: cannot be saved as a card'}</span>`:showSave?(`<button class="vt-save vt-interactive${saved?' saved':''}" id="vtSave" onmousedown="event.preventDefault();event.stopPropagation()" onclick="event.stopPropagation();saveToFCData(window._vtSaveData)">${saved?(S.subject==='de'?'\u2713 Gespeichert':'\u2713 Saved'):(S.subject==='de'?'\uff0b Wort speichern':'\uff0b Save word')}</button>`):'';
   const fcLike={word:data.word||word,gender:data.gender,article:data.article,type:data.type||data.pos,sourceLang:S.subject};
   const wordHead=typeof fcWordDisplayHtml==='function'?fcWordDisplayHtml(fcLike,S.subject):esc(w);
   const safePhon=_ttEsc(data.phonetic||''),safePos=_ttEsc(data.pos||'');

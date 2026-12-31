@@ -313,6 +313,11 @@ const OfflineTutor = (() => {
     de: 'der die das und ich du sie er es wir ihr ist sind nicht ein eine mit für auf in zu im am von den dem auch habe hat haben bin war aber wenn weil dass mir mich dir dich uns so sehr'.split(' '),
     en: 'the and i you he she it we they is are not a an with for on in to of my your have has was were but if because that me him her us so very at this'.split(' '),
   };
+  // Any real text is full of these: in 4,376 exam texts 99% have at least 26% of them. A word list has about 5%.
+  const FUNCTION_WORDS = {
+    de: new Set([...STOP.de, ...'einen einem einer kein keine zum zur an vom bei nach des waren hatte hatten oder man kann können möchte muss will würde werden wird als wie noch schon mein meine meinen meiner dein deine ihre ihnen sich da um aus dann'.split(' ')]),
+    en: new Set([...STOP.en, ...'am no at to from by their had be been do did does or there them can could will would should as about when what which who like go went'.split(' ')]),
+  };
   const PROMPT_WORDS = new Set('schreiben sprechen vergessen anrede gruß wörter sagen erklären beschreiben begründen meinung thema halten kurze präsentation stellen fragen gemeinsam planen partner partnerin aufgabe punkte write email target words notes mention explain describe discuss about what choose following tasks article story sentence answer partner task'.split(' '));
 
   const contentWords = (t, lang) =>
@@ -326,6 +331,7 @@ const OfflineTutor = (() => {
     const other = lang === 'de' ? 'en' : 'de';
     const own = low.filter((w) => STOP[lang].includes(w)).length;
     const foreign = low.filter((w) => STOP[other].includes(w) && !STOP[lang].includes(w)).length;
+    const ending = text.trim().replace(/[\s.!?…]+$/, ''); // "Kind regards." closes the letter too
     const taskWords = contentWords(task, lang);
     const stems = new Set(low.map((w) => w.slice(0, 5)));
     const taskLow = ` ${words(task).map((w) => w.toLowerCase()).join(' ')} `;
@@ -339,9 +345,10 @@ const OfflineTutor = (() => {
       longWords: share(low.filter((w) => w.length >= 8).length, low.length),
       onTopic: taskWords.length ? share(taskWords.filter((w) => stems.has(w.slice(0, 5))).length, Math.min(4, taskWords.length)) : 1,
       wrongLanguage: low.length >= 8 && foreign > own,
+      notSentences: low.length >= 25 && low.filter((w) => FUNCTION_WORDS[lang].has(w)).length / low.length < 0.18,
       copied: share(copied, Math.max(1, low.length - 4)),
-      greeting: lang === 'de' ? /^\s*(liebe|lieber|hallo|sehr geehrte|guten (tag|morgen|abend)|hi)(?!\p{L})/iu.test(text) : /^\s*(dear|hi|hello|hey)(?!\p{L})/iu.test(text),
-      closing: lang === 'de' ? /(gr(ü|ue)(ß|ss)e|gruß|bis bald|dein|deine|ihr|ihre)(?!\p{L})[^.!?]{0,60}$/iu.test(text.trim()) : /(best wishes|regards|love|see you|bye|yours|take care|write (back )?soon|cheers)(?!\p{L})[^.?]{0,60}$/iu.test(text.trim()),
+      greeting: lang === 'de' ? /^\s*(liebe|lieber|hallo|sehr geehrte[rsn]?|guten (tag|morgen|abend)|hi)(?!\p{L})/iu.test(text) : /^\s*(dear|hi|hello|hey)(?!\p{L})/iu.test(text),
+      closing: lang === 'de' ? /(gr(ü|ue)(ß|ss)en?|gru(ß|ss)|hochachtungsvoll|mfg|lg|tschüss|bis (bald|dann|morgen|später)|dein|deine|ihr|ihre)(?!\p{L})[^.!?]{0,60}$/iu.test(ending) : /(best wishes|regards|love|see you|bye|yours|take care|write (back )?soon|cheers|sincerely|faithfully)(?!\p{L})[^.?]{0,60}$/iu.test(ending),
       correctedText,
       errors,
     };
@@ -358,7 +365,7 @@ const OfflineTutor = (() => {
     let vocab = 0.3 + 0.45 * share(a.variety - 2, 3) + 0.25 * share(a.longWords, 0.16);
     const per100 = a.count ? (a.errors.length * 100) / Math.max(a.count, 25) : 0;
     let grammar = 0.88 - 0.06 * per100;
-    const cut = a.wrongLanguage ? 0.1 : len < 0.5 ? 0.35 + len : 1;
+    const cut = a.wrongLanguage ? 0.1 : a.notSentences ? 0.3 : len < 0.5 ? 0.35 + len : 1;
     const plagiarised = a.copied > 0.5 ? 0.3 : 1;
     // A short answer has not finished the task, whatever else it does well.
     if (minWords && !longEnough(a.count, minWords)) task = Math.min(task, 0.45 + 0.35 * len);
@@ -377,6 +384,7 @@ const OfflineTutor = (() => {
     const todo = [];
     const linking = a.connectors.slice(0, 4).join(', ').replace('zum beispiel', 'zum Beispiel');
     if (a.wrongLanguage) todo.push(de ? 'Der Text scheint nicht auf Deutsch zu sein.' : 'The text does not seem to be in English.');
+    if (a.notSentences) todo.push(de ? 'Das sind einzelne Wörter, keine Sätze. Schreiben Sie ganze Sätze.' : 'These are separate words, not sentences. Write full sentences.');
     if (a.copied > 0.5) todo.push(de ? 'Große Teile sind aus der Aufgabe kopiert. Schreiben Sie eigene Sätze.' : 'Large parts are copied from the task. Use your own sentences.');
     if (minWords) {
       if (longEnough(a.count, minWords)) good.push(de ? `Länge erreicht (${a.count} Wörter).` : `Length reached (${a.count} words).`);

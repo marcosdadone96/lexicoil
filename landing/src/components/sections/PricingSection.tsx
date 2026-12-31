@@ -68,7 +68,7 @@ const BETA_PLANS: Plan[] = [
     name: 'Free beta',
     desc: 'Everything open while we test. No credit card required.',
     features: [
-      'Goethe B1 or Cambridge B1 mock exams',
+      'Goethe B1 and Cambridge B1: 10 mock exams per month',
       'Automatic corrections for writing and speaking (rule-based, a guide only)',
       'Built-in dictionary: English and Spanish',
       'Vocabulary deck, quizzes and grammar drills',

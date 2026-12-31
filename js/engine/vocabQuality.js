@@ -1281,7 +1281,12 @@ const VocabQuality = (() => {
     return e;
   }
 
-  const TRUSTED_SOURCES = new Set(['local', 'dictionary', 'curated', 'ai', 'gemini', 'manual', 'separable-gloss', 'practice-dictionary']);
+  // Beta dictionary: the translation is confirmed by two sources, but it has no conjugation or
+  // comparison tables. Those gaps leave the card without forms; they do not make it wrong.
+  // A German noun still needs its article, and nothing may contradict the local lexicon.
+  const FORM_GAPS = /^(de_noun_missing_plural|de_verb_missing_\w+|de_adj_missing_\w+|en_noun_missing_\w+|en_verb_missing_\w+|en_adj_missing_\w+)$/;
+
+  const TRUSTED_SOURCES = new Set(['wikdict', 'local', 'dictionary', 'curated', 'ai', 'gemini', 'manual', 'separable-gloss', 'practice-dictionary']);
 
   /**
    * Validate a candidate entry for saving as correct. Fail-closed: any
@@ -1311,7 +1316,7 @@ const VocabQuality = (() => {
     }
     if (o.requireTranslation !== false) {
       if (!translation || isJunkText(translation)) errors.push('missing_translation');
-      else if (low(translation) === lemmaLow && !e.allowSameTranslation) errors.push('translation_equals_lemma');
+      else if (low(translation) === lemmaLow && !e.allowSameTranslation && low(e.source || '') !== 'wikdict') errors.push('translation_equals_lemma');
       else if (translation.length > 200) errors.push('translation_too_long');
     }
     if (e.lemmaUncertain) errors.push('lemma_uncertain');
@@ -1343,7 +1348,7 @@ const VocabQuality = (() => {
       }
     }
     if (e.lang === 'de' && e.pos === 'verb') {
-      if (!/(en|eln|ern)$/.test(lemmaLow)) errors.push('de_verb_not_infinitive');
+      if (!/(en|eln|ern|^tun|sein)$/.test(lemmaLow)) errors.push('de_verb_not_infinitive');
       for (const k of ['present3', 'praeteritum3', 'participle', 'aux', 'prefixType']) {
         if (!f[k] && e[k] == null) errors.push(`de_verb_missing_${k}`);
       }
@@ -1353,7 +1358,7 @@ const VocabQuality = (() => {
       const prefix = f.prefix ?? e.prefix ?? '';
       if (prefixType && !['separable', 'inseparable', 'none'].includes(prefixType)) errors.push('de_verb_bad_prefix_type');
       if (prefixType === 'separable' && (!prefix || !lemmaLow.startsWith(prefix))) errors.push('de_separable_prefix_mismatch');
-      if (prefixType === 'separable' && f.participle && !low(f.participle).startsWith(`${prefix}ge`) && lemmaLow !== 'kennenlernen') errors.push('de_separable_participle_missing_ge');
+      if (prefixType === 'separable' && f.participle && !low(f.participle).startsWith(`${prefix}ge`) && lemmaLow !== 'kennenlernen' && DE_VERBS.get(lemmaLow)?.participle !== low(f.participle)) errors.push('de_separable_participle_missing_ge');
       if (prefixType === 'inseparable' && f.participle && /^ge/.test(low(f.participle))) errors.push('de_inseparable_participle_ge');
       if (/ieren$/.test(lemmaLow) && f.participle && /^ge/.test(low(f.participle))) errors.push('de_ieren_participle_ge');
       if (typeof (f.reflexive ?? e.reflexive) !== 'boolean') errors.push('de_verb_missing_reflexive_flag');
@@ -1396,8 +1401,10 @@ const VocabQuality = (() => {
       if (!notComp && !(e.comparative || f.comparative)) errors.push('en_adj_missing_comparative');
       if (!notComp && !(e.superlative || f.superlative)) errors.push('en_adj_missing_superlative');
     }
-    e = { ...e, translation: translation || e.translation || '', verified: errors.length === 0 };
-    return { ok: errors.length === 0, errors: [...new Set(errors)], entry: e };
+    const blocking = source === 'wikdict' ? errors.filter((x) => !FORM_GAPS.test(x)) : errors;
+    e = { ...e, translation: translation || e.translation || '', verified: blocking.length === 0 };
+    if (errors.length > blocking.length) e.formsIncomplete = true;
+    return { ok: blocking.length === 0, errors: [...new Set(blocking)], entry: e };
   }
 
   /** Identity for dedupe/sync: lang+cert+level+lemma+pos+sense. Legacy cards

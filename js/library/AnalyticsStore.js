@@ -50,6 +50,14 @@ const AnalyticsStore = (() => {
       if (!profile[field]) profile[field] = {};
       if (sanitizeStatMap(profile[field])) dirty = true;
     });
+    // An exam adds each saved word once, so a count above examsTaken is the old sync doubling.
+    const maxGap = Math.max(1, Number(profile.examsTaken) || 0);
+    Object.keys(profile.vocabularyGaps || {}).forEach((word) => {
+      if (profile.vocabularyGaps[word] > maxGap) {
+        dirty = true;
+        profile.vocabularyGaps[word] = maxGap;
+      }
+    });
     if (profile.itemStats && typeof profile.itemStats === 'object') {
       Object.keys(profile.itemStats).forEach((id) => {
         const stat = profile.itemStats[id];
@@ -437,7 +445,7 @@ const AnalyticsStore = (() => {
 
     ingestProductionGrammar(profile, entry, goal);
 
-    (entry?.savedWords || []).forEach((w) => {
+    [...new Set(entry?.savedWords || [])].forEach((w) => {
       if (!profile.vocabularyGaps[w]) profile.vocabularyGaps[w] = 0;
       profile.vocabularyGaps[w]++;
     });
@@ -655,7 +663,8 @@ const AnalyticsStore = (() => {
         ...Object.keys(b.vocabularyGaps || {}),
       ]);
       gaps.forEach((word) => {
-        merged.vocabularyGaps[word] = (a.vocabularyGaps?.[word] || 0) + (b.vocabularyGaps?.[word] || 0);
+        // Both copies hold the same exams: adding them doubled the count on every sync (1 → 512 in nine).
+        merged.vocabularyGaps[word] = Math.max(a.vocabularyGaps?.[word] || 0, b.vocabularyGaps?.[word] || 0);
       });
       out.profiles[key] = merged;
     });

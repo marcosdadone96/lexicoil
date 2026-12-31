@@ -12,7 +12,7 @@ const {
 const { corsHeaders, parseJsonBody, authSessionResponse, jsonResponse } = require('./lib/http.js');
 const { parseFreeComboFromBody, ensureUserFreeCombo, freeComboForResponse } = require('./lib/freeComboLib.js');
 const { checkIpRateLimit, recordIpRateLimitHit } = require('./lib/ipRateLimit.js');
-const { reserveBetaPlace, releaseBetaPlace } = require('./lib/betaInvite.js');
+const { reserveBetaPlace, releaseBetaPlace, INVITE_LIMIT, INVITE_WINDOW_MS } = require('./lib/betaInvite.js');
 const { marketingConsentRecord } = require('./lib/marketingConsent.js');
 const {
   skipEmailVerify,
@@ -63,8 +63,12 @@ exports.handler = async (event) => {
   let betaReservation = null;
   const existingUser = store ? await store.get(key, { type: 'json' }).catch(() => null) : null;
   if (!existingUser) {
+    // Same counter as auth-invite-check: guessing codes here must not get around its limit.
+    const inviteRl = await checkIpRateLimit(store, event, 'ratelimit_invite', { limit: INVITE_LIMIT, windowMs: INVITE_WINDOW_MS });
+    if (!inviteRl.ok) return jsonResponse(429, cors, { error: 'too_many_attempts' });
     betaReservation = await reserveBetaPlace(store, email, body.inviteCode || body.betaInviteCode);
     if (!betaReservation.ok) {
+      if (betaReservation.error === 'beta_invite_required') await recordIpRateLimitHit(store, { ...inviteRl, windowMs: INVITE_WINDOW_MS });
       return jsonResponse(betaReservation.status || 403, cors, { error: betaReservation.error });
     }
   }

@@ -90,7 +90,10 @@ test('Cambridge exams send writing and speaking to be scored', () => {
   assert.equal(mods.schreiben.scorePct, 70, 'the two writing parts weigh the same');
   const sum = MG.summarizeExam(mods, { gradingScope: 'cambridge-scale', blueprint: bp });
   assert.equal(sum.modulesEvaluated, 2);
-  assert.ok(sum.overallScale >= 140 && sum.globalPassed);
+  assert.ok(sum.overallScale >= 140);
+  assert.equal(sum.globalPassed, false, 'two of four skills are not a pass of the exam');
+  const objective = { evaluated: true, scorePct: 70, passed: true };
+  assert.equal(MG.summarizeExam({ ...mods, lesen: objective, horen: objective }, { gradingScope: 'cambridge-scale', blueprint: bp }).globalPassed, true);
 });
 
 test('English writing feedback has no German labels', () => {

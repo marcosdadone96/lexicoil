@@ -9,10 +9,7 @@
 const { getStoreForEvent } = require('./lib/blobStore.js');
 const { corsHeaders, parseJsonBody, jsonResponse } = require('./lib/http.js');
 const { checkIpRateLimit, recordIpRateLimitHit } = require('./lib/ipRateLimit.js');
-const { checkBetaInvite } = require('./lib/betaInvite.js');
-
-const LIMIT = 10;
-const WINDOW_MS = 15 * 60 * 1000;
+const { checkBetaInvite, INVITE_LIMIT: LIMIT, INVITE_WINDOW_MS: WINDOW_MS } = require('./lib/betaInvite.js');
 
 exports.handler = async (event) => {
   const cors = corsHeaders(event);

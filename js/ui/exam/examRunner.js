@@ -683,6 +683,9 @@ function renderGoetheHorenPart(part,pi,isPrac,ui){
     return `<div class="listen-box" id="listenBox_${id}"><div class="listen-info" id="listenInfo_${id}">${esc(label)}. ${playTxt}</div><div class="wave" id="listenWave_${id}">${'<div class="wb paused"></div>'.repeat(9)}</div><button class="btn-sm blue" id="listenBtn_${id}" onclick="playHorenPart('${id}')" style="margin:0 auto"${noPlays?' disabled':''}>${noPlays?ui.noPlays:btnTxt}</button>${!isPrac?`<div style="font-size:11px;color:var(--text-muted);margin-top:10px;font-style:italic">${ui.audioOnly}</div>`:''}</div>`;
   };
   const renderTranscript=(text,sec,translations,blockId,passageObj)=>{
+    const listenId=sec.replace(/^horen_/,'');
+    // Reading it first turns listening into reading: it opens after the first listen.
+    const heard=(S['listenPlays_'+listenId]??plays)<plays;
     // Exam mode promises "audio only": the transcript is for practice and the results review (QA #3).
     if(!text||!isPrac)return'';
     stashPassageMeta(blockId,text,translations);
@@ -690,7 +693,8 @@ function renderGoetheHorenPart(part,pi,isPrac,ui){
     const reviewTarget=passageObj&&typeof passageObj==='object'
       ?passageObj
       :{text,title:part.textTitle||part.title||'',topicTag:part.topicTag,passageId:part.passageId,id:part.passageId};
-    return `<details class="horen-transcript-details"><summary>${esc(summary)}<span class="tr-arrow">▼</span></summary><div class="transcript-body">${wrapW(text,sec,isPrac)}${passageToolbarHtml(blockId,isPrac,ui)}${adminPassageReviewHtml(part,reviewTarget)}</div></details>`;
+    const lockTxt=ui.lang==='de'?'Das Transkript erscheint nach dem ersten Hören.':'The transcript appears after you listen once.';
+    return `<p class="module-desc" id="trLock_${listenId}" style="font-size:11px;margin-top:10px"${heard?' hidden':''}>${lockTxt}</p><details class="horen-transcript-details" id="trBox_${listenId}"${heard?'':' hidden'}><summary>${esc(summary)}<span class="tr-arrow">▼</span></summary><div class="transcript-body">${wrapW(text,sec,isPrac)}${passageToolbarHtml(blockId,isPrac,ui)}${adminPassageReviewHtml(part,reviewTarget)}</div></details>`;
   };
   if(part.segments){
     part.segments.forEach((seg,si)=>{
@@ -856,6 +860,10 @@ async function playListeningPassage(id,ui,opts={}){
   const finish=(ok)=>{
     _listeningInFlight.delete(playsKey);
     stopWave();updateControls(false);
+    // Also when the audio fails: then the text is the only way to do the task.
+    const trBox=document.getElementById('trBox_'+key),trLock=document.getElementById('trLock_'+key);
+    if(trBox)trBox.hidden=false;
+    if(trLock)trLock.hidden=true;
     if(!ok&&info)info.textContent=examLang==='de'?'Das Audio konnte nicht starten. Der Versuch zählt nicht. Bitte noch einmal versuchen.':'Audio could not start. Your play was not used — please try again.';
     if(!ok&&typeof notify==='function')notify(examLang==='de'?'Das Audio konnte nicht starten. Der Versuch zählt nicht.':'Audio could not start. Your play was not used.','warn',6000);
     if(typeof LcAnalytics!=='undefined'){const _ap={lang:examLang,level:S.level,exam_type:'listening'};if(ok)LcAnalytics.trackAudioPlaySucceeded(_ap);else LcAnalytics.trackAudioPlayFailed(_ap);}

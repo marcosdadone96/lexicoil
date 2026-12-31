@@ -9,12 +9,14 @@ const { clientIp } = require('./clientIp.js');
 const { casWriteJson, readIdempotentResult, writeIdempotentResult } = require('./casBlob.js');
 const { verifyAuthToken, userKey } = require('./authLib.js');
 const { getBearer }  = require('./http.js');
+const { betaNoAi } = require('../../../js/config/aiMode.js');
 const { applyMonthlyAiReset, buildQuotaPayload } = require('./aiQuotaState.js');
 const { aiMaxForPlan } = require('./freeTrialLib.js');
 const PersonalPoolQuota = require('../../../js/library/personalPoolQuota.js');
 
 const GUEST_MAX     = 2;
 const FREE_MAX      = 5;
+const BETA_FREE_MAX = 10; // two certifications to try, no Pro to buy (same value in js/bootstrap/state.js)
 const PRO_MAX       = 12;
 const GUEST_TTL_SEC = 30 * 24 * 60 * 60; // 30 days
 
@@ -48,7 +50,7 @@ function resolvePlan(user) {
 function maxForPlan(plan) {
   if (plan === 'pro' || plan === 'pro_max') return PRO_MAX;
   if (plan === 'guest') return GUEST_MAX;
-  return FREE_MAX;
+  return betaNoAi() ? BETA_FREE_MAX : FREE_MAX;
 }
 
 // Returns full quota state object � used by checkQuota and incrementQuota

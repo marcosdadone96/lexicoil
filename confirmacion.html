@@ -49,6 +49,7 @@
         redirect: 'Redirecting to LexiCoil\u2026',
         recovery: 'Link verified. Redirecting\u2026',
         invite: 'Your email is confirmed, but the invite code is not valid. Write it again.',
+        tooMany: 'Too many attempts. Wait 15 minutes and open the link again.',
         full: 'The beta is full (50 places). Thanks for your interest.',
         unexpected: 'Unexpected error.'
       };
@@ -101,6 +102,10 @@
         var exData = await exRes.json().catch(function () { return {}; });
         if (exData.error === 'beta_invite_required') {
           askInvite(accessToken);
+          return;
+        }
+        if (exData.error === 'too_many_attempts') {
+          showError(T.tooMany);
           return;
         }
         if (exData.error === 'beta_full') {

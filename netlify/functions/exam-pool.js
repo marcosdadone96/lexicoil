@@ -5,6 +5,7 @@ const path = require('path');
 const { randomUUID } = require('crypto');
 const { getStoreForEvent } = require('./lib/blobStore.js');
 const { requireAuth } = require('./lib/authLib.js');
+const { aiLive } = require('../../js/config/aiMode.js');
 const { corsHeaders, parseJsonBody, jsonResponse } = require('./lib/http.js');
 const { validateGeneratedExam } = require('./lib/examQualityGate.js');
 const { loadBlueprint } = require('./lib/promoteFromApproved.js');
@@ -159,6 +160,8 @@ exports.handler = async (event) => {
   }
 
   if (event.httpMethod === 'POST') {
+    // Only AI-generated exams are contributed; in the beta a POST could only be handmade content.
+    if (!aiLive()) return jsonResponse(403, cors, { error: 'beta_no_ai' });
     const auth = await requireAuth(event, store);
     if (!auth.ok) {
       return jsonResponse(auth.status || 401, cors, { error: auth.error || 'login_required' });
