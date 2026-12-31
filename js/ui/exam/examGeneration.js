@@ -2056,6 +2056,19 @@ function attachContentProvenance(d){
   stampModule(d.sprechenParts,'sprechen');
   return d;
 }
+/**
+ * Official B1 Preliminary times and writing length (library/blueprints/cambridge_B1.json).
+ * The stored exams carry the B2 First times (75/40/80/15) and an 80-word target under tasks that
+ * ask for 100. Set here because every exam goes through it: published, pool and saved ones.
+ */
+function applyCambridgeB1Format(d){
+  if(!d||d.demo||d.lang!=='en'||String(d.level||'').toUpperCase()!=='B1')return d;
+  const time={lesen:'45 minutes',horen:'30 minutes',schreiben:'45 minutes',sprechen:'12 minutes'};
+  // New objects: the library cache and the saved copy must not change under the caller.
+  if(d.modules)d.modules=Object.fromEntries(Object.entries(d.modules).map(([k,m])=>[k,m&&time[k]?{...m,time:time[k]}:m]));
+  if(Array.isArray(d.schreibenParts))d.schreibenParts=d.schreibenParts.map(p=>Number(p?.minWords)===80?{...p,minWords:100,maxWords:120,targetWords:100}:p);
+  return d;
+}
 function normalizeGoetheExam(d){
   if(!d)return d;
   d=hoistNestedExamParts(d);
@@ -2184,6 +2197,7 @@ function normalizeExam(d,opts){
     d=normalizeCambridgeExam(d);
   }
   let out=normalizeGoetheExam(d);
+  applyCambridgeB1Format(out);
   const skipPost=!!((opts&&opts.skipPostprocess)||d._skipAnswerBalance);
   if(!skipPost)out=applyPersonalExamPostprocess(out);
   return out;

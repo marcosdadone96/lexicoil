@@ -40,37 +40,37 @@
 
     <h2>1. Data we collect</h2>
     <ul>
-      <li><strong>Account data</strong> - name, email address, authentication identifiers (via Supabase when enabled).</li>
+      <li><strong>Account data</strong> - name, email address, authentication identifiers (via Supabase) and the invite code you registered with.</li>
       <li><strong>Learning data</strong> - flashcards, exam history, saved exams, answers you submit (synced to our servers when you are signed in).</li>
-      <li><strong>Usage and quota</strong> - exam generation counts, plan (guest / free / Pro), payment status via Stripe.</li>
+      <li><strong>Usage and quota</strong> - exam generation counts, plan (guest / free / Pro), and a scrambled (hashed) copy of your email to count the 50 beta places. If you bought something before the beta, also its payment status.</li>
       <li><strong>Technical data</strong> - IP address (for guest quota and rate limiting), browser type, cookies/local storage on your device.</li>
       <li><strong>Feedback</strong> - the messages and exam ratings you send us, with your email if you give it or are signed in, the screen you were on and your browser type. We store them and receive a copy by email.</li>
       <li><strong>Email preferences</strong> - whether you agreed to receive news and offers, and when.</li>
-      <li><strong>AI processing</strong> - exam text and your speaking/writing answers may be sent to Anthropic's API to generate or evaluate content. We do not sell this data.</li>
+      <li><strong>No AI processing during the beta</strong> - LexiCoil does <strong>not</strong> send your answers, texts or voice to any AI provider (if you use the microphone, your browser may send audio to its own speech service: see below). Corrections come from fixed rules in our own code, and the listening recordings were made in advance.</li>
     </ul>
 
-    <h2 id="browser-speech">Browser speech recognition (Sprechen Free)</h2>
-    <p>When you tap the microphone in <strong>Free</strong> Sprechen practice (and in text-only speaking parts), LexiCoil uses your browser's built-in <strong>Web Speech API</strong> to turn speech into text. <strong>LexiCoil does not receive, store, or control your raw audio</strong> — only the text transcript in the answer box may be saved as part of your learning data (see above).</p>
+    <h2 id="browser-speech">Browser speech recognition (Speaking and Sprechen)</h2>
+    <p>When you tap the microphone in a speaking part, LexiCoil uses your browser's built-in <strong>Web Speech API</strong> to turn speech into text. <strong>LexiCoil does not receive, store, or control your raw audio</strong> — only the text transcript in the answer box may be saved as part of your learning data (see above).</p>
     <p>How your voice is handled depends on <strong>your browser</strong>, not on LexiCoil:</p>
     <ul>
       <li><strong>Google Chrome and most Chromium browsers</strong> (e.g. Edge, Opera, Samsung Internet): by default, audio is sent to <strong>Google's</strong> speech service for transcription and usually requires an internet connection. Newer Chrome versions can optionally use on-device recognition if the browser enables it; LexiCoil does not set or control that choice.</li>
       <li><strong>Safari (macOS / iOS)</strong>: transcription is handled by <strong>Apple's</strong> speech service via the browser. Depending on your device and settings, audio may be processed on your device or sent to Apple — see <a href="https://www.apple.com/legal/privacy/data/en/ask-siri-dictation/" rel="noopener noreferrer">Apple's Siri &amp; Dictation privacy notice</a>.</li>
       <li><strong>Firefox</strong>: speech recognition is generally <strong>not available</strong> in standard builds; LexiCoil asks you to type your answer instead.</li>
     </ul>
-    <p>This is <strong>different</strong> from optional <strong>Sprechen with AI voice</strong> (§7 below), where LexiCoil sends your voice to Google Gemini for a live conversation.</p>
 
     <h2>2. How we use your data</h2>
     <ul>
       <li>Provide and improve the LexiCoil service.</li>
       <li>Sync your vocabulary and exam history across devices.</li>
-      <li>Enforce usage quotas and process payments.</li>
+      <li>Enforce usage quotas and the limit of beta places.</li>
       <li>Send transactional emails (account confirmation, password reset).</li>
       <li>Read your feedback, fix problems and answer you.</li>
       <li>Send news and offers from LexiCoil by email, <strong>only if you ticked that box</strong> (legal basis: your consent, GDPR Art. 6(1)(a)). It is off by default and not needed to use LexiCoil. You can turn it off at any time in the account menu ("Offers by email") or by writing to contact@lexicoil.com.</li>
     </ul>
 
     <h2>3. Third parties</h2>
-    <p>We use Supabase (auth/database), Stripe (payments), Netlify (hosting), Resend (email delivery), Anthropic (AI text evaluation), <strong>Google Gemini Live</strong> (real-time voice conversations when you use Sprechen with AI voice in the pilot), and Google Analytics (usage statistics, only if you accept analytics cookies). When you use the microphone for Free Sprechen transcription, your <strong>browser</strong> — not LexiCoil — may send audio to <strong>Google</strong> (Chrome and most Chromium browsers) or <strong>Apple</strong> (Safari) for speech-to-text. We do not choose that provider; your browser does. Each has its own privacy policy.</p>
+    <p>We use Supabase (sign-in and database), Netlify (hosting and storage), Resend (email delivery) and Google Analytics (usage statistics, only if you accept analytics cookies). Pages also load fonts from Google Fonts and a code library from esm.sh, which receive your IP address when your browser requests those files. When you use the microphone, your browser — not LexiCoil — may send audio to Google (Chrome and most Chromium browsers) or Apple (Safari) for speech-to-text. We do not choose that provider; your browser does. Each has its own privacy policy.</p>
+    <p><strong>Payments:</strong> no payments are taken during the beta. If you bought something before it, Stripe processed that payment and keeps its record.</p>
 
     <h2>4. Your rights</h2>
     <p>You may request access, correction, or deletion of your account data by emailing <a href="mailto:contact@lexicoil.com">contact@lexicoil.com</a>.</p>
@@ -88,15 +88,8 @@
     <p><strong>Legal basis (EU/CH):</strong> essential storage is necessary to provide the service you request (GDPR Art. 6(1)(b)). Analytics scripts rely on your consent (Art. 6(1)(a)) and load only after you choose <em>Accept</em> or enable Analytics in <em>Preferences</em>.</p>
     <p>You can reopen cookie settings anytime via the footer link in the app (when signed in), from this page using the banner below, or by clearing <code>lc_cookie_consent</code> in your browser.</p>
 
-    <h2 id="sprechen-voice">6. Sprechen with AI voice (optional pilot)</h2>
-    <p>Some Pro users may try an <strong>optional pilot</strong> feature: a live spoken conversation with an AI partner (Kim, Alex, or Leo) in Sprechen Teil 2. You are never required to use it — text-only Sprechen remains available.</p>
-    <ul>
-      <li><strong>What happens</strong> — When you start a voice session, your microphone audio is sent in real time to <strong>Google Gemini Live</strong> so the conversation can run. LexiCoil receives a <strong>text transcript</strong> of the session for evaluation (same as other Sprechen answers).</li>
-      <li><strong>What we do not store</strong> — In this pilot, LexiCoil does <strong>not</strong> save your raw voice recording. You cannot replay the audio later. Only the transcript text may be kept as part of your learning data.</li>
-      <li><strong>Consent</strong> — You must agree explicitly the first time you use Sprechen with AI voice. General signup or the Free browser microphone does not count as consent for this feature.</li>
-      <li><strong>Evaluation</strong> — After the session, your transcript may be evaluated by Anthropic (same AI grading as other Sprechen tasks).</li>
-    </ul>
-    <p>Full policies for stored audio, replay, and deletion of recordings will be added if that functionality ships later.</p>
+    <h2 id="sprechen-voice">6. Features that are not active yet</h2>
+    <p>AI corrections, live conversations with an AI voice and paid plans are <strong>switched off</strong> during the beta. Before we turn any of them on, we will update this policy to say what data they use and which companies receive it, and we will ask for your consent where it is needed.</p>
 
     <h2>7. Changes</h2>
     <p>We may update this policy. Continued use after changes constitutes acceptance.</p>
