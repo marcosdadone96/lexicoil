@@ -152,6 +152,7 @@ const Auth = (() => {
       isAdmin,
       adminRole,
       canEditContent,
+      marketingOptIn: user.marketingOptIn === true,
     });
     if (typeof S !== 'undefined') S.plan = plan;
     if (typeof applyServerQuota === 'function') {
@@ -197,6 +198,31 @@ const Auth = (() => {
     return code;
   }
 
+  const OFFERS_KEY = 'lc_marketing_opt_in'; // same key on the landing; only for the trip to Google
+
+  /** The box belongs to the register form: on the sign-in tab it does not count. */
+  function offersTicked() {
+    if (document.getElementById('registerForm')?.style.display === 'none') return false;
+    return document.getElementById('rOffers')?.checked === true;
+  }
+
+  function storeOffers(on) {
+    try {
+      if (on) localStorage.setItem(OFFERS_KEY, '1');
+      else localStorage.removeItem(OFFERS_KEY);
+    } catch {
+      /* private mode: stays off */
+    }
+  }
+
+  function storedOffers() {
+    try {
+      return localStorage.getItem(OFFERS_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+
   function authError(code) {
     const err = new Error(mapAuthError(code));
     err.code = code || '';
@@ -224,13 +250,14 @@ const Auth = (() => {
     const { res, data } = await api('auth-supabase-session', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ access_token: accessToken, inviteCode: readInviteCode(), ...combo }),
+      body: JSON.stringify({ access_token: accessToken, inviteCode: readInviteCode(), marketingOptIn: storedOffers(), ...combo }),
     });
     if (!res.ok) {
       lastExchangeError = authError(data.error);
       throw lastExchangeError;
     }
     lastExchangeError = null;
+    storeOffers(false);
     try {
       localStorage.removeItem(INVITE_KEY);
     } catch {
@@ -596,6 +623,7 @@ const Auth = (() => {
     const combo = typeof readRegisterComboFromForm === 'function' ? readRegisterComboFromForm() : null;
     if (typeof LcAnalytics !== 'undefined') LcAnalytics.trackSignupStarted({ lang: combo?.lang, level: combo?.level, surface: 'app' });
     if (combo && typeof savePendingCombo === 'function') savePendingCombo(combo);
+    storeOffers(false); // an abandoned Google attempt must not opt this person in
 
     if (supabaseEnabled) {
       if (!(await ensureSupabaseReady())) {
@@ -612,6 +640,7 @@ const Auth = (() => {
             free_combo_lang: combo?.lang || 'de',
             free_combo_level: combo?.level || 'B1',
             beta_invite_code: readInviteCode(),
+            marketing_opt_in: offersTicked(),
           },
           emailRedirectTo: SupabaseAuth.getEmailRedirectUrl(),
         },
@@ -646,6 +675,7 @@ const Auth = (() => {
         lang: combo?.lang,
         level: combo?.level,
         inviteCode: readInviteCode(),
+        marketingOptIn: offersTicked(),
       }),
     });
     if (!res.ok) throw authError(data.error);
@@ -694,6 +724,7 @@ const Auth = (() => {
       throw new Error('Could not connect to Supabase. Check your connection and try again.');
     }
     rememberInviteCode();
+    storeOffers(offersTicked());
     const { error } = await SupabaseAuth.getClient().auth.signInWithOAuth({
       provider: 'google',
       options: {

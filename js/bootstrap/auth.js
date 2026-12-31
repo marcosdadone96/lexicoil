@@ -211,6 +211,9 @@ function refreshUserDropdown(){
     el.hidden=!visible;
     el.style.display=visible?'':'none';
   }
+  const offBtn=document.getElementById('udOffers');
+  setMenuBtn(offBtn,!guest);
+  if(offBtn)offBtn.textContent='Offers by email: '+(S.user?.marketingOptIn?'on':'off');
   if(guest){
     nameEl.textContent='Guest mode';
     emailEl.textContent='Progress saved on this device only';
@@ -277,6 +280,18 @@ function closeUserMenu(){
   const btn=document.getElementById('userBtn');
   if(dd){dd.classList.remove('open');dd.hidden=true;}
   if(btn)btn.setAttribute('aria-expanded','false');
+}
+async function toggleMarketingOffers(){
+  const on=!S.user?.marketingOptIn;
+  try{
+    const call=typeof lcApiFetch==='function'?lcApiFetch:fetch;
+    const res=await call('/.netlify/functions/auth-prefs',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({marketingOptIn:on})});
+    if(!res.ok)throw new Error('http '+res.status);
+    S.user.marketingOptIn=on;
+    if(typeof saveUser==='function')saveUser(S.user);
+    refreshUserDropdown();
+    lcToast(on?'You will get our news and offers by email.':'You will not get offers by email.','success');
+  }catch(_){lcToast('Could not save. Try again.','error');}
 }
 function userMenuUpgrade(){closeUserMenu();showUpgrade();}
 function userMenuBuyCredits(){closeUserMenu();if(typeof openCreditPackModal==='function')openCreditPackModal();}

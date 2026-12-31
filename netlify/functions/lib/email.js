@@ -182,7 +182,7 @@ async function sendSignupConfirmationEmail(to, name, verifyUrl) {
 }
 
 /** Plain-text operations alert to OPS_ALERT_EMAIL (no-op when either env var is missing). */
-async function sendOpsAlertEmail(subject, text) {
+async function sendOpsAlertEmail(subject, text, { replyTo } = {}) {
   const apiKey = String(process.env.RESEND_API_KEY || '').trim();
   const to = String(process.env.OPS_ALERT_EMAIL || '').trim();
   if (!apiKey || !to) return { skipped: true };
@@ -194,7 +194,8 @@ async function sendOpsAlertEmail(subject, text) {
       Authorization: `Bearer ${apiKey}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ from, to: [to], subject: `[LexiCoil ops] ${subject}`, text }),
+    body: JSON.stringify({ from, to: [to], subject: `[LexiCoil ops] ${subject}`, text, ...(replyTo ? { reply_to: replyTo } : {}) }),
+    signal: AbortSignal.timeout(6000),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {

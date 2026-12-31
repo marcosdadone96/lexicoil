@@ -12,6 +12,7 @@ const {
 } = require('./freeComboLib.js');
 const { mergeSupabasePlanIntoBlob } = require('./planSync.js');
 const { reserveBetaPlace } = require('./betaInvite.js');
+const { marketingConsentRecord, hasMarketingConsent } = require('./marketingConsent.js');
 const sb = require('./supabaseAdmin.js');
 const { fetchSupabaseUser, readSupabaseEnv } = require('./supabaseAuthRest.js');
 
@@ -101,6 +102,8 @@ async function completeSupabaseSession(event, cors, accessToken, body = {}) {
       createdAt: Date.now(),
       supabaseId: sbUser.id,
       freeCombo: comboFromBody || comboFromMeta,
+      // Body: Google sign-up. Metadata: email sign-up, confirmed maybe on another device.
+      marketingConsent: marketingConsentRecord(body.marketingOptIn === true || meta.marketing_opt_in === true, 'register'),
     });
   } else {
     user.name = user.name || name;
@@ -166,6 +169,7 @@ async function completeSupabaseSession(event, cors, accessToken, body = {}) {
         memberSince: user.createdAt || null,
         quota: { used, max, month },
         freeCombo: freeComboForResponse(user),
+        marketingOptIn: hasMarketingConsent(user),
         isAdmin: sb.isConfigured()
           ? !!(await sb.isAdminByEmail(email)) || !!(await sb.isAdmin(sbUser.id))
           : false,

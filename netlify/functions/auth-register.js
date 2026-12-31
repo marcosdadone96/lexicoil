@@ -13,6 +13,7 @@ const { corsHeaders, parseJsonBody, authSessionResponse, jsonResponse } = requir
 const { parseFreeComboFromBody, ensureUserFreeCombo, freeComboForResponse } = require('./lib/freeComboLib.js');
 const { checkIpRateLimit, recordIpRateLimitHit } = require('./lib/ipRateLimit.js');
 const { reserveBetaPlace, releaseBetaPlace } = require('./lib/betaInvite.js');
+const { marketingConsentRecord } = require('./lib/marketingConsent.js');
 const {
   skipEmailVerify,
   createEmailVerifyToken,
@@ -79,6 +80,7 @@ exports.handler = async (event) => {
     freeCombo: parseFreeComboFromBody(body),
     emailVerified: requireVerify ? false : true,
     emailVerifiedAt: requireVerify ? null : Date.now(),
+    marketingConsent: marketingConsentRecord(body.marketingOptIn, 'register'),
   });
 
   // B-3 fix: atomic write with onlyIfNew — prevents race-condition account overwrite

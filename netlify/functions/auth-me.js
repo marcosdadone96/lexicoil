@@ -10,6 +10,7 @@ const { resolvePlan, maxForPlan, getMonthKey } = require('./lib/quotaLib.js');
 const { getAiCredits } = require('./lib/aiCredits.js');
 const { ensureUserFreeCombo, freeComboForResponse } = require('./lib/freeComboLib.js');
 const { mergeSupabasePlanIntoBlob, loadBlobUser } = require('./lib/planSync.js');
+const { hasMarketingConsent } = require('./lib/marketingConsent.js');
 const sb = require('./lib/supabaseAdmin.js');
 
 const { corsHeaders, getBearer, jsonResponse } = require('./lib/http.js');
@@ -145,6 +146,7 @@ exports.handler = async (event) => {
       hasBillingAccount: !!user.stripeCustomerId,
       billingSource: user.billingSource || (user.stripeCustomerId ? 'stripe' : null),
       freeCombo: freeComboForResponse(user),
+      marketingOptIn: hasMarketingConsent(user),
     },
   });
 

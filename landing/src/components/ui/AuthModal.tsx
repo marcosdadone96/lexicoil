@@ -45,6 +45,7 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login' }: Props) {
   const [name, setName] = useState('');
   const [inviteCode, setInviteCode] = useState('');
   const [askInvite, setAskInvite] = useState(false);
+  const [offers, setOffers] = useState(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -97,7 +98,7 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login' }: Props) {
       if (mode === 'register') {
         trackSignup('trackSignupStarted', registerCombo);
         rememberInviteCode(inviteCode);
-        const result = await registerWithEmail(name, email, password, registerCombo, inviteCode.trim());
+        const result = await registerWithEmail(name, email, password, registerCombo, inviteCode.trim(), offers);
         if (result.pendingConfirmation) {
           setPendingEmail(result.email);
           setMessage(`We sent a confirmation link to ${result.email}. Check your inbox and spam folder.`);
@@ -125,7 +126,7 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login' }: Props) {
     setLoading(true);
     try {
       rememberInviteCode(inviteCode);
-      await signInWithGoogle();
+      await signInWithGoogle(mode === 'register' && offers);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Google sign-in failed');
       setLoading(false);
@@ -307,6 +308,10 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login' }: Props) {
                   minLength={6}
                   autoComplete="new-password"
                 />
+                <label className="flex cursor-pointer items-start gap-2 text-xs font-semibold text-[var(--text-secondary)]">
+                  <input type="checkbox" className="mt-0.5" checked={offers} onChange={(e) => setOffers(e.target.checked)} />
+                  <span>Send me news and offers from LexiCoil by email (optional). I can turn this off at any time in my account menu.</span>
+                </label>
                 <p className="text-xs font-semibold text-[var(--text-muted)]">
                   By creating an account you accept the{' '}
                   <a href="/terms" target="_blank" className="underline">Terms</a> and the{' '}

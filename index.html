@@ -40,7 +40,7 @@ gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personali
 <link rel="stylesheet" href="/assets/css/lexicoil-design-system.css?v=4">
 <link rel="stylesheet" href="/assets/css/app.css?v=33">
 <link rel="stylesheet" href="/assets/css/app-utilities.css?v=4">
-<link rel="stylesheet" href="/assets/css/feedback-modal.css?v=1">
+<link rel="stylesheet" href="/assets/css/feedback-modal.css?v=2">
 </head>
 <body>
 <div class="vocab-tooltip" id="VT" onmouseenter="clearTimeout(ttTimer)" onmouseleave="hideVocab()"></div>
@@ -216,6 +216,7 @@ gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personali
         </select>
       </div>
       <p class="auth-guest-note" style="margin:0 0 12px;text-align:left">Free beta for the first 50 invited users: Goethe B1 and Cambridge B1 in the same account, without AI. Pro is not on sale yet.</p>
+      <label class="auth-offers"><input type="checkbox" id="rOffers"> <span>Send me news and offers from LexiCoil by email (optional). I can turn this off at any time in my account menu.</span></label>
       <button class="btn-auth" id="btnRegister" type="submit">Create Account →</button>
       <p class="u-auth-legal">By registering you agree to our <a href="/terms" class="u-auth-link">Terms</a> and <a href="/privacy" class="u-auth-link">Privacy Policy</a>.</p>
     </form>
@@ -247,6 +248,7 @@ gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personali
     <span class="logo-sub">Language exam practice</span>
   </div>
   <div class="topbar-right header-right">
+    <button type="button" class="theme-btn feedback-open" onclick="openFeedbackModal()" title="Send feedback" aria-label="Send feedback">💬 <span>Feedback</span></button>
     <button class="theme-btn" id="themeBtn" onclick="toggleTheme()" title="Toggle theme">🌙</button>
     <div class="user-menu-wrap" id="userMenuWrap">
       <button type="button" class="user-btn" id="userBtn" onclick="toggleUserMenu(event)" aria-haspopup="true" aria-expanded="false">
@@ -270,6 +272,7 @@ gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personali
         <button type="button" class="user-dropdown__btn" id="udManageSub" onclick="userMenuManageSubscription()" hidden>Manage subscription</button>
         <button type="button" class="user-dropdown__btn" id="udSignIn" onclick="userMenuSignIn()" hidden>Sign in / Register</button>
         <button type="button" class="user-dropdown__btn" id="udFeedback" onclick="openFeedbackModal()">Send feedback</button>
+        <button type="button" class="user-dropdown__btn" id="udOffers" onclick="toggleMarketingOffers()" hidden>Offers by email: off</button>
         <a class="user-dropdown__btn" href="mailto:contact@lexicoil.com?subject=LexiCoil%20Inquiry">Contact support</a>
         <button type="button" class="user-dropdown__btn user-dropdown__btn--danger" id="udDeleteAccount" onclick="openDeleteAccountModal()" hidden>Delete account</button>
         <div class="user-dropdown__sep" id="udLogoutSep"></div>
@@ -480,7 +483,7 @@ gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personali
 <script src="js/services/supabaseClient.js?v=9"></script>
 <script src="js/data/activityTrack.js?v=5"></script>
 <script src="js/services/syncMerge.js?v=7"></script>
-<script src="js/services/authClient.js?v=24"></script>
+<script src="js/services/authClient.js?v=25"></script>
 <script src="js/library/adminAccess.js?v=1"></script>
 <script src="js/services/claudeClient.js?v=34"></script>
 <script src="js/engine/domain/lexicoilDomain.js?v=1"></script>
@@ -532,7 +535,7 @@ gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personali
 <script src="js/ui/consent/googleAnalytics.js?v=2"></script>
 <script src="js/analytics/lcAnalytics.js?v=1"></script>
 <script src="js/ui/components/uiToast.js?v=1"></script>
-<script src="js/ui/components/feedbackModal.js?v=1"></script>
+<script src="js/ui/components/feedbackModal.js?v=2"></script>
 <script src="js/ui/components/notify.js?v=1"></script>
 <script src="js/ui/components/levelNotify.js?v=1"></script>
 <script src="js/analytics/types.js?v=1"></script>
@@ -601,7 +604,7 @@ gtag('consent','default',{ad_storage:'denied',ad_user_data:'denied',ad_personali
 <script src="js/bootstrap/state.js?v=19"></script>
 <script src="js/lib/planPricing.js?v=4"></script>
 <script src="js/bootstrap/quota.js?v=3"></script>
-<script src="js/bootstrap/auth.js?v=8"></script>
+<script src="js/bootstrap/auth.js?v=9"></script>
 <script src="js/bootstrap/theme.js?v=2"></script>
 <script src="js/ui/workspace/vocabHub.js?v=22"></script>
 <script src="js/ui/exam/examConfig.js?v=17"></script>
@@ -637,7 +640,7 @@ window.LEXICOIL_EXAM_SOURCE='published';</script>
 <script src="js/engine/horenPictureMatching.js?v=1"></script>
 <script src="js/library/personalPoolVocabGate.js?v=1"></script>
 <script src="js/ui/exam/examGeneration.js?v=63"></script>
-<script src="js/ui/exam/results.js?v=21"></script>
+<script src="js/ui/exam/results.js?v=22"></script>
 <script src="js/ui/exam/examKeyboard.js?v=1"></script>
 <script src="js/ui/exam/adminContentReview.js?v=6"></script>
 <script src="js/engine/passageTranslate.js?v=1"></script>
