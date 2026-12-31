@@ -63,7 +63,7 @@
       task: p.instruction || p.task || p.prompt || p.taskText || '', userText: ans(p), minWords: p.minWords,
     })).filter((t) => String(t.userText || '').trim()).map((t) => T.evaluateWriting(t, { lang, passPercent }));
     const sprechen = sprechenParts.map((p, i) => ({ p, t: {
-      id: String(p.teil ?? p.fieldId ?? `s${i}`), teil: p.teil, situation: p.situation, points: p.points, transcript: val(p.fieldId),
+      id: String(p.teil ?? p.fieldId ?? `s${i}`), teil: p.teil, situation: p.situation, photoAlt: p.photoAlt, points: p.points, transcript: val(p.fieldId),
     } })).filter((x) => x.t.transcript).map((x) => ({ ...T.evaluateSpeaking(x.t, { lang, passPercent }), part: x.p }));
     if (!schreiben.length && !sprechen.length) return { ok: false, error: 'empty_submission', quotaBlocked: false };
     return { ok: true, ruleBased: true, passPercent, feedbackLevel: 'full', schreiben, sprechen, schreibenEvals: schreiben, sprechenEvals: sprechen };
@@ -71,7 +71,7 @@
   window.evalSpeakingWithAI = async function (parts, isDE) {
     return (parts || []).map((p) => {
       const transcript = val(p.fieldId);
-      if (transcript) return { ...T.evaluateSpeaking({ id: p.fieldId, teil: p.teil, situation: p.situation || p.task, points: p.points, transcript }, { lang: isDE ? 'de' : 'en' }), part: p };
+      if (transcript) return { ...T.evaluateSpeaking({ id: p.fieldId, teil: p.teil, situation: p.situation || p.task, photoAlt: p.photoAlt, points: p.points, transcript }, { lang: isDE ? 'de' : 'en' }), part: p };
       const hint = typeof buildOrientativeSpeakingHint === 'function' ? buildOrientativeSpeakingHint(p, '', isDE) : {};
       return { ...hint, part: p, ai: false, evaluated: false, orientative: true, score: null };
     });
