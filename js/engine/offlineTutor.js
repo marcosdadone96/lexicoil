@@ -444,7 +444,7 @@ const OfflineTutor = (() => {
     const text = String(t.transcript || '').split('\n')
       .filter((l) => !/^\s*(examiner|partner(in)?|prüfer(in)?|examinador(a)?)\s*:/i.test(l))
       .map((l) => l.replace(/^\s*(me|ich|yo)\s*:\s*/i, '')).join('\n').trim();
-    const a = analyse(text, [t.situation, ...(t.points || [])].join(' '), lg);
+    const a = analyse(text, [t.situation, t.photoAlt, ...(t.points || [])].join(' '), lg);
     a.errors = a.errors.filter((e) => e.type !== 'spelling' && e.type !== 'cohesion');
     a.sentences = Math.max(a.sentences, Math.floor(a.count / 12));
     const minWords = Number(t.teil) === 2 ? 80 : 40;

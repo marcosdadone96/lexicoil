@@ -73,9 +73,15 @@ const SpeakingFlow = (() => {
     return `<textarea class="write-field" id="${fid}" style="min-height:160px" placeholder="${ph}" oninput="typeof updProg==='function'&&updProg()"></textarea>`;
   }
 
-  /** Cambridge Part 2 says "Look at the photograph", but no exam has a picture file yet. */
+  /** Only our own files: the path goes into the page. */
+  function partPhoto(part) {
+    const src = String(part?.photoUrl || '');
+    return /^assets\/exam-photos\/[\w/-]+\.jpg$/.test(src) ? src : '';
+  }
+
+  /** Exams saved before the photos were added still say "Look at the photograph" without one. */
   function needsPhotoNote(part, ui, intro) {
-    return !isDe(ui) && Number(part?.teil) === 2 && !part?.photoDescriptions?.length && /\bphoto(graph)?\b/i.test(intro);
+    return !isDe(ui) && Number(part?.teil) === 2 && !partPhoto(part) && !part?.photoDescriptions?.length && /\bphoto(graph)?\b/i.test(intro);
   }
 
   /** Shared Aufgabe chrome for all Sprechen Teile / levels (A2 cards, B1 bullets, T2 slides, A2 T3 agendas). */
@@ -91,6 +97,11 @@ const SpeakingFlow = (() => {
     const intro = briefing.intro || part.situation || '';
     if (intro) {
       h += `<div class="sprechen-briefing-intro">${esc(intro)}</div>`;
+    }
+
+    const photo = partPhoto(part);
+    if (photo) {
+      h += `<img class="speak-photo" src="/${photo}" alt="${esc(part.photoAlt || 'Photograph')}" width="960" height="640">`;
     }
 
     if (part.cardText) {
@@ -136,7 +147,7 @@ const SpeakingFlow = (() => {
     }
 
     if (needsPhotoNote(part, ui, intro)) {
-      h += '<div class="speak-brief-item speak-point">There is no photo in this beta yet. Imagine the scene in the text and describe it in your own words.</div>';
+      h += '<div class="speak-brief-item speak-point">This saved exam has no photo. Imagine the scene in the text and describe it in your own words.</div>';
     }
 
     if (briefing.outro) {

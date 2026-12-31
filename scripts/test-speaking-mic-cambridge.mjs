@@ -113,4 +113,22 @@ test('no Cambridge exam shows internal task names as points to cover', () => {
   assert.equal(parts, 64);
 });
 
+test('every Cambridge Part 2 has its own photo, and describing it counts as on topic', () => {
+  const T = require('../js/engine/offlineTutor.js');
+  const seen = new Set();
+  for (const e of JSON.parse(read('data/exams/en_B1.json'))) {
+    const p = e.sprechenParts.find((x) => x.teil === 2);
+    assert.ok(fs.statSync(new URL(`../${p.photoUrl}`, import.meta.url)).size > 20000, e.examId);
+    seen.add(p.photoUrl);
+    assert.ok(p.photoAlt.length > 80, e.examId);
+    assert.doesNotMatch(p.situation, /It shows/, 'the task must not describe the photo');
+  }
+  assert.equal(seen.size, 16);
+  const say = 'I think a father and his children play football with a ball because it is sunny and the mother watches';
+  const task = { teil: 2, situation: 'Look at the photograph.', transcript: say };
+  const on = T.evaluateSpeaking({ ...task, photoAlt: 'A family playing football. The father kicks the ball, the mother watches.' }, { lang: 'en' });
+  const off = T.evaluateSpeaking({ ...task, photoAlt: 'A woman choosing peaches at a market stall.' }, { lang: 'en' });
+  assert.ok(on.score > off.score);
+});
+
 console.log(`\ntest-speaking-mic-cambridge: ${n} OK`);

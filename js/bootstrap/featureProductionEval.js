@@ -19,7 +19,8 @@
       id: String(p.teil ?? p.fieldId ?? `s${i}`),
       teil: p.teil,
       fieldId: p.fieldId,
-      situation: String(p.situation || '').trim(),
+      // The grader cannot see the photo: tell it what is in it.
+      situation: [String(p.situation || '').trim(), p.photoAlt ? `[Photo: ${p.photoAlt}]` : ''].filter(Boolean).join('\n'),
       points: Array.isArray(p.points) ? p.points : [],
       transcript: String(document.getElementById(p.fieldId)?.value.trim() || ''),
       modelAnswer: String(p.modelAnswer || '').trim(),
