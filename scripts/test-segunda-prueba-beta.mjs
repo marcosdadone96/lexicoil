@@ -14,3 +14,6 @@ assert.ok(read('js/bootstrap/betaNoAi.js').includes('Personalized exams and gram
 assert.ok(read('js/bootstrap/featureQuota.js').includes('Free beta: ${rem} of ${max} mock exams left'));
 assert.ok(read('js/bootstrap/betaNoAi.js').includes('Start AI quiz'));
 console.log('OK segunda-prueba beta regressions');
+assert.ok(read('js/bootstrap/featureQuota.js').includes('never flash Pro/credits copy'));
+assert.ok(read('js/data/savedVocabPractice.js').includes("beta\n      ? 'Saved practice sessions are kept here"));
+assert.ok(read('js/bootstrap/betaNoAi.js').includes('characterData: true'));

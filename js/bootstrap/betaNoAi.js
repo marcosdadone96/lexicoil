@@ -220,10 +220,13 @@
     bar.innerHTML = '<b>Free beta</b> · Goethe B1 and Cambridge B1 included · Corrections are automatic, without AI, and only a guide. Pro is not on sale yet.';
     document.querySelector('.app')?.prepend(bar);
     clean(document.body);
-    new MutationObserver((list) => list.forEach((m) => m.addedNodes.forEach((n) => {
-      if (n.nodeType === 1) clean(n);
-      else if (n.nodeType === 3 && n.parentNode) clean(n.parentNode);
-    }))).observe(document.body, { childList: true, subtree: true });
+    new MutationObserver((list) => list.forEach((m) => {
+      if (m.type === 'characterData' && m.target.parentNode) clean(m.target.parentNode);
+      m.addedNodes.forEach((n) => {
+        if (n.nodeType === 1) clean(n);
+        else if (n.nodeType === 3 && n.parentNode) clean(n.parentNode);
+      });
+    })).observe(document.body, { childList: true, subtree: true, characterData: true });
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();

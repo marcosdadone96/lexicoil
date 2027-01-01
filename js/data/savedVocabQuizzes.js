@@ -327,7 +327,7 @@
     return (
       `<div class="ws-panel vv-saved-quizzes-panel">` +
       `<p class="ws-seclbl">Saved quizzes</p>` +
-      `<p class="svq-lede">AI quizzes you generated are saved here — retake anytime without spending credits.</p>` +
+      `<p class="svq-lede">${typeof LcAiMode !== 'undefined' && !LcAiMode.aiLive() ? 'Saved quizzes are kept here — retake anytime.' : 'AI quizzes you generated are saved here — retake anytime without spending credits.'}</p>` +
       `<div class="svq-list">${cards}</div>` +
       `</div>`
     );
