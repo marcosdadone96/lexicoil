@@ -33,11 +33,9 @@
     if (!quizCards && !phraseCards && !listenCards && !fcCards) return '';
 
     const vt = typeof vocabT === 'function' ? vocabT() : null;
-    const beta = typeof LcAiMode !== 'undefined' && !LcAiMode.aiLive();
-    const lede = beta
-      ? 'Saved practice sessions are kept here — replay anytime.'
-      : vt?.savedPracticeLede ||
-        'AI sessions you generated are saved here — replay anytime without spending credits.';
+    const lede =
+      vt?.savedPracticeLede ||
+      'Saved practice sessions are kept here — replay anytime.';
 
     return (
       `<div class="ws-panel vv-saved-practice-panel">` +

@@ -1,4 +1,4 @@
-// Saved AI listening sessions — text rounds only (no audio blob); replay via TTS without credits.
+// Saved listening sessions — text rounds only (no audio blob); replay via TTS.
 (function () {
   const LS_KEY = 'lc_saved_listening';
   const LS_DEL_KEY = 'lc_saved_listening_del';
@@ -90,7 +90,7 @@
       typeof formatAppDate === 'function' ? formatAppDate(saved.createdAt) : '';
     const parts = [];
     if (date) parts.push('Created ' + date);
-    parts.push('Replay uses TTS (no credits)');
+    parts.push('Replay');
     if (saved.playCount > 0) {
       parts.push(saved.playCount === 1 ? 'Played once' : `Played ${saved.playCount} times`);
     }

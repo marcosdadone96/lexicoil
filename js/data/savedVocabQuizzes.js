@@ -1,4 +1,4 @@
-// Saved AI vocabulary quizzes — persist, sync, retake without credits.
+// Saved vocabulary quizzes — persist, sync and retake.
 (function () {
   const LS_KEY = 'lc_saved_quizzes';
   const LS_DEL_KEY = 'lc_saved_quizzes_del';
@@ -210,7 +210,7 @@
     const q = getById(id);
     if (!q) return;
     if (
-      !confirm('Remove this saved quiz? You can generate a new one anytime (2 credits).')
+      !confirm('Remove this saved quiz?')
     ) {
       return;
     }
@@ -267,7 +267,7 @@
       const gl = goal ? goalLabel(goal) : quizTitle(saved);
       lede.innerHTML =
         esc(gl) +
-        ' · Saved quiz · Retake (no credits)';
+        ' · Saved quiz · Retake';
     }
     if (typeof ActivityTrack !== 'undefined') {
       ActivityTrack.beginSession(
@@ -327,7 +327,7 @@
     return (
       `<div class="ws-panel vv-saved-quizzes-panel">` +
       `<p class="ws-seclbl">Saved quizzes</p>` +
-      `<p class="svq-lede">${typeof LcAiMode !== 'undefined' && !LcAiMode.aiLive() ? 'Saved quizzes are kept here — retake anytime.' : 'AI quizzes you generated are saved here — retake anytime without spending credits.'}</p>` +
+      `<p class="svq-lede">Saved quizzes are kept here — retake anytime.</p>` +
       `<div class="svq-list">${cards}</div>` +
       `</div>`
     );

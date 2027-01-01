@@ -1,4 +1,4 @@
-// Saved AI phrase sets — persist locally, replay gap + order without credits.
+// Saved phrase sets — persist locally and replay gap + order.
 (function () {
   const LS_KEY = 'lc_saved_phrases';
   const LS_DEL_KEY = 'lc_saved_phrases_del';
@@ -221,7 +221,7 @@
     if (lede) {
       const goal = typeof getActiveGoal === 'function' ? getActiveGoal() : null;
       const gl = goal && typeof goalLabel === 'function' ? goalLabel(goal) : title(saved);
-      lede.textContent = gl + ' · Saved phrases · Replay (no credits)';
+      lede.textContent = gl + ' · Saved phrases · Replay';
     }
     if (typeof ActivityTrack !== 'undefined') {
       ActivityTrack.beginSession('vocab_phrases', saved.goalId, 'Saved phrase practice');

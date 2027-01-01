@@ -97,7 +97,7 @@ function vocabModuleStrings(lang) {
       showMeaning: 'Show meaning',
       savedPracticeTitle: 'Saved practice',
       savedPracticeLede:
-        'AI sessions you generated are saved here — replay anytime without spending credits.',
+        'Saved practice sessions are kept here — replay anytime.',
       savedQuizzesLbl: 'Quiz',
       savedPhrasesLbl: 'Phrases',
       savedListeningLbl: 'Listening',
@@ -208,7 +208,7 @@ function vocabModuleStrings(lang) {
       showMeaning: 'Ver significado',
       savedPracticeTitle: 'Práctica guardada',
       savedPracticeLede:
-        'Las sesiones con IA que generaste quedan aquí — repítelas cuando quieras sin gastar créditos.',
+        'Las sesiones de práctica guardadas quedan aquí — repítelas cuando quieras.',
       savedQuizzesLbl: 'Quiz',
       savedPhrasesLbl: 'Frases',
       savedListeningLbl: 'Listening',
@@ -319,7 +319,7 @@ function vocabModuleStrings(lang) {
       showMeaning: 'Voir le sens',
       savedPracticeTitle: 'Pratique enregistrée',
       savedPracticeLede:
-        'Les sessions IA générées sont ici — rejouez sans dépenser de crédits.',
+        'Les sessions de pratique enregistrées sont ici — rejouez-les quand vous voulez.',
       savedQuizzesLbl: 'Quiz',
       savedPhrasesLbl: 'Phrases',
       savedListeningLbl: 'Écoute',
@@ -430,7 +430,7 @@ function vocabModuleStrings(lang) {
       showMeaning: 'Mostra significato',
       savedPracticeTitle: 'Pratica salvata',
       savedPracticeLede:
-        'Le sessioni IA che hai generato restano qui — riproduci senza spendere crediti.',
+        'Le sessioni di pratica salvate restano qui — riproducile quando vuoi.',
       savedQuizzesLbl: 'Quiz',
       savedPhrasesLbl: 'Frasi',
       savedListeningLbl: 'Ascolto',
