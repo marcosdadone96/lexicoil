@@ -806,7 +806,8 @@ async function assembleModuleFromPool(module, words, lang, level, opts = {}) {
     };
   }
 
-  if (plan.textVerified && plan.decision === 'reject') {
+  const productionModule = ['schreiben', 'sprechen', 'writing', 'speaking'].includes(String(module).toLowerCase());
+  if (plan.textVerified && plan.decision === 'reject' && !productionModule) {
     return {
       exam: null,
       emptyReason: 'vocab_insufficient_coverage',
@@ -892,10 +893,10 @@ async function assembleModuleFromPool(module, words, lang, level, opts = {}) {
   const verified = lcVocabCoverage(exam, words);
   const textFound = serverTextCount != null ? serverTextCount : verified.found;
   const decision =
-    serverDecision ||
-    (textFound <= 0 ? 'reject' : textFound >= minVisible ? 'serve_now' : 'serve_partial');
+    (productionModule && serverDecision === 'reject' ? 'serve_partial' : serverDecision) ||
+    (textFound >= minVisible ? 'serve_now' : productionModule || textFound > 0 ? 'serve_partial' : 'reject');
 
-  if (decision === 'reject' || textFound < 1) {
+  if (!productionModule && (decision === 'reject' || textFound < 1)) {
     return {
       exam: null,
       emptyReason: 'vocab_insufficient_coverage',
@@ -3655,6 +3656,10 @@ function personalPoolEmptyMessage(topic, lang, module) {
   if (mod === 'schreiben' || mod === 'writing') {
     if (isDE) return 'Im Pool ist noch kein Schreiben-Inhalt verfügbar. Bitte versuchen Sie es später noch einmal.';
     return 'No writing content in the pool yet. Try again later.';
+  }
+  if (mod === 'sprechen' || mod === 'speaking') {
+    if (isDE) return 'Im Pool ist noch kein Sprechen-Inhalt verfügbar. Bitte versuchen Sie es später noch einmal.';
+    return 'No speaking content in the pool yet. Try again later.';
   }
   if (isDE) {
     return `Für „${topic}“ ist im Pool noch kein Lesen-Inhalt verfügbar. Bitte wählen Sie ein anderes Thema (z. B. Bildung oder Technik).`;

@@ -32,8 +32,8 @@ const COPY_FILES = [
   'favicon.png',
   'og-image.svg',
   'robots.txt',
-  'server.mjs',
-  'BETA.md',
+  // server.mjs and BETA.md stay out of dist: local server code and internal
+  // beta notes must not be downloadable from the public site.
 ];
 
 function cp(src, dest) {

@@ -7,9 +7,9 @@ const S={
   user:null,flashcards:[],deletedFlashcards:[],fcLang:'en',fcTab:'all',fcSelected:new Set(),fcReverse:false, /* Set of flashcard ids */
   veQuestions:[],veIndex:0,veScore:0,veAudio:false,
   timerInt:null,timerSec:0,history:[],quickMod:null,studyIdx:0,
-  savedExams:[],deletedSavedExams:[],savedQuizzes:[],deletedSavedQuizzes:[],savedPhrases:[],deletedSavedPhrases:[],savedListening:[],savedFlashcardSets:[],listenPlays:2,isDemo:false,examSavedWords:[],
+  savedExams:[],deletedSavedExams:[],savedQuizzes:[],deletedSavedQuizzes:[],savedPhrases:[],deletedSavedPhrases:[],savedListening:[],deletedSavedListening:[],savedFlashcardSets:[],deletedSavedFlashcardSets:[],listenPlays:2,isDemo:false,examSavedWords:[],
   profileCert:null,profileLevel:null,
-  goals:[],activeGoalId:null,deckGoalFilter:null,fcTypeFilter:'all',wsTab:'exams',
+  goals:[],deletedGoals:[],activeGoalId:null,deckGoalFilter:null,fcTypeFilter:'all',wsTab:'exams',
   activityLog:[],studyTime:null,dashboardLayout:null,notebook:{tabs:[]},
   activeSessionsByGoal:{},timerEndsAt:null
 };
@@ -154,6 +154,7 @@ function loadLS(){
   try{const sqd=localStorage.getItem('lc_saved_quizzes_del');if(sqd)S.deletedSavedQuizzes=JSON.parse(sqd);}catch(e){}
   if(!Array.isArray(S.deletedSavedQuizzes))S.deletedSavedQuizzes=[];
   try{const gr=localStorage.getItem('lc_goals');if(gr)S.goals=JSON.parse(gr);}catch(e){}
+  for(const [key,prop] of [['lc_goals_del','deletedGoals'],['lc_saved_phrases_del','deletedSavedPhrases'],['lc_saved_listening_del','deletedSavedListening'],['lc_saved_flashcard_sets_del','deletedSavedFlashcardSets']]){try{const raw=localStorage.getItem(key);if(raw)S[prop]=JSON.parse(raw);}catch(e){}if(!Array.isArray(S[prop]))S[prop]=[];}
   if(typeof loadNotebookData==='function')loadNotebookData();else try{const n=localStorage.getItem('lc_notes');if(n)S.notebook=JSON.parse(n);}catch(e){}
   if(!Array.isArray(S.goals))S.goals=[];
   try{const ag=localStorage.getItem('lc_active_goal');if(ag)S.activeGoalId=ag;}catch(e){}
@@ -641,6 +642,7 @@ function resumeExamSession(){
   renderExam();
 }
 function discardActiveSession(){
+  if(!confirm('Discard the exam in progress and start new?\n\nOK — Discard it\nCancel — Keep it saved'))return;
   clearResumableExamForGoal(S.activeGoalId);
   const id=S.activeGoalId;
   if(id)openGoalWorkspace(id);

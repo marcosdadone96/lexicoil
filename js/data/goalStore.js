@@ -66,6 +66,7 @@ const GoalStore = (() => {
   function save() {
     if (!hasState()) return;
     localStorage.setItem(GOALS_KEY, JSON.stringify(S.goals));
+    try { localStorage.setItem('lc_goals_del', JSON.stringify(S.deletedGoals || [])); } catch (_) {}
     if (S.activeGoalId) localStorage.setItem(ACTIVE_KEY, S.activeGoalId);
     else localStorage.removeItem(ACTIVE_KEY);
     if (typeof Auth !== 'undefined' && typeof Auth.pushSync === 'function') Auth.pushSync();
@@ -97,6 +98,7 @@ const GoalStore = (() => {
         level: o.level,
         examDate: null,
         createdAt: Date.now(),
+        updatedAt: Date.now(),
       };
       S.goals.push(goal);
       S.activeGoalId = goal.id;
@@ -444,6 +446,7 @@ function findOrCreateGoal(subject, level) {
     level: lvl,
     examDate: null,
     createdAt: Date.now(),
+    updatedAt: Date.now(),
   };
   S.goals.push(goal);
   GoalStore.applyContext(goal);
@@ -469,6 +472,7 @@ function createGoal({ subject, level, examDate }) {
     level,
     examDate: examDate || null,
     createdAt: Date.now(),
+    updatedAt: Date.now(),
   };
   S.goals.push(goal);
   GoalStore.applyContext(goal);
@@ -497,6 +501,7 @@ function updateGoal(id, { subject, level, examDate }) {
   goal.subject = subject;
   goal.level = level;
   goal.examDate = examDate || null;
+  goal.updatedAt = Date.now();
   ensureGoalSlugs();
   if (S.activeGoalId === id) GoalStore.applyContext(goal);
   saveGoals();
@@ -514,6 +519,8 @@ function deleteGoal(id) {
   if ((typeof getSessionForGoal === 'function' && getSessionForGoal(id)) || S.activeSession?.goalId === id) clearActiveSession(id);
   if (S._officialInProgress?.goalId === id) S._officialInProgress = null;
   S.goals.splice(i, 1);
+  if (!Array.isArray(S.deletedGoals)) S.deletedGoals = [];
+  S.deletedGoals.push({ id: String(id), deletedAt: Date.now() });
   if (typeof syncDashboardGoalOrder === 'function') syncDashboardGoalOrder();
   if (S.activeGoalId === id) {
     if (S.goals[0]) GoalStore.applyContext(S.goals[0]);

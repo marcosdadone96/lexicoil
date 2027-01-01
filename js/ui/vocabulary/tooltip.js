@@ -41,7 +41,8 @@ function isJunkVocabTranslation(raw){
   if(/MYMEMORY WARNING|QUOTA EXCEEDED|YOU USED ALL/i.test(t))return true;
   if(/^https?:\/\//i.test(t))return true;
   if(/\bhttps?:\/\//i.test(t))return true;
-  if(/\b[\w.-]+\.(com|net|org|io|info)\b/i.test(t)&&/\/|www\./i.test(t))return true;
+  if(/\b[\w-]+(?:\.[\w-]+)+\.(com|net|org|io|info|biz|xyz|top|site|online)\b/i.test(t))return true;
+  if(/\S+@\S+\.\S+/.test(t))return true;
   if(/<[^>]+>/.test(t))return true;
   return false;
 }
@@ -160,7 +161,7 @@ function vocabTTLangRowHtml(word){
 }
 function renderVocabMiss(word,reason){
   if(!TT?.classList.contains('show')||isOfficialMode())return;
-  TT.innerHTML=`<div class="vt-word">${esc(word)}</div><div class="vt-loading" style="color:var(--text-secondary);line-height:1.5">${esc(vocabMissMessage(reason))}</div><div class="vt-interactive vt-interactive-row">${vocabTTLangRowHtml(word)}</div>`;
+  TT.innerHTML=`<button type="button" class="vt-close vt-interactive" aria-label="Close" onclick="closeVocabPopup()">×</button><div class="vt-word">${esc(word)}</div><div class="vt-loading" style="color:var(--text-secondary);line-height:1.5">${esc(vocabMissMessage(reason))}</div><div class="vt-interactive vt-interactive-row">${vocabTTLangRowHtml(word)}</div>`;
   posTT(null,_vocabAnchor);
 }
 function vocabContextForSpan(span){
@@ -364,7 +365,8 @@ function vocabClick(e,ew,sec,showSave){
   const word=decodeVocabToken(ew);
   if(isOfficialMode()){markWordOfficial(word,sec,'', '');closeVocabPopup();return;}
   showVocab(e,ew,sec,showSave);
-  if(showSave&&isPracticeMode())void saveWordQuick(word,vocabContextForSpan(_vocabHoverSpan),_vocabHoverSpan?.dataset?.vocabPairId);
+  // No auto-save: tapping/scrolling over a word must not add or remove it.
+  // Saving is the explicit Save button inside the popup.
 }
 function vocabClickFromSpan(e,span){
   e.stopPropagation();
@@ -385,7 +387,7 @@ function vocabClickFromSpan(e,span){
     return;
   }
   showVocabFromSpan(e,span);
-  if(showSave&&isPracticeMode())void saveWordQuickFromSpan(span);
+  // No auto-save on tap (see vocabClick): use the popup Save button.
 }
 function applyGenderToVocabData(data,word,subject){
   if(!data)return data;
@@ -685,7 +687,7 @@ function renderTT(data,word,showSave=true){
   const fcLike={word:data.word||word,gender:data.gender,article:data.article,type:data.type||data.pos,sourceLang:S.subject};
   const wordHead=typeof fcWordDisplayHtml==='function'?fcWordDisplayHtml(fcLike,S.subject):esc(w);
   const safePhon=_ttEsc(data.phonetic||''),safePos=_ttEsc(data.pos||'');
-  TT.innerHTML=`<div class="vt-body">${`<div class="vt-header"><div class="vt-word">${wordHead}</div><button class="vt-ab vt-interactive" onclick="speakBtn('${encodeURIComponent(typeof fcSpeakPhrase==='function'?fcSpeakPhrase(fcLike,S.subject):(data.word||word))}','${lang}',this)">\uD83D\uDD0A</button></div>${safePhon?`<div class="vt-phonetic">${safePhon}</div>`:''} ${safePos?`<span class="vt-pos">${safePos}</span>`:''}${vocabFormsLine(data)?`<div class="vt-forms" style="font-size:12px;color:var(--text-secondary);margin-top:4px">${esc(vocabFormsLine(data))}</div>`:''}<div class="vt-translation">${esc(trans)}</div>${enAlt}${ex?`<div class="vt-example">${esc(ex)}${ext?`<br><em style="color:var(--text-muted);margin-top:3px;display:block">${esc(ext)}</em>`:''}</div>`:''}`}</div><div class="vt-interactive vt-interactive-row">${`${vocabTTLangRowHtml(data.word||word)}${saveBtn}`}</div>`;
+  TT.innerHTML=`<button type="button" class="vt-close vt-interactive" aria-label="Close" onclick="closeVocabPopup()">×</button><div class="vt-body">${`<div class="vt-header"><div class="vt-word">${wordHead}</div><button class="vt-ab vt-interactive" onclick="speakBtn('${encodeURIComponent(typeof fcSpeakPhrase==='function'?fcSpeakPhrase(fcLike,S.subject):(data.word||word))}','${lang}',this)">\uD83D\uDD0A</button></div>${safePhon?`<div class="vt-phonetic">${safePhon}</div>`:''} ${safePos?`<span class="vt-pos">${safePos}</span>`:''}${vocabFormsLine(data)?`<div class="vt-forms" style="font-size:12px;color:var(--text-secondary);margin-top:4px">${esc(vocabFormsLine(data))}</div>`:''}<div class="vt-translation">${esc(trans)}</div>${enAlt}${ex?`<div class="vt-example">${esc(ex)}${ext?`<br><em style="color:var(--text-muted);margin-top:3px;display:block">${esc(ext)}</em>`:''}</div>`:''}`}</div><div class="vt-interactive vt-interactive-row">${`${vocabTTLangRowHtml(data.word||word)}${saveBtn}`}</div>`;
   posTT(null,_vocabAnchor);
 }
 async function chTTLang(ew,lang,btn){
@@ -780,7 +782,7 @@ function bindVocabWordEvents(){
   if(_vocabDelegateBound)return;
   _vocabDelegateBound=true;
   document.addEventListener('pointermove',scheduleVocabHover,{passive:true});
-  document.addEventListener('pointerdown',(e)=>{
+  document.addEventListener('click',(e)=>{
     if(e.target.closest?.('#VT .vt-interactive'))return;
     const span=e.target.closest?.('.vocab-word');
     if(!span?.dataset?.vocab){if(TT?.classList.contains('show'))closeVocabPopup();return;}

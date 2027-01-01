@@ -828,7 +828,7 @@ function getResultsWeakModules(moduleResults,passPercent,isDE){
   const labels={lesen:isDE?'Lesen':'Reading',horen:isDE?'Hören':'Listening',gapfill:'Gap-Fill',schreiben:isDE?'Schreiben':'Writing',sprechen:isDE?'Sprechen':'Speaking'};
   return Object.entries(moduleResults||{}).filter(([,v])=>v?.evaluated&&v.scorePct!=null&&v.scorePct<passPercent).map(([k,v])=>({label:labels[k]||k,score:v.scorePct})).sort((a,b)=>a.score-b.score);
 }
-function getResultsRecommendedAction(score,summary,mods,deckN,practiceMode,passPercent){
+function getResultsRecommendedAction(score,summary,mods,deckN,practiceMode,passPercent,sessionN){
   const goal=getActiveGoal()||S.goals[0];
   // German results in German (QA #64); no "modules you did not pass" when nothing failed (QA #72).
   const de=(S.examData?.lang||goal?.subject||S.subject)==='de';
@@ -836,8 +836,9 @@ function getResultsRecommendedAction(score,summary,mods,deckN,practiceMode,passP
   const weak=getResultsWeakModules(mods,passPercent,de);
   const evaluated=summary?.modulesEvaluated??0;
   const total=summary?.totalModules??0;
-  if(practiceMode&&deckN>=4)return{title:t('Generate a personalized exam','Persönliche Prüfung erstellen'),desc:t(`You saved ${deckN} words from this session. Build a mock test from your weak vocabulary.`,`Sie haben ${deckN} Wörter gespeichert. Erstellen Sie daraus eine Übungsprüfung.`),cta:t('Personalized exam →','Persönliche Prüfung →'),run:workspaceAction('exams',()=>goal&&openExamConfigurator(goal.id))};
-  if(practiceMode&&deckN>0)return{title:t('Review saved vocabulary','Gespeicherte Wörter wiederholen'),desc:t(`${deckN} word${deckN!==1?'s':''} detected from mistakes. Strengthen them before your next exam.`,`${deckN} Wort/Wörter aus Ihren Fehlern. Wiederholen Sie sie vor der nächsten Prüfung.`),cta:t('Review flashcards →','Karteikarten →'),run:workspaceAction('vocabulary',()=>goal&&openDeckHub(goal.id))};
+  const savedThisSession=Number.isFinite(Number(sessionN))?Number(sessionN):0;
+  if(practiceMode&&deckN>=4)return{title:t('Generate a personalized exam','Persönliche Prüfung erstellen'),desc:t(`You saved ${savedThisSession} word${savedThisSession!==1?'s':''} in this session (${deckN} in your deck). Build a mock test from your saved vocabulary.`,`Sie haben ${savedThisSession} Wörter in dieser Sitzung gespeichert (${deckN} im Deck). Erstellen Sie daraus eine Übungsprüfung.`),cta:t('Personalized exam →','Persönliche Prüfung →'),run:workspaceAction('exams',()=>goal&&openExamConfigurator(goal.id))};
+  if(practiceMode&&savedThisSession>0)return{title:t('Review saved vocabulary','Gespeicherte Wörter wiederholen'),desc:t(`${savedThisSession} word${savedThisSession!==1?'s':''} saved in this session. Strengthen them before your next exam.`,`${savedThisSession} Wort/Wörter in dieser Sitzung gespeichert. Wiederholen Sie sie vor der nächsten Prüfung.`),cta:t('Review flashcards →','Karteikarten →'),run:workspaceAction('vocabulary',()=>goal&&openDeckHub(goal.id))};
   if(weak.length)return{title:t('Practice your weak modules','Schwache Module üben'),desc:t(`Focus on ${weak.map(w=>w.label).join(', ')} in practice mode and save words you miss.`,`Üben Sie ${weak.map(w=>w.label).join(', ')} im Übungsmodus und speichern Sie unbekannte Wörter.`),cta:t('Practice again →','Erneut üben →'),run:()=>startMockExam('practice')};
   if(summary?.gradingScope==='whole-exam'&&!summary.globalPassed&&evaluated>=total)return{title:t('Retake in practice mode','Im Übungsmodus wiederholen'),desc:t('Practice written and speaking — both thresholds must be met.','Üben Sie den schriftlichen und den mündlichen Teil — beide Schwellen müssen erreicht werden.'),cta:t('Practice exam →','Übungsprüfung →'),run:()=>startMockExam('practice')};
   if(total>0&&evaluated<total)return{title:t('Complete the unscored modules','Nicht bewertete Module abschließen'),desc:t('Some modules were not scored. Answer every module to get a full result.','Einige Module wurden nicht bewertet. Bearbeiten Sie alle Module für ein vollständiges Ergebnis.'),cta:t('Practice exam →','Übungsprüfung →'),run:()=>startMockExam('practice')};
@@ -956,7 +957,7 @@ function renderResults(score,moduleResults,d,isDE,writeAns,speakAns,entryId,corr
       :null;
   const batchCov=batchPlan?VocabBatching.coverage(batchPlan):null;
   const nextBatchHtml=batchPlan&&batchCov&&!batchCov.finished?`<div class="results-detail"><h4>${isDE?'Wortschatz in Gruppen':'Vocabulary batches'}</h4><p class="u-text-xs u-text-secondary">${esc(VocabBatching.summary(batchPlan,S.subject||goalForBatch?.subject))}</p><button type="button" class="btn-sm accent" onclick="generateNextVocabBatch('${goalForBatch.id}')">${isDE?'Nächste Gruppe →':'Next batch →'}</button></div>`:'';
-  const act=getResultsRecommendedAction(displayScore,summary,mods,deckN,isPracticeMode(),passPercent);
+  const act=getResultsRecommendedAction(displayScore,summary,mods,deckN,isPracticeMode(),passPercent,savedWords.length);
   _coachAction=act.run;
   const isDemoSession=!!d.guidedDemo;
   const guest=(typeof Auth!=='undefined'&&Auth.isGuest&&Auth.isGuest())||isDemoSession;

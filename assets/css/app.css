@@ -408,6 +408,7 @@ body>*:not(#pdf-export-container){display:none!important}
 .exam-official-banner.exam-mode-banner{background:rgba(245,158,11,.1);border-color:rgba(245,158,11,.32)}
 .exam-lang-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:14px;padding:8px 12px;background:var(--bg2);border:1px solid var(--border);border-radius:10px}
 .exam-lang-label{font-size:12px;font-weight:700;color:var(--text-muted);margin-right:4px}
+.horen-transcript-details[hidden]{display:none!important}
 .horen-transcript-details{border:1px solid color-mix(in srgb,var(--brand) 25%,transparent);border-radius:8px;margin-top:14px;overflow:hidden}
 .horen-transcript-details>summary{display:flex;align-items:center;gap:8px;padding:10px 14px;background:color-mix(in srgb,var(--brand) 8%,var(--bg));cursor:pointer;font-size:13px;font-weight:600;color:var(--brand);user-select:none;list-style:none}
 .horen-transcript-details>summary::-webkit-details-marker{display:none}
@@ -512,13 +513,15 @@ body>*:not(#pdf-export-container){display:none!important}
 .vt-translation{font-size:15px;font-weight:700;color:var(--brand);margin-bottom:7px}
 .vt-example{font-size:11px;color:var(--text-secondary);line-height:1.6;font-style:italic;margin-bottom:10px}
 .vt-lang-row{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px}
-.vt-lb{font-size:10px;font-weight:700;padding:3px 7px;border-radius:5px;background:var(--surface);border:.5px solid var(--border);color:var(--text-muted);cursor:pointer;transition:all .15s;font-family:var(--lc-font)}
+.vt-lb{font-size:11px;font-weight:700;padding:8px 12px;min-height:40px;min-width:44px;border-radius:5px;background:var(--surface);border:.5px solid var(--border);color:var(--text-muted);cursor:pointer;transition:all .15s;font-family:var(--lc-font)}
 .vt-lb.active{background:var(--brand);color:#fff;border-color:var(--brand)}
-.vt-ab{background:none;border:none;font-size:16px;cursor:pointer;padding:0;line-height:1;opacity:.7;transition:opacity .15s}
+.vt-ab{background:none;border:none;font-size:16px;cursor:pointer;padding:10px;min-width:44px;min-height:44px;line-height:1;opacity:.7;transition:opacity .15s}
 .vt-ab:hover,.vt-ab.playing{opacity:1}
-.vt-save{width:100%;background:var(--surface);border:.5px solid var(--border2);border-radius:8px;padding:8px;font-family:var(--lc-font);font-size:12px;font-weight:700;color:var(--text-secondary);cursor:pointer;transition:all .2s}
+.vt-save{width:100%;background:var(--surface);border:.5px solid var(--border2);border-radius:8px;padding:12px;min-height:44px;font-family:var(--lc-font);font-size:12px;font-weight:700;color:var(--text-secondary);cursor:pointer;transition:all .2s}
 .vt-save:hover{background:var(--purple-bg);color:var(--purple);border-color:rgba(167,139,250,.3)}
 .vt-save.saved{background:var(--green-bg);color:var(--green);border-color:rgba(93,232,160,.3)}
+.vt-close{position:absolute;top:6px;right:6px;width:44px;height:44px;border:none;background:none;font-size:22px;line-height:1;color:var(--text-muted);cursor:pointer;border-radius:50%}
+.vt-close:hover{color:var(--text);background:var(--surface)}
 .vt-loading{font-size:12px;color:var(--text-muted);display:flex;align-items:center;gap:5px;margin-top:5px}
 .vt-dot{width:5px;height:5px;border-radius:50%;background:var(--text-muted);animation:pulse .9s ease infinite}
 .vt-dot:nth-child(2){animation-delay:.2s}

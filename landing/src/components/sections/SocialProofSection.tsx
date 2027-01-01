@@ -16,7 +16,7 @@ const PRODUCT_FACTS = [
   },
   {
     title: 'Sample demo',
-    desc: 'Try a static sample exam free — no login and no AI quota consumed.',
+    desc: 'Try a static sample exam free — no login, and it does not use your monthly quota.',
   },
 ];
 

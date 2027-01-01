@@ -22,6 +22,8 @@ const { processVocabSyncForBg } = require('./lib/vocabBgQuota.js');
 const { syncVocabBgSweepQueue } = require('./lib/vocabBgSweepQueue.js');
 const crypto = require('crypto');
 const VocabQuality = require('../../js/engine/vocabQuality.js');
+const AnalyticsStore = require('../../js/library/AnalyticsStore.js');
+const BurnedRegistry = require('../../js/library/BurnedRegistry.js');
 
 const MAX_BODY = 900_000;
 
@@ -86,6 +88,18 @@ function sanitizeSync(raw) {
                   String(w).slice(0, 60), Math.max(0, Math.min(Number(c) || 0, 999)),
                 ]),
               ),
+              itemStats: Object.fromEntries(
+                Object.entries(p.itemStats || {}).slice(0, 2000).map(([id, stat]) => [
+                  String(id).slice(0, 160),
+                  {
+                    correct: Math.max(0, Math.min(Number(stat?.correct) || 0, 99999)),
+                    total: Math.max(0, Math.min(Number(stat?.total) || 0, 99999)),
+                    module: stat?.module ? String(stat.module).slice(0, 40) : null,
+                    teil: stat?.teil ?? null,
+                  },
+                ]),
+              ),
+              productionGrammar: p.productionGrammar && typeof p.productionGrammar === 'object' ? p.productionGrammar : {},
               examsTaken:  Math.max(0, Math.min(Number(p.examsTaken)  || 0, 9999)),
               lastUpdated: Math.max(0, Math.min(Number(p.lastUpdated) || 0, 9999999999999)),
             }];
@@ -150,6 +164,17 @@ function sanitizeSync(raw) {
       }))
     : [];
 
+  const tombstoneList = (raw) => Array.isArray(raw)
+    ? raw.slice(0, 500).filter((t) => t && t.id).map((t) => ({ id: String(t.id).slice(0, 120), deletedAt: safeTs(t.deletedAt) }))
+    : [];
+  const deletedGoals = tombstoneList(src.deletedGoals);
+  const savedPhrases = Array.isArray(src.savedPhrases) ? src.savedPhrases.slice(0, 25).map(clampEntryTs) : [];
+  const deletedSavedPhrases = tombstoneList(src.deletedSavedPhrases);
+  const savedListening = Array.isArray(src.savedListening) ? src.savedListening.slice(0, 10).map(clampEntryTs) : [];
+  const deletedSavedListening = tombstoneList(src.deletedSavedListening);
+  const savedFlashcardSets = Array.isArray(src.savedFlashcardSets) ? src.savedFlashcardSets.slice(0, 25).map(clampEntryTs) : [];
+  const deletedSavedFlashcardSets = tombstoneList(src.deletedSavedFlashcardSets);
+
   const notebook =
     src.notebook && typeof src.notebook === 'object' && Array.isArray(src.notebook.tabs)
       ? {
@@ -169,7 +194,7 @@ function sanitizeSync(raw) {
 
   return {
     flashcards, history, savedExams, savedQuizzes, activityLog, studyTime, mastery, burned, quota, preferences,
-    goals, activeGoalId, deletedSavedExams, deletedSavedQuizzes, deletedFlashcards, notebook, activeSessions, updatedAt: Date.now(),
+    goals, activeGoalId, deletedGoals, savedPhrases, deletedSavedPhrases, savedListening, deletedSavedListening, savedFlashcardSets, deletedSavedFlashcardSets, deletedSavedExams, deletedSavedQuizzes, deletedFlashcards, notebook, activeSessions, updatedAt: Date.now(),
   };
 }
 
@@ -257,12 +282,66 @@ function mergeActiveSessionsPut(existing, incoming) {
   return sanitizeActiveSessionsMap(out);
 }
 
+function entryTs(e){return safeTs(e?.updatedAt)||safeTs(e?.createdAt)||safeTs(e?.savedAt)||(Number(e?.id)>1e12?Number(e.id):0);}
+function mergeById(existing,incoming,tombstones,cap){
+  const map=new Map();
+  for(const e of [...(existing||[]),...(incoming||[])]){
+    if(!e?.id)continue;const id=String(e.id);const prev=map.get(id);
+    if(!prev||entryTs(e)>=entryTs(prev))map.set(id,prev?{...prev,...e}:e);
+  }
+  return [...map.values()]
+    .filter((e)=>!(tombstones||[]).some((t)=>String(t.id)===String(e.id)&&safeTs(t.deletedAt)>=entryTs(e)))
+    .sort((a,b)=>entryTs(b)-entryTs(a)).slice(0,cap);
+}
+function historyKey(h){return h?.id!=null&&h.id!==''?`id:${h.id}`:`${h?.date||h?.completedAt||''}|${h?.level||''}|${h?.lang||''}|${h?.topic||''}`;}
+function mergeHistoryPut(existing,incoming){
+  const map=new Map();
+  for(const h of [...(existing||[]),...(incoming||[])]){
+    if(!h)continue;const k=historyKey(h);const prev=map.get(k);
+    // Incoming may be slimmed for transport: never let it erase rich fields.
+    map.set(k,prev?{...prev,...h,correction:h.correction||prev.correction,moduleResults:h.moduleResults||prev.moduleResults,writingEvals:h.writingEvals||prev.writingEvals,speakingEvals:h.speakingEvals||prev.speakingEvals}:h);
+  }
+  return [...map.values()].sort((a,b)=>entryTs(b)-entryTs(a)).slice(0,200);
+}
+function mergeActivityPut(existing,incoming){
+  const map=new Map();
+  for(const a of [...(existing||[]),...(incoming||[])]){
+    if(!a)continue;const id=String(a.id||`act_${a.ts||0}`);const prev=map.get(id);
+    if(!prev||Number(a.ts||0)>=Number(prev.ts||0))map.set(id,{...a,id});
+  }
+  return [...map.values()].sort((a,b)=>Number(b.ts||0)-Number(a.ts||0)).slice(0,100);
+}
+function mergeStudyTimePut(existing,incoming,activityLog){
+  const byDay={};
+  for(const src of [existing,incoming])for(const [day,sec] of Object.entries(src?.byDay||{}))byDay[day]=Math.max(byDay[day]||0,Number(sec)||0);
+  const month=new Date().toISOString().slice(0,7);
+  let monthSec=0,totalSec=0;
+  for(const [day,sec] of Object.entries(byDay)){totalSec+=sec;if(day.startsWith(month))monthSec+=sec;}
+  const days=new Set(Object.keys(byDay).filter((d)=>(byDay[d]||0)>=30));
+  for(const a of activityLog||[])if(a?.day&&(Number(a.sec)>=30||a.type==='exam'))days.add(a.day);
+  let streak=0;const d=new Date();d.setHours(12,0,0,0);
+  for(let i=0;i<400;i++){const k=d.toISOString().slice(0,10);if(!days.has(k))break;streak++;d.setDate(d.getDate()-1);}
+  return {streak,lastActiveDay:[existing?.lastActiveDay||'',incoming?.lastActiveDay||''].sort().pop()||'',monthKey:month,monthSec,totalSec,byDay};
+}
+function mergeNotebookPut(existing,incoming){
+  const tabs=mergeById(existing?.tabs,incoming?.tabs,[],100);
+  return {tabs};
+}
 function mergeSyncPut(existing, incoming) {
   const base = existing && typeof existing === 'object' ? existing : {};
   const inc = incoming && typeof incoming === 'object' ? incoming : {};
   const deletedFlashcards = mergeTombstones(base.deletedFlashcards, inc.deletedFlashcards);
   const deletedSavedQuizzes = mergeTombstones(base.deletedSavedQuizzes, inc.deletedSavedQuizzes);
   const deletedSavedExams = mergeTombstones(base.deletedSavedExams, inc.deletedSavedExams);
+  const deletedGoals = mergeTombstones(base.deletedGoals, inc.deletedGoals);
+  const deletedSavedPhrases = mergeTombstones(base.deletedSavedPhrases, inc.deletedSavedPhrases);
+  const deletedSavedListening = mergeTombstones(base.deletedSavedListening, inc.deletedSavedListening);
+  const deletedSavedFlashcardSets = mergeTombstones(base.deletedSavedFlashcardSets, inc.deletedSavedFlashcardSets);
+  const goals = mergeById(base.goals, inc.goals, deletedGoals, 50);
+  const activityLog = mergeActivityPut(base.activityLog, inc.activityLog);
+  const activeGoalId = goals.some((g)=>String(g.id)===String(inc.activeGoalId)) ? inc.activeGoalId
+    : goals.some((g)=>String(g.id)===String(base.activeGoalId)) ? base.activeGoalId
+    : goals[0]?.id || null;
   return sanitizeSync({
     ...base,
     ...inc,
@@ -270,6 +349,21 @@ function mergeSyncPut(existing, incoming) {
     deletedFlashcards,
     deletedSavedQuizzes,
     deletedSavedExams,
+    deletedGoals,
+    deletedSavedPhrases,
+    deletedSavedListening,
+    deletedSavedFlashcardSets,
+    goals,
+    activeGoalId,
+    history: mergeHistoryPut(base.history, inc.history),
+    mastery: AnalyticsStore.mergeProfiles(base.mastery || {profiles:{}}, inc.mastery || {profiles:{}}),
+    notebook: mergeNotebookPut(base.notebook, inc.notebook),
+    activityLog,
+    studyTime: mergeStudyTimePut(base.studyTime, inc.studyTime, activityLog),
+    burned: BurnedRegistry.mergeBurned(base.burned, inc.burned),
+    savedPhrases: mergeById(base.savedPhrases, inc.savedPhrases, deletedSavedPhrases, 25),
+    savedListening: mergeById(base.savedListening, inc.savedListening, deletedSavedListening, 10),
+    savedFlashcardSets: mergeById(base.savedFlashcardSets, inc.savedFlashcardSets, deletedSavedFlashcardSets, 25),
     savedExams: mergeSavedExamsPut(base.savedExams, inc.savedExams),
     savedQuizzes: mergeSavedQuizzesPut(base.savedQuizzes, inc.savedQuizzes, deletedSavedQuizzes),
     activeSessions: mergeActiveSessionsPut(base.activeSessions, inc.activeSessions),
@@ -571,13 +665,10 @@ exports.handler = async (event) => {
       const merged = {
         ...base,
         flashcards: mergeFlashcardsForGet(base.flashcards, sbData.flashcards, deletedFlashcards),
-        burned: sbData.burned,
+        burned: BurnedRegistry.mergeBurned(base.burned, sbData.burned),
         quota: sbData.quota,
         preferences: sbData.preferences,
-        history:
-          Array.isArray(base.history) && base.history.length
-            ? base.history
-            : sbData.history,
+        history: mergeHistoryPut(base.history, sbData.history),
         savedExams: mergeSavedExamsForGet(base.savedExams, sbData.savedExams, deletedSavedExams),
         deletedSavedExams,
         deletedFlashcards,
@@ -637,3 +728,5 @@ exports.handler = async (event) => {
 
   return jsonResponse(405, cors, { error: 'method_not_allowed' });
 };
+
+module.exports = { sanitizeSync, mergeSyncPut, mergeHistoryPut };

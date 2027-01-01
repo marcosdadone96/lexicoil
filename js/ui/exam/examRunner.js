@@ -828,7 +828,13 @@ async function playListeningPassage(id,ui,opts={}){
   const cacheText=typeof normalizeTtsQueryText==='function'?normalizeTtsQueryText(spokenText):spokenText;
   const playsKey=opts.playsKey||(id==='legacy'?'listenPlays':'listenPlays_'+key);
   if(S[playsKey]===undefined)S[playsKey]=2;
-  if(S[playsKey]<=0||_listeningInFlight.has(playsKey))return false;
+  if(S[playsKey]<=0)return false;
+  if(_listeningInFlight.size){
+    // One clip at a time: starting another used to overlap audio and the
+    // interrupted clip then reported a false "could not start" error.
+    if(typeof notify==='function')notify(examLang==='de'?'Bitte warten, bis die Wiedergabe endet.':'Wait for the current audio to finish.','warn',3500);
+    return false;
+  }
   _listeningInFlight.add(playsKey);
   const waveId=opts.waveId||(id==='legacy'?'listenWave':'listenWave_'+key);
   const btnId=opts.btnId||(id==='legacy'?'listenBtn':'listenBtn_'+key);
@@ -1029,7 +1035,7 @@ function renderExam(){
     const instr=d.horen.instruction||d.horen.context;
     const legacyUi=typeof examUiStrings==='function'?examUiStrings(resolveExamLang(d,S.subject)):examUiStrings('en');
     stashPassageMeta('horen_legacy',d.horen.transcript,d.horen.translations);
-    const lisH=`<div class="listen-box" id="listenBox"><div class="listen-info" id="listenInfo">${isDE?'Sie hören den Text <b>zweimal</b> (wie in der echten Prüfung).':'You can play this audio <b>2 times</b> (as in the real exam).'}</div><div class="wave" id="listenWave">${'<div class="wb paused"></div>'.repeat(9)}</div><button class="btn-sm blue" id="listenBtn" onclick="playListening()" style="margin:0 auto">${isDE?'Audio abspielen':'Play Audio'}</button>${isPrac?`<div style="font-size:11px;color:var(--text-muted);margin-top:10px;font-style:italic">${isDE?'Transkript nach beiden Wiedergaben verfügbar.':'Transcript available after both plays.'}</div>`:`<div style="font-size:11px;color:var(--text-muted);margin-top:10px;font-style:italic">${legacyUi.audioOnly||(isDE?'Nur Audio — kein Transkript im Prüfungsmodus.':'Audio only — no transcript in exam mode.')}</div>`}</div>${isPrac?`<details class="horen-transcript-details" style="margin-bottom:14px"><summary style="font-size:12px;color:var(--text-muted);cursor:pointer;font-weight:600">${isDE?'Transkript anzeigen':'Show transcript'}</summary><div class="text-display" style="margin-top:8px"><div class="readable-text">${wrapW(d.horen.transcript,'horen',isPrac)}</div>${passageToolbarHtml('horen_legacy',isPrac,legacyUi)}</div></details>`:''}`;
+    const lisH=`<div class="listen-box" id="listenBox"><div class="listen-info" id="listenInfo">${isDE?'Sie hören den Text <b>zweimal</b> (wie in der echten Prüfung).':'You can play this audio <b>2 times</b> (as in the real exam).'}</div><div class="wave" id="listenWave">${'<div class="wb paused"></div>'.repeat(9)}</div><button class="btn-sm blue" id="listenBtn" onclick="playListening()" style="margin:0 auto">${isDE?'Audio abspielen':'Play Audio'}</button>${isPrac?`<div style="font-size:11px;color:var(--text-muted);margin-top:10px;font-style:italic">${isDE?'Das Transkript erscheint nach dem ersten Hören.':'The transcript appears after you listen once.'}</div>`:`<div style="font-size:11px;color:var(--text-muted);margin-top:10px;font-style:italic">${legacyUi.audioOnly||(isDE?'Nur Audio — kein Transkript im Prüfungsmodus.':'Audio only — no transcript in exam mode.')}</div>`}</div>${isPrac?`<details class="horen-transcript-details" id="trBox_legacy" hidden style="margin-bottom:14px"><summary style="font-size:12px;color:var(--text-muted);cursor:pointer;font-weight:600">${isDE?'Transkript anzeigen':'Show transcript'}</summary><div class="text-display" style="margin-top:8px"><div class="readable-text">${wrapW(d.horen.transcript,'horen',isPrac)}</div>${passageToolbarHtml('horen_legacy',isPrac,legacyUi)}</div></details>`:''}`;
     secs+=`<section class="module-wrap"><div class="module-tag tag-horen">${esc(teil)}</div><h2 class="module-title">${isDE?'Hörverstehen':'Listening'}</h2>${isOff?`<div class="off-instr">${esc(instr)}</div>`:`<p class="module-desc">${esc(d.horen.context||'')}</p>`}${lisH}${(d.horen.questions||[]).map((q,i)=>renderQ(q,i+1,'horen',rfT,rfF,trK,isOff)).join('')}</section><hr class="section-div">`;
   }
   if(d.gapfill&&(!isQ||S.quickMod==='gapfill')){
@@ -1072,7 +1078,7 @@ function renderExam(){
   const personalBanner=isPersonal&&!d._hybridLoading?`<div class="card note-card personal-exam-banner${partialWarn?' personal-exam-banner--partial':''}" style="margin-bottom:16px"><b>${esc(covSummary)}</b>${partialWarn?`<span style="display:block;margin-top:8px;font-size:12px;color:var(--orange)">${esc(partialWarn)}</span>`:''}${topicHonest?`<span style="display:block;margin-top:6px;font-size:12px;color:var(--orange)">${esc(topicHonest)}</span>`:''}${personalVerified>0?`<span style="display:block;margin-top:6px;font-size:12px;color:var(--text-secondary)">${isDE?'Deine Wörter sind im Text hervorgehoben.':'Your words are highlighted in the text.'}</span>`:''}${personalVerified<personalTotal&&personalTotal>0&&!partialWarn?`<span style="display:block;margin-top:6px;font-size:12px;color:var(--text-secondary)">${isDE?'Erneut generieren, um mehr Wörter einzubauen.':'Generate again to integrate more words.'}</span>`:''}</div>`:'';
   // QA #18: on Free, prepared exams and quick modules never use the monthly allowance
   // (shouldChargeStandardExamQuota), so do not claim they do.
-  const chargesQuota=!isQ&&typeof isPaidPlan==='function'&&isPaidPlan();
+  const chargesQuota=!isQ&&((typeof isPaidPlan==='function'&&isPaidPlan())||(typeof LcAiMode!=='undefined'&&!LcAiMode.aiLive()));
   const curatedQuotaNote=chargesQuota
     ?(isDE?'Vorbereitete Prüfung (zählt zum Monatskontingent). Gespeicherte Prüfungen können Sie jederzeit ohne Kontingent wiederholen.':'Curated exam (counts toward monthly quota). Retake saved exams anytime without quota.')
     :(isDE?'Vorbereitete Prüfung — verbraucht kein Monatskontingent.':'Curated exam — does not use your monthly quota.');
@@ -1127,11 +1133,7 @@ async function playListening(){
       }else{
         if(btn){btn.textContent=isDE?'✓ Fertig':'✓ Done';btn.disabled=true;}
         if(info)info.innerHTML=isDE?'Audio beendet. Beantworten Sie die Fragen unten.':'Audio finished. Answer the questions below.';
-        setTimeout(()=>{
-          const lb=document.getElementById('listenBox');
-          const tr=S.examData.horen.transcript||'';
-          if(lb&&tr)lb.insertAdjacentHTML('afterend',`<details style="margin-bottom:14px"><summary style="font-size:12px;color:var(--text-muted);cursor:pointer;font-weight:600">${isDE?'Transkript anzeigen (Review)':'Show transcript (review)'}</summary><div class="text-display" style="margin-top:8px"><div class="readable-text">${esc(tr).replace(/\n/g,'<br>')}</div></div></details>`);
-        },600);
+        const trBox=document.getElementById('trBox_legacy');if(trBox)trBox.hidden=false;
       }
     },
   });

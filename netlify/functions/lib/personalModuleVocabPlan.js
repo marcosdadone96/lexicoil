@@ -175,9 +175,14 @@ async function verifyPlanPicksText(store, lang, level, picks, userWords) {
   };
 }
 
-function planDecisionFromText(textCount, minVisible) {
-  if (textCount <= 0) return 'reject';
+/** Writing/speaking prompts are tasks to produce language, not texts that must contain the saved words. */
+function isProductionModule(module) {
+  return ['schreiben', 'sprechen', 'writing', 'speaking'].includes(String(module || '').toLowerCase());
+}
+
+function planDecisionFromText(textCount, minVisible, module) {
   if (textCount >= minVisible) return 'serve_now';
+  if (textCount <= 0 && !isProductionModule(module)) return 'reject';
   return 'serve_partial';
 }
 
@@ -213,6 +218,9 @@ async function planPersonalModuleAssembly(store, lang, level, module, opts = {})
     return { ok: false, reason: 'vocab_no_match', ...telemetry };
   }
 
+  // Production modules: prefer prompts containing saved words, but never
+  // dead-end when none do — the learner uses the words in their own answer.
+  const effectiveMinVisible = isProductionModule(module) ? 0 : minVisible;
   async function runPass(strictTopic) {
     const perTeil = new Map();
     for (const teil of teils) {
@@ -225,7 +233,7 @@ async function planPersonalModuleAssembly(store, lang, level, module, opts = {})
       });
       perTeil.set(teil, candidates);
     }
-    return searchBestCombination(teils, perTeil, minVisible);
+    return searchBestCombination(teils, perTeil, effectiveMinVisible);
   }
 
   let best = await runPass(true);
@@ -252,6 +260,9 @@ async function planPersonalModuleAssembly(store, lang, level, module, opts = {})
     .map((p) => ({ teil: p.teil, actualTopic: p.topicTag ? normalizeB1Topic(p.topicTag) : null }));
 
   const indexPicks = best.picks.filter((p) => !p.missing).map((p) => ({ ...p, module: String(module).toLowerCase() }));
+  if (!indexPicks.length) {
+    return { ok: false, reason: 'topic_empty', coveredCount: 0, minVisible, topicPass, ...telemetry };
+  }
   let textBlock = {
     textVerified: false,
     textCoveredCount: null,
@@ -269,7 +280,7 @@ async function planPersonalModuleAssembly(store, lang, level, module, opts = {})
       textCoveredCount: tv.textCoveredCount,
       textCoveredWords: tv.textCoveredWords,
       textMeetsMin,
-      decision: planDecisionFromText(tv.textCoveredCount, minVisible),
+      decision: planDecisionFromText(tv.textCoveredCount, minVisible, module),
       indexCoveredCount: best.unionSize,
       picks: tv.picks,
     };
@@ -295,6 +306,7 @@ module.exports = {
   searchBestCombination,
   verifyPlanPicksText,
   planDecisionFromText,
+  isProductionModule,
   moduleTeils,
   MIN_VISIBLE,
   TOP_K,
