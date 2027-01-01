@@ -10,7 +10,9 @@
 
   function savedQuizTs(q) {
     const cap=Date.now()+5*60*1000;const safe=(v)=>{const n=Number(v);return Number.isFinite(n)&&n>0&&n<=cap?n:0;};
-    return safe(q?.updatedAt) || safe(q?.createdAt) || 0;
+    const m=String(q?.id||'').match(/^[a-z]+_([0-9a-z]+)_/i);
+    const fromId=m?safe(parseInt(m[1],36)):0;
+    return safe(q?.updatedAt) || safe(q?.createdAt) || (fromId>1577836800000?fromId:0);
   }
 
   function normLevel(level) {
@@ -22,7 +24,8 @@
   function quizMatchesGoal(q, goal) {
     if (!q || !goal) return false;
     if (q.goalId && goal.id && q.goalId === goal.id) return true;
-    return q.lang === goal.subject && normLevel(q.level) === normLevel(goal.level);
+    const lang=(v)=>String(v||'').trim().toLowerCase().slice(0,2);
+    return !!lang(q.lang) && lang(q.lang) === lang(goal.subject) && normLevel(q.level) === normLevel(goal.level);
   }
 
   function quizzesForGoal(goal) {
@@ -380,6 +383,7 @@
     }
     return [...map.values()]
       .filter((q) => !isSavedQuizTombstoned(q, tombstones))
+      .sort((a, b) => savedQuizTs(b) - savedQuizTs(a))
       .slice(0, MAX_QUIZZES);
   }
 

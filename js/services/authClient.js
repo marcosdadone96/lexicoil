@@ -485,6 +485,20 @@ const Auth = (() => {
     if (typeof GoalStore !== 'undefined' && GoalStore.afterLoad) GoalStore.afterLoad();
     if (typeof updBadges === 'function') updBadges();
     if (typeof updQuotaUI === 'function') updQuotaUI();
+    // A late pull (bootstrap timeout, token-refresh exchange) must repaint
+    // what is on screen: merged goals/saved practice otherwise stay invisible
+    // until the next navigation and read as lost after signing back in.
+    try {
+      const typing = document.activeElement?.closest?.('#goalWorkspaceScreen input, #goalWorkspaceScreen textarea, #goalWorkspaceScreen select');
+      const inFlashcards = typeof _vocabHub !== 'undefined' && _vocabHub.activity === 'flashcards';
+      if (!typing && !inFlashcards && document.getElementById('goalWorkspaceScreen')?.style.display === 'block'
+        && typeof renderGoalWorkspace === 'function' && typeof getActiveGoal === 'function' && getActiveGoal()) {
+        renderGoalWorkspace();
+      } else if (document.getElementById('homeScreen')?.style.display === 'block'
+        && typeof renderHomeScreen === 'function') {
+        renderHomeScreen();
+      }
+    } catch (_) { /* repaint is best-effort; data is already applied */ }
     const pushed = await pushSyncNowInternal();
     if (pushed && owner) clearArchivedLocalState(owner);
     return pushed;
@@ -1063,6 +1077,25 @@ const Auth = (() => {
     return data;
   }
 
+  // A 200 from PUT is not proof the server kept everything (caps, sanitize):
+  // read it back and check the saved-practice/goal ids survived before the
+  // local wipe. Anything missing -> archive for same-owner re-entry instead.
+  async function verifySyncRoundTrip() {
+    const caps = { savedQuizzes: 30, savedPhrases: 25, savedListening: 10, savedFlashcardSets: 25, goals: 50 };
+    const wanted = {};
+    for (const [key, cap] of Object.entries(caps)) {
+      wanted[key] = (Array.isArray(S[key]) ? S[key] : []).slice(0, cap).map((e) => String(e?.id || '')).filter(Boolean);
+    }
+    if (!Object.values(wanted).some((ids) => ids.length)) return true;
+    const { res, data } = await api('user-sync');
+    if (!res.ok) return false;
+    const server = data.data || {};
+    return Object.entries(wanted).every(([key, ids]) => {
+      const have = new Set((Array.isArray(server[key]) ? server[key] : []).map((e) => String(e?.id || '')));
+      return ids.every((id) => have.has(id));
+    });
+  }
+
   async function logout() {
     // Flush first: logout wipes local state, so anything still in the
     // debounce (or failing to sync) would otherwise be destroyed.
@@ -1070,7 +1103,7 @@ const Auth = (() => {
     if (!localMode && !isGuest()) {
       try {
         synced = await Promise.race([
-          pushSyncImmediate(),
+          (async () => (await pushSyncImmediate()) && verifySyncRoundTrip())(),
           new Promise((resolve) => setTimeout(() => resolve(false), 6000)),
         ]);
       } catch (_) { synced = false; }

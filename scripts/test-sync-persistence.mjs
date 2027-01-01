@@ -6,7 +6,12 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
-const { mergeSyncPut } = require('../netlify/functions/user-sync.js');
+const { handler: userSyncHandler, mergeSyncPut } = require('../netlify/functions/user-sync.js');
+// Regression (preview PR65): module.exports must not overwrite exports.handler,
+// or Netlify serves 502 HandlerNotFound and no goal/saved data ever syncs.
+assert.equal(typeof userSyncHandler, 'function', 'user-sync exports.handler survives module.exports');
+const unauth = await userSyncHandler({ httpMethod: 'GET', headers: {}, body: '' });
+assert.ok([401, 503].includes(unauth.statusCode), `user-sync handler runs (${unauth.statusCode}, not 502 HandlerNotFound)`);
 const VocabQuality = require('../js/engine/vocabQuality.js');
 
 const base = {
@@ -50,7 +55,8 @@ assert.equal(edited.goals.length, 2);
 
 // Client: flush before logout, honest push, archive on failure, slim history.
 const auth = read('js/services/authClient.js');
-assert.match(auth, /pushSyncImmediate\(\),\s*\n\s*new Promise/, 'logout flushes with timeout');
+assert.match(auth, /\(await pushSyncImmediate\(\)\) && verifySyncRoundTrip\(\)/, 'logout flushes and verifies round-trip');
+assert.match(auth, /Promise\.race\(\[[\s\S]*?setTimeout\(\(\) => resolve\(false\), 6000\)/, 'logout flush has a timeout');
 assert.match(auth, /if \(!synced\) archiveLocalState\(\)/, 'failed flush archives local state');
 assert.match(auth, /if \(!res\.ok\) throw new Error\(`sync_\$\{res\.status\}`\)/, 'push checks response');
 assert.match(auth, /lc_sync_dirty/, 'dirty flag + retry');

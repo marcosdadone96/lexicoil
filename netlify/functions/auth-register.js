@@ -61,7 +61,15 @@ exports.handler = async (event) => {
   // Beta gate: new accounts need an invite code and a free place (max 50).
   // Existing emails keep the normal email_taken path without consuming a place.
   let betaReservation = null;
-  const existingUser = store ? await store.get(key, { type: 'json' }).catch(() => null) : null;
+  let existingUser = null;
+  if (store) {
+    try {
+      existingUser = await store.get(key, { type: 'json' });
+    } catch (_) {
+      // Unknown whether the account exists: fail closed, do not reserve.
+      return jsonResponse(503, cors, { error: 'auth_service_unavailable' });
+    }
+  }
   if (!existingUser) {
     // Same counter as auth-invite-check: guessing codes here must not get around its limit.
     const inviteRl = await checkIpRateLimit(store, event, 'ratelimit_invite', { limit: INVITE_LIMIT, windowMs: INVITE_WINDOW_MS });

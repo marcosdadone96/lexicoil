@@ -75,7 +75,9 @@ async function completeSupabaseSession(event, cors, accessToken, body = {}) {
     try {
       user = await store.get(key, { type: 'json' });
     } catch (_) {
-      user = null;
+      // A failed read is not a new account: treating it as one would demand
+      // an invite code from (or consume a beta place for) an existing user.
+      return jsonResponse(503, cors, { error: 'auth_service_unavailable' });
     }
   }
 

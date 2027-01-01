@@ -49,7 +49,7 @@ function sanitizeSync(raw) {
   const flashcards  = Array.isArray(src.flashcards)  ? src.flashcards.slice(0, 500).map(clampEntryTs)  : [];
   const history     = Array.isArray(src.history)     ? src.history.slice(0, 200)     : [];
   const savedExams  = Array.isArray(src.savedExams)  ? src.savedExams.slice(0, 50)   : [];
-  const savedQuizzes = Array.isArray(src.savedQuizzes) ? src.savedQuizzes.slice(0, 30).map(clampEntryTs) : [];
+  const savedQuizzes = Array.isArray(src.savedQuizzes) ? [...src.savedQuizzes].sort((a,b)=>entryTs(b)-entryTs(a)).slice(0, 30).map(clampEntryTs) : [];
   const activityLog = Array.isArray(src.activityLog) ? src.activityLog.slice(0, 100) : [];
 
   const studyTime = src.studyTime && typeof src.studyTime === 'object'
@@ -168,11 +168,11 @@ function sanitizeSync(raw) {
     ? raw.slice(0, 500).filter((t) => t && t.id).map((t) => ({ id: String(t.id).slice(0, 120), deletedAt: safeTs(t.deletedAt) }))
     : [];
   const deletedGoals = tombstoneList(src.deletedGoals);
-  const savedPhrases = Array.isArray(src.savedPhrases) ? src.savedPhrases.slice(0, 25).map(clampEntryTs) : [];
+  const savedPhrases = Array.isArray(src.savedPhrases) ? [...src.savedPhrases].sort((a,b)=>entryTs(b)-entryTs(a)).slice(0, 25).map(clampEntryTs) : [];
   const deletedSavedPhrases = tombstoneList(src.deletedSavedPhrases);
-  const savedListening = Array.isArray(src.savedListening) ? src.savedListening.slice(0, 10).map(clampEntryTs) : [];
+  const savedListening = Array.isArray(src.savedListening) ? [...src.savedListening].sort((a,b)=>entryTs(b)-entryTs(a)).slice(0, 10).map(clampEntryTs) : [];
   const deletedSavedListening = tombstoneList(src.deletedSavedListening);
-  const savedFlashcardSets = Array.isArray(src.savedFlashcardSets) ? src.savedFlashcardSets.slice(0, 25).map(clampEntryTs) : [];
+  const savedFlashcardSets = Array.isArray(src.savedFlashcardSets) ? [...src.savedFlashcardSets].sort((a,b)=>entryTs(b)-entryTs(a)).slice(0, 25).map(clampEntryTs) : [];
   const deletedSavedFlashcardSets = tombstoneList(src.deletedSavedFlashcardSets);
 
   const notebook =
@@ -251,7 +251,9 @@ function mergeSavedExamsPut(existing, incoming) {
 }
 
 function savedQuizTs(q) {
-  return safeTs(q?.updatedAt) || safeTs(q?.createdAt);
+  const m = String(q?.id || '').match(/^[a-z]+_([0-9a-z]+)_/i);
+  const fromId = m ? safeTs(parseInt(m[1], 36)) : 0;
+  return safeTs(q?.updatedAt) || safeTs(q?.createdAt) || (fromId > 1577836800000 ? fromId : 0);
 }
 function mergeSavedQuizzesPut(existing, incoming, tombstones) {
   const byId = new Map();
@@ -265,6 +267,7 @@ function mergeSavedQuizzesPut(existing, incoming, tombstones) {
     .filter((q) => !(tombstones || []).some(
       (t) => String(t.id) === String(q.id) && safeTs(t.deletedAt) >= savedQuizTs(q),
     ))
+    .sort((a, b) => savedQuizTs(b) - savedQuizTs(a))
     .slice(0, 30);
 }
 
@@ -282,7 +285,8 @@ function mergeActiveSessionsPut(existing, incoming) {
   return sanitizeActiveSessionsMap(out);
 }
 
-function entryTs(e){return safeTs(e?.updatedAt)||safeTs(e?.createdAt)||safeTs(e?.savedAt)||(Number(e?.id)>1e12?Number(e.id):0);}
+function idTs(e){const m=String(e?.id||'').match(/^[a-z]+_([0-9a-z]+)_/i);if(!m)return 0;const ts=parseInt(m[1],36);return Number.isFinite(ts)&&ts>1577836800000?safeTs(ts):0;}
+function entryTs(e){return safeTs(e?.updatedAt)||safeTs(e?.createdAt)||safeTs(e?.savedAt)||idTs(e)||(Number(e?.id)>1e12?Number(e.id):0);}
 function mergeById(existing,incoming,tombstones,cap){
   const map=new Map();
   for(const e of [...(existing||[]),...(incoming||[])]){
@@ -729,4 +733,4 @@ exports.handler = async (event) => {
   return jsonResponse(405, cors, { error: 'method_not_allowed' });
 };
 
-module.exports = { sanitizeSync, mergeSyncPut, mergeHistoryPut };
+module.exports = { handler: exports.handler, sanitizeSync, mergeSyncPut, mergeHistoryPut };

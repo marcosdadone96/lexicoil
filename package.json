@@ -21,7 +21,7 @@
     "test:published-exam": "node scripts/test-published-exam.mjs",
     "test:stripe-upgrade": "node scripts/test-stripe-upgrade.mjs",
     "generate:residual-parts": "node --use-system-ca scripts/generate-residual-parts.mjs --lang de --level B1",
-    "build:site": "npm run build:availability && npm run build:landing && node scripts/assemble-demo-html.mjs && node scripts/assemble-dist.mjs && node scripts/test-saved-practice-copy.mjs && node scripts/test-beta-segunda-ronda.mjs && node scripts/test-sync-persistence.mjs",
+    "build:site": "npm run build:availability && npm run build:landing && node scripts/assemble-demo-html.mjs && node scripts/assemble-dist.mjs && node scripts/test-saved-practice-copy.mjs && node scripts/test-beta-segunda-ronda.mjs && node scripts/test-sync-persistence.mjs && node scripts/test-saved-practice-reentry.mjs",
     "dev:landing": "cd landing && npm run dev",
     "validate:knowledge": "node scripts/validate-knowledge.mjs",
     "validate:demo": "node scripts/test-demo-start.mjs && node scripts/validate-demo-content.mjs && node scripts/lib/assert-no-mojibake.mjs",
@@ -294,7 +294,8 @@
     "test:demo-start": "node scripts/test-demo-start.mjs",
     "test:vocab-quality-b1": "node scripts/test-vocab-quality-b1.mjs",
     "test:beta-invite-50": "node scripts/test-beta-invite-50.mjs",
-    "test:saved-practice-copy": "node scripts/test-saved-practice-copy.mjs"
+    "test:saved-practice-copy": "node scripts/test-saved-practice-copy.mjs",
+    "test:saved-practice-reentry": "node scripts/test-saved-practice-reentry.mjs"
   },
   "devDependencies": {
     "ajv": "^8.17.1"

@@ -490,7 +490,7 @@ function getDisplayScoreInfo(moduleResults, summary, passPercent, isDE) {
   const score = computeDisplayScore(summary, moduleResults);
   const labels = isDE ? MODULE_LABELS.de : MODULE_LABELS.en;
   const evaluated = Object.entries(moduleResults || {}).filter(
-    ([, m]) => m?.evaluated && m?.scorePct != null,
+    ([, m]) => m?.evaluated && finiteScorePct(m?.scorePct) != null,
   );
 
   if (!evaluated.length && Object.keys(moduleResults || {}).length) {
@@ -562,8 +562,9 @@ function getDisplayScoreInfo(moduleResults, summary, passPercent, isDE) {
   return { score, heroScore: `${score}%`, heroSub: '', partial: false };
 }
 
+function finiteScorePct(v){const n=Number(v);return v!=null&&v!==''&&Number.isFinite(n)?Math.max(0,Math.min(100,Math.round(n))):null;}
 function modulePassed(scorePct, passPercent) {
-  return scorePct != null && scorePct >= passPercent;
+  const n=finiteScorePct(scorePct);return n!=null && n >= passPercent;
 }
 
 function scorableModuleResult(correct, total, passPercent) {
@@ -597,9 +598,11 @@ function unevaluatedOrientativeResult(hint, isDE) {
 }
 
 function aiEvaluatedModuleResult(scorePct, passPercent, meta = {}) {
+  const finite=finiteScorePct(scorePct);
+  if(finite==null)return{scorePct:null,passed:false,evaluated:false,orientative:true,ai:true,correct:0,total:0,...meta};
   return {
-    scorePct,
-    passed: modulePassed(scorePct, passPercent),
+    scorePct:finite,
+    passed: modulePassed(finite, passPercent),
     evaluated: true,
     ai: true,
     correct: 0,
@@ -611,8 +614,7 @@ function aiEvaluatedModuleResult(scorePct, passPercent, meta = {}) {
 function legacyFlatScores(moduleResults) {
   const flat = {};
   for (const [k, v] of Object.entries(moduleResults || {})) {
-    if (v?.evaluated && v.scorePct != null) flat[k] = v.scorePct;
-    else if (typeof v === 'number') flat[k] = v;
+    const n=finiteScorePct(v?.scorePct??v); if(v?.evaluated&&n!=null)flat[k]=n; else if(typeof v==='number'&&n!=null)flat[k]=n;
   }
   return flat;
 }
@@ -620,7 +622,13 @@ function legacyFlatScores(moduleResults) {
 function normalizeModuleResults(entry, passPercent = DEFAULT_PASS_PERCENT) {
   if (!entry || typeof entry !== 'object') return {};
   if (entry.moduleResults && typeof entry.moduleResults === 'object') {
-    return entry.moduleResults;
+    const out={};
+    for(const[k,v]of Object.entries(entry.moduleResults)){
+      if(!v||typeof v!=='object'){const n=finiteScorePct(v);if(n!=null)out[k]={scorePct:n,passed:n>=passPercent,evaluated:true};continue;}
+      const n=finiteScorePct(v.scorePct);
+      out[k]=n==null?{...v,scorePct:null,passed:false,evaluated:false}:{...v,scorePct:n,passed:v.passed??n>=passPercent};
+    }
+    return out;
   }
   return migrateLegacyModuleScores(entry.moduleScores, passPercent);
 }
@@ -630,7 +638,8 @@ function migrateLegacyModuleScores(moduleScores, passPercent = DEFAULT_PASS_PERC
   for (const [k, v] of Object.entries(moduleScores || {})) {
     if (v == null) continue;
     if (typeof v === 'object' && 'evaluated' in v) {
-      out[k] = v;
+      const n=finiteScorePct(v.scorePct);
+      out[k]=n==null?{...v,scorePct:null,passed:false,evaluated:false}:{...v,scorePct:n};
       continue;
     }
     const scorePct = Number(v);
@@ -796,7 +805,7 @@ function summarizeExam(moduleResults, opts = {}) {
     if (!m) continue;
     if (m.evaluated) {
       modulesEvaluated += 1;
-      if (m.scorePct != null) scored.push(m.scorePct);
+      const finite=finiteScorePct(m.scorePct); if(finite!=null)scored.push(finite);
       if (m.passed) modulesPassed += 1;
     }
   }
@@ -833,7 +842,7 @@ function summarizeExam(moduleResults, opts = {}) {
 function weakModules(moduleResults, passPercent, isDE) {
   const labels = isDE ? MODULE_LABELS.de : MODULE_LABELS.en;
   return Object.entries(moduleResults || {})
-    .filter(([, v]) => v?.evaluated && v.scorePct != null && v.scorePct < passPercent)
+    .filter(([, v]) => v?.evaluated && finiteScorePct(v.scorePct) != null && finiteScorePct(v.scorePct) < passPercent)
     .map(([k, v]) => ({ label: labels[k] || k, score: v.scorePct }))
     .sort((a, b) => a.score - b.score);
 }
@@ -977,7 +986,7 @@ function moduleDisplayValue(mod, summary, passPercent) {
   if (summary?.gradingScope === 'whole-exam' && mod.points != null && mod.maxPoints != null) {
     return `${mod.points}/${mod.maxPoints}`;
   }
-  if (mod.evaluated && mod.scorePct != null) return `${mod.scorePct}%`;
+  const finite=finiteScorePct(mod?.scorePct); if (mod?.evaluated && finite != null) return `${finite}%`;
   return '—';
 }
 
@@ -1039,6 +1048,7 @@ const moduleGradingExports = {
   computeDisplayScore,
   getDisplayScoreInfo,
   modulePassed,
+  finiteScorePct,
   scorableModuleResult,
   unevaluatedModuleResult,
   unevaluatedOrientativeResult,

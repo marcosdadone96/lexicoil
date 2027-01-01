@@ -133,8 +133,8 @@ function applyEvalsToCorrection(correction, writingEvals, speakingEvals, isDE) {
   const idOf = (x) => String(x?.aufgabe ?? x?.teil ?? '');
   const merge = (rows, evals) => rows?.forEach((row, i) => {
     const ev = (evals || []).find((e) => idOf(e?.part || e?.partMeta) && idOf(e.part || e.partMeta) === idOf(row.part)) || (evals?.length === rows.length ? evals[i] : null);
-    if (ev?.score == null) return;
-    row.score = ev.score;
+    if (ev?.score == null || !Number.isFinite(Number(ev.score))) return;
+    row.score = Math.max(0,Math.min(100,Math.round(Number(ev.score))));
     row.orientative = false;
     row.note = ev.empty
       ? ev.note
@@ -507,8 +507,9 @@ function renderCorrectionHtml(corr, d, isDE, passPercent = 60) {
     html += '</div>';
   });
   const renderWritePart = (wp, title) => {
-    const scoreLine = wp.score != null && !wp.orientative ? ` · ${wp.score}%` : '';
-    const rowCls = wp.score != null && !wp.orientative ? (passOk(wp.score) ? 'ok' : 'bad') : 'mid';
+    const wpScored = wp.score != null && Number.isFinite(Number(wp.score)) && !wp.orientative;
+    const scoreLine = wpScored ? ` · ${Math.round(Number(wp.score))}%` : '';
+    const rowCls = wpScored ? (passOk(wp.score) ? 'ok' : 'bad') : 'mid';
     html += `<div class="corr-mod"><h3>${title}${scoreLine}</h3><div class="corr-row ${rowCls}"><div class="corr-ans">${esc(wp.note || wp.hint || '')}</div></div>`;
     if (wp.part.feedback?.length) {
       html += `<ul class="u-list-secondary">${wp.part.feedback.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>`;
@@ -525,7 +526,7 @@ function renderCorrectionHtml(corr, d, isDE, passPercent = 60) {
     corr.writingParts.forEach((wp) => renderWritePart(wp, `${isDE ? 'Schreiben — Aufgabe' : 'Writing — Task'} ${wp.part.aufgabe ?? wp.part.teil}`));
     html += showWritingAi ? writingAiHost : writingProHint;
   } else if (corr.writing && d.schreiben) {
-    html += `<div class="corr-mod"><h3>${isDE ? 'Schreiben' : 'Writing'} · ${corr.writing.score}%</h3><div class="corr-row ${passOk(corr.writing.score) ? 'ok' : 'bad'}"><div class="corr-ans">${esc(corr.writing.note)}</div></div>`;
+    const writingScored=Number.isFinite(Number(corr.writing.score)); html += `<div class="corr-mod"><h3>${isDE ? 'Schreiben' : 'Writing'}${writingScored?` · ${Math.round(Number(corr.writing.score))}%`:''}</h3><div class="corr-row ${writingScored?(passOk(corr.writing.score) ? 'ok' : 'bad'):'mid'}"><div class="corr-ans">${esc(corr.writing.note)}</div></div>`;
     if (d.schreiben.feedback?.length) {
       html += `<div style="font-size:11px;color:var(--text-muted);margin:8px 0 6px;font-weight:700;text-transform:uppercase;letter-spacing:.06em">${isDE ? 'Checkliste' : 'Checklist'}</div><ul style="font-size:12px;color:var(--text-secondary);line-height:1.7;padding-left:18px;margin-bottom:10px">${d.schreiben.feedback.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>`;
     }
@@ -541,7 +542,7 @@ function renderCorrectionHtml(corr, d, isDE, passPercent = 60) {
       // returns note/words/min only. Printing `· ${sp.score}%` gave "undefined%", and
       // passOk(undefined) is false, so an unscored part was painted as a failure. Same guard the
       // writing branch above already uses.
-      const spScored = sp.score != null && !sp.orientative;
+      const spScored = sp.score != null && Number.isFinite(Number(sp.score)) && !sp.orientative;
       html += `<div class="corr-mod"><h3>${isDE ? 'Sprechen' : 'Speaking'} — ${isDE ? 'Teil' : 'Part'} ${sp.part.teil}${spScored ? ` · ${sp.score}%` : ''}</h3><div class="corr-row ${spScored ? (passOk(sp.score) ? 'ok' : 'bad') : 'mid'}"><div class="corr-ans">${esc(sp.note)}</div></div>`;
       if (sp.part.feedback?.length) {
         html += `<ul style="font-size:12px;color:var(--text-secondary);line-height:1.7;padding-left:18px;margin:10px 0">${sp.part.feedback.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>`;
@@ -552,7 +553,7 @@ function renderCorrectionHtml(corr, d, isDE, passPercent = 60) {
       html += '</div>';
     });
   } else if (corr.speaking && d.sprechen) {
-    html += `<div class="corr-mod"><h3>${isDE ? 'Sprechen' : 'Speaking'} · ${corr.speaking.score}%</h3><div class="corr-row ${passOk(corr.speaking.score) ? 'ok' : 'bad'}"><div class="corr-ans">${esc(corr.speaking.note)}</div></div>`;
+    const speakingScored=Number.isFinite(Number(corr.speaking.score)); html += `<div class="corr-mod"><h3>${isDE ? 'Sprechen' : 'Speaking'}${speakingScored?` · ${Math.round(Number(corr.speaking.score))}%`:''}</h3><div class="corr-row ${speakingScored?(passOk(corr.speaking.score) ? 'ok' : 'bad'):'mid'}"><div class="corr-ans">${esc(corr.speaking.note)}</div></div>`;
     if (d.sprechen.feedback?.length) {
       html += `<ul style="font-size:12px;color:var(--text-secondary);line-height:1.7;padding-left:18px;margin:10px 0">${d.sprechen.feedback.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>`;
     }

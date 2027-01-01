@@ -67,7 +67,14 @@
       const existing = hub.querySelector('.vv-saved-practice-panel');
       if (hubHtml) {
         if (existing) existing.outerHTML = hubHtml;
-        else hub.insertAdjacentHTML('beforeend', hubHtml);
+        else {
+          // Same slot renderWsVocabularyHtml uses: above the word list.
+          const actions = hub.querySelector('.vv-actions-panel');
+          const listPanel = hub.querySelector('.vv-list-panel');
+          if (actions) actions.insertAdjacentHTML('afterend', hubHtml);
+          else if (listPanel) listPanel.insertAdjacentHTML('beforebegin', hubHtml);
+          else hub.insertAdjacentHTML('beforeend', hubHtml);
+        }
       } else if (existing) existing.remove();
     }
     const deckEl = document.getElementById('fcSavedQuizzes');
