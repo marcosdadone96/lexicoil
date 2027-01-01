@@ -6,7 +6,12 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
-const { mergeSyncPut } = require('../netlify/functions/user-sync.js');
+const { handler: userSyncHandler, mergeSyncPut } = require('../netlify/functions/user-sync.js');
+// Regression (preview PR65): module.exports must not overwrite exports.handler,
+// or Netlify serves 502 HandlerNotFound and no goal/saved data ever syncs.
+assert.equal(typeof userSyncHandler, 'function', 'user-sync exports.handler survives module.exports');
+const unauth = await userSyncHandler({ httpMethod: 'GET', headers: {}, body: '' });
+assert.ok([401, 503].includes(unauth.statusCode), `user-sync handler runs (${unauth.statusCode}, not 502 HandlerNotFound)`);
 const VocabQuality = require('../js/engine/vocabQuality.js');
 
 const base = {

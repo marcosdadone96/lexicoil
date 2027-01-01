@@ -733,4 +733,4 @@ exports.handler = async (event) => {
   return jsonResponse(405, cors, { error: 'method_not_allowed' });
 };
 
-module.exports = { sanitizeSync, mergeSyncPut, mergeHistoryPut };
+module.exports = { handler: exports.handler, sanitizeSync, mergeSyncPut, mergeHistoryPut };
