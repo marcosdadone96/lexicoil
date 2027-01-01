@@ -32,6 +32,21 @@ const ExamBuilder = (() => {
     en: { lesen: '75 minutes', horen: '40 minutes', schreiben: '80 minutes', sprechen: '15 minutes' },
     es: { lesen: '70 min', horen: '40 min', schreiben: '80 min', sprechen: '20 min' },
   };
+  // Cambridge B1 Preliminary is not B2 First: 45+30+45+12 = 132 minutes.
+  const MODULE_TIME_BY_LEVEL = {
+    en: { B1: { lesen: '45 minutes', horen: '30 minutes', schreiben: '45 minutes', sprechen: '12 minutes' } },
+  };
+  function moduleTime(lang, level, mod) {
+    return MODULE_TIME_BY_LEVEL[lang]?.[String(level || '').toUpperCase()]?.[mod] || MODULE_TIME[lang]?.[mod] || '';
+  }
+  function applyCambridgeB1Writing(lang, level, parts) {
+    if (lang !== 'en' || String(level || '').toUpperCase() !== 'B1') return;
+    (parts || []).forEach((part) => {
+      part.minWords = 100;
+      part.maxWords = 100;
+      part.targetWords = 100;
+    });
+  }
 
   const DIFFICULTY_RANGE = {
     A1: [1, 3],
@@ -399,6 +414,7 @@ const ExamBuilder = (() => {
         p.teil = (typeof p.aufgabe === 'number') ? p.aufgabe : idx + 1;
       }
     });
+    applyCambridgeB1Writing(lang, level, schreibenParts);
 
     // Normalize Hören T1 segment labels by position (not source id), in the exam's
     // own language — same wording as ExamBlueprint.buildHorenPart.
@@ -426,10 +442,10 @@ const ExamBuilder = (() => {
         note: 'Assembled from question library using official exam blueprint (no runtime AI).',
       },
       modules: {
-        lesen: { title: MODULE_TITLE[lang]?.lesen || 'Lesen', time: MODULE_TIME[lang]?.lesen || '' },
-        horen: { title: MODULE_TITLE[lang]?.horen || 'Hören', time: MODULE_TIME[lang]?.horen || '' },
-        schreiben: { title: MODULE_TITLE[lang]?.schreiben || 'Schreiben', time: MODULE_TIME[lang]?.schreiben || '' },
-        sprechen: { title: MODULE_TITLE[lang]?.sprechen || 'Sprechen', time: MODULE_TIME[lang]?.sprechen || '' },
+        lesen: { title: MODULE_TITLE[lang]?.lesen || 'Lesen', time: moduleTime(lang, level, 'lesen') },
+        horen: { title: MODULE_TITLE[lang]?.horen || 'Hören', time: moduleTime(lang, level, 'horen') },
+        schreiben: { title: MODULE_TITLE[lang]?.schreiben || 'Schreiben', time: moduleTime(lang, level, 'schreiben') },
+        sprechen: { title: MODULE_TITLE[lang]?.sprechen || 'Sprechen', time: moduleTime(lang, level, 'sprechen') },
       },
       lesenParts,
       horenParts,
@@ -524,8 +540,8 @@ const ExamBuilder = (() => {
         note: 'Assembled from pre-generated question library (no runtime AI).',
       },
       modules: {
-        lesen: { title: MODULE_TITLE[lang]?.lesen || 'Reading', time: MODULE_TIME[lang]?.lesen || '' },
-        horen: { title: MODULE_TITLE[lang]?.horen || 'Listening', time: MODULE_TIME[lang]?.horen || '' },
+        lesen: { title: MODULE_TITLE[lang]?.lesen || 'Reading', time: moduleTime(lang, level, 'lesen') },
+        horen: { title: MODULE_TITLE[lang]?.horen || 'Listening', time: moduleTime(lang, level, 'horen') },
       },
       lesenParts: buildLesenParts(bank, lesenSel),
       horenParts: buildHorenParts(bank, horenSel),

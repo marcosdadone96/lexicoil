@@ -124,7 +124,9 @@ const AnalyticsStore = (() => {
 
   function profileKey(goal) {
     if (!goal) return 'global';
-    return goal.id || `${goal.subject}_${goal.level}`;
+    // Stable per certification: recreating/deduping a goal must not orphan mastery.
+    if (goal.subject && goal.level) return `${String(goal.subject).toLowerCase()}_${String(goal.level).toUpperCase()}`;
+    return goal.id || 'global';
   }
 
   function emptyProfile() {
@@ -144,6 +146,16 @@ const AnalyticsStore = (() => {
     const data = load();
     const key = profileKey(goal);
     if (!data.profiles[key]) data.profiles[key] = emptyProfile();
+    const legacyKey = goal?.id && goal.id !== key ? goal.id : null;
+    if (legacyKey && data.profiles[legacyKey]) {
+      const merged = mergeProfiles(
+        { profiles: { [key]: data.profiles[key] } },
+        { profiles: { [key]: data.profiles[legacyKey] } },
+      );
+      data.profiles[key] = merged.profiles[key];
+      delete data.profiles[legacyKey];
+      save(data);
+    }
     sanitizeProfile(data.profiles[key]);
     return data.profiles[key];
   }

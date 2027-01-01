@@ -34,7 +34,7 @@ const LIVE_FAQS = [
 const BETA_FAQS = [
   {
     q: 'Do I need an account to start?',
-    a: 'No. Start the 5-minute product demo without an account. Create a free account afterward to save vocabulary, exam history and readiness tracking.',
+    a: 'No. Start the 5-minute product demo without an account — it does not use your monthly quota. The beta itself is invite-only for the first 50 users; with an invite code you can create a free account to save vocabulary, exam history and readiness tracking.',
   },
   {
     q: 'What does “beta” mean?',
@@ -46,7 +46,7 @@ const BETA_FAQS = [
   },
   {
     q: 'Which certifications are available?',
-    a: 'Goethe B1 and Cambridge B1. Free includes one of them.',
+    a: 'Goethe B1 and Cambridge B1. The free beta includes both in the same account: 10 mock exams per month across both certifications, and retakes do not count.',
   },
   LIVE_FAQS[LIVE_FAQS.length - 1],
 ];

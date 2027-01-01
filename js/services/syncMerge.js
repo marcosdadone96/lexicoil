@@ -163,14 +163,29 @@
     return 0;
   }
 
-  function mergeGoals(local, server) {
+  function mergeGoals(local, server, tombstones) {
     const map = new Map();
     for (const g of [...(server || []), ...(local || [])]) {
       if (!g || !g.id) continue;
       const prev = map.get(g.id);
-      if (!prev || goalTs(g) >= goalTs(prev)) map.set(g.id, g);
+      if (!prev || goalTs(g) >= goalTs(prev)) map.set(g.id, prev ? {...prev, ...g} : g);
     }
-    return [...map.values()].slice(0, 50);
+    return [...map.values()]
+      .filter((g) => !(tombstones || []).some((t) => String(t.id) === String(g.id) && safeTs(t.deletedAt) >= goalTs(g)))
+      .slice(0, 50);
+  }
+
+  function mergeById(local, server, tombstones, cap) {
+    const map = new Map();
+    for (const e of [...(server || []), ...(local || [])]) {
+      if (!e?.id) continue;
+      const prev = map.get(String(e.id));
+      if (!prev || entryTs(e) >= entryTs(prev)) map.set(String(e.id), prev ? {...prev, ...e} : e);
+    }
+    return [...map.values()]
+      .filter((e) => !(tombstones || []).some((t) => String(t.id) === String(e.id) && safeTs(t.deletedAt) >= entryTs(e)))
+      .sort((a, b) => entryTs(b) - entryTs(a))
+      .slice(0, cap);
   }
 
   function mergeMastery(local, server) {
@@ -219,6 +234,10 @@
     const deletedSavedExams = mergeTombstones(l.deletedSavedExams, s.deletedSavedExams);
     const deletedFlashcards = mergeTombstones(l.deletedFlashcards, s.deletedFlashcards);
     const deletedSavedQuizzes = mergeTombstones(l.deletedSavedQuizzes, s.deletedSavedQuizzes);
+    const deletedGoals = mergeTombstones(l.deletedGoals, s.deletedGoals);
+    const deletedSavedPhrases = mergeTombstones(l.deletedSavedPhrases, s.deletedSavedPhrases);
+    const deletedSavedListening = mergeTombstones(l.deletedSavedListening, s.deletedSavedListening);
+    const deletedSavedFlashcardSets = mergeTombstones(l.deletedSavedFlashcardSets, s.deletedSavedFlashcardSets);
     const activityLog = ActivityTrack.mergeActivity(l.activityLog, s.activityLog);
     return {
       flashcards: mergeFlashcards(l.flashcards, s.flashcards, deletedFlashcards),
@@ -232,7 +251,14 @@
       studyTime: ActivityTrack.mergeStudyTime(l.studyTime, s.studyTime, activityLog),
       mastery: mergeMastery(l.mastery, s.mastery),
       burned: (typeof BurnedRegistry !== 'undefined') ? BurnedRegistry.mergeBurned(l.burned, s.burned) : (l.burned || s.burned || { v: 1, keys: [], ids: [] }),
-      goals: mergeGoals(l.goals, s.goals),
+      goals: mergeGoals(l.goals, s.goals, deletedGoals),
+      deletedGoals,
+      savedPhrases: mergeById(l.savedPhrases, s.savedPhrases, deletedSavedPhrases, 25),
+      deletedSavedPhrases,
+      savedListening: mergeById(l.savedListening, s.savedListening, deletedSavedListening, 10),
+      deletedSavedListening,
+      savedFlashcardSets: mergeById(l.savedFlashcardSets, s.savedFlashcardSets, deletedSavedFlashcardSets, 25),
+      deletedSavedFlashcardSets,
       activeGoalId: l.activeGoalId || s.activeGoalId || null,
       notebook: mergeNotebook(l.notebook, s.notebook),
       activeSessions: mergeActiveSessions(l.activeSessions, s.activeSessions),

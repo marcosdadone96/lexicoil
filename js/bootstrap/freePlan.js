@@ -82,6 +82,7 @@
       level: c.level,
       label: comboLabel(c),
       createdAt: Date.now(),
+      updatedAt: Date.now(),
     };
     localStorage.setItem('lc_profiles', JSON.stringify([profile]));
     localStorage.setItem('lc_active_profile', id);
@@ -102,6 +103,7 @@
       level: 'B1',
       label: comboLabel({ lang, level: 'B1' }),
       createdAt: Date.now(),
+      updatedAt: Date.now(),
     }));
     localStorage.setItem('lc_profiles', JSON.stringify(profiles));
     localStorage.setItem('lc_active_profile', `${active.lang}_B1`);

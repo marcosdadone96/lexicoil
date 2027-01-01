@@ -63,6 +63,9 @@ const VocabQuality = (() => {
     if (/MYMEMORY WARNING|QUOTA EXCEEDED|YOU USED ALL/i.test(t)) return true;
     if (/https?:\/\//i.test(t)) return true;
     if (/\bwww\./i.test(t)) return true;
+    // Bare spam domains ("fivestar…com/…") without scheme/www.
+    if (/\b[\w-]+(?:\.[\w-]+)+\.(?:com|net|org|io|info|biz|xyz|top|site|online)\b/i.test(t)) return true;
+    if (/\S+@\S+\.\S+/.test(t)) return true;
     if (/<[^>]+>/.test(t)) return true;
     if (/^(null|undefined|nan|n\/a|-+|\?+)$/i.test(t)) return true;
     return false;
@@ -1487,7 +1490,15 @@ const VocabQuality = (() => {
     }
     glosses.push(card.translation, card.meaning);
     const present = glosses.map((g) => norm(g)).filter(Boolean);
-    return present.length > 0 && present.every((g) => isJunkText(g));
+    if (present.length > 0 && present.every((g) => isJunkText(g))) return true;
+    // Known poisoned legacy pairs / fragments: hide, never rewrite stored data.
+    const lemma = low(card.lemma || card.word || '');
+    const pos = normPos(card.pos || card.type || '');
+    if (lemma === 'appen') return true;
+    if (lemma === 'auswirkung' && present.some((g) => /^training$/i.test(g))) return true;
+    if (lemma === 'altersgruppen' && pos === 'verb') return true;
+    if (lemma === 'ausgebildetes' && pos === 'verb') return true;
+    return false;
   }
 
   /**

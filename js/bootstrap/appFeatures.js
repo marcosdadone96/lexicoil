@@ -266,17 +266,8 @@
     show('loadingScreen');
 
     try {
-      const canStart =
-        typeof canStartStandardExam === 'function'
-          ? canStartStandardExam(S.subject, S.level)
-          : canGenerate();
-      if (!canStart) {
-        hideAll();
-        backToWorkspace('exams');
-        showQuotaExceededModal({ used: getQuotaUsed(), max: getQuotaMax(), plan: S.plan });
-        return;
-      }
-
+      // No quota pre-block: a recycled retake must still open at 10/10.
+      // The block applies below, once we know whether the hit charges quota.
       if (typeof LibraryLoader !== 'undefined' && LibraryLoader.probeLevel) {
         await LibraryLoader.probeLevel(S.subject, S.level);
       }
@@ -288,6 +279,16 @@
       });
 
       if (cascade.status === 'hit') {
+        const charges =
+          typeof shouldChargeStandardExamQuota === 'function'
+            ? shouldChargeStandardExamQuota(cascade.result)
+            : false;
+        if (charges && !canGenerate()) {
+          hideAll();
+          backToWorkspace('exams');
+          showQuotaExceededModal({ used: getQuotaUsed(), max: getQuotaMax(), plan: S.plan });
+          return;
+        }
         await applyCascadeHit(cascade.result);
         renderExam();
         if (cascade.result && cascade.result.recycled) {
@@ -311,6 +312,12 @@
         return;
       }
 
+      if (!canGenerate()) {
+        hideAll();
+        backToWorkspace('exams');
+        showQuotaExceededModal({ used: getQuotaUsed(), max: getQuotaMax(), plan: S.plan });
+        return;
+      }
       await runAiExamPath();
     } catch (e) {
       handleGenerateExamError(e);

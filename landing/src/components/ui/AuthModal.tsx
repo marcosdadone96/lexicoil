@@ -151,7 +151,15 @@ export function AuthModal({ isOpen, onClose, initialMode = 'login' }: Props) {
         onClick={onClose}
         aria-label="Close"
       />
-      <div className="animate-scale-in relative w-full max-w-md rounded-[20px] border border-[var(--border)] bg-[var(--bg-surface)] p-8 shadow-[var(--shadow-card)]">
+      <div className="animate-scale-in relative max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-[20px] border border-[var(--border)] bg-[var(--bg-surface)] p-5 shadow-[var(--shadow-card)] sm:p-8">
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close"
+          className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-full text-xl text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+        >
+          ×
+        </button>
         <div className="mb-6 flex flex-col items-center text-center">
           <Image src="/assets/brand/icon.png" alt="" width={48} height={48} className="mb-3" />
           <h2 className="font-display text-2xl font-bold text-[var(--text-primary)]">LexiCoil</h2>

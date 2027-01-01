@@ -1,6 +1,7 @@
 // Saved flashcard sets from vocabulary hub — replay without re-picking words.
 (function () {
   const LS_KEY = 'lc_saved_flashcard_sets';
+  const LS_DEL_KEY = 'lc_saved_flashcard_sets_del';
   const MAX_SETS = 25;
 
   function hasState() {
@@ -58,6 +59,8 @@
         lcToast('Could not save flashcard set — storage full.', 'error', 6500);
       }
     }
+    try { localStorage.setItem(LS_DEL_KEY, JSON.stringify(S.deletedSavedFlashcardSets || [])); } catch (_) {}
+    if (typeof Auth !== 'undefined' && Auth.pushSync) Auth.pushSync();
   }
 
   function persistSession(opts) {
@@ -114,6 +117,8 @@
     S.savedFlashcardSets = (S.savedFlashcardSets || []).filter(
       (x) => String(x.id) !== String(id),
     );
+    if (!Array.isArray(S.deletedSavedFlashcardSets)) S.deletedSavedFlashcardSets = [];
+    S.deletedSavedFlashcardSets.push({ id: String(id), deletedAt: Date.now() });
     saveAll();
     const goal = typeof getActiveGoal === 'function' ? getActiveGoal() : null;
     if (typeof SavedVocabPractice !== 'undefined') SavedVocabPractice.refreshDom(goal);

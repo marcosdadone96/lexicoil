@@ -194,7 +194,7 @@ function renderWsExamsHtml(goal){
   const resumeMode=resume?normalizeMode(resume.mode):'';
   const resumeModeLbl=resumeMode==='official'?'official (timed)':'practice';
   const resumeTimerNote=resumeMode==='official'?' The timer continues from where you left off.':'';
-  const resumeHtml=resume?`<div class="ws-resume"><div class="ws-resume-ic">⏸️</div><h3>Resume exam · ${esc(resume.examData?.level||level)}</h3><p>You have ${/^[aeiou]/i.test(String(resumeModeLbl||""))?"an":"a"} ${esc(resumeModeLbl)} exam in progress.${resumeTimerNote} Pick up where you left off, or discard it and start a new one.</p><div class="ws-resume-actions"><button type="button" class="btn-sm accent" onclick="resumeExamSession()">Resume exam</button><button type="button" class="btn-sm" onclick="discardActiveSession()">Start new</button></div></div>`:'';
+  const resumeHtml=resume?`<div class="ws-resume"><div class="ws-resume-ic">⏸️</div><h3>Resume exam · ${esc(resume.examData?.topic||resume.examData?.title||goalLabel(goal))}</h3><p>You have ${/^[aeiou]/i.test(String(resumeModeLbl||""))?"an":"a"} ${esc(resumeModeLbl)} exam in progress.${resumeTimerNote} Pick up where you left off, or discard it and start a new one.</p><div class="ws-resume-actions"><button type="button" class="btn-sm accent" onclick="resumeExamSession()">Resume exam</button><button type="button" class="btn-sm" onclick="discardActiveSession()">Start new</button></div></div>`:'';
   const persDesc=due>0?'Built around '+due+' due word'+(due===1?'':'s')+'.':deck>=4?deck+' words in your deck.':deck>0?deck+' word'+(deck===1?'':'s')+' saved. You need at least 4.':'Save at least 4 words during practice to unlock.';
   const persAllowed=typeof isPersonalizedAllowed!=='function'||isPersonalizedAllowed(goal.subject,level);
   const persCard=persAllowed
@@ -415,11 +415,13 @@ async function launchGoalExam(mode,options){
         ||Object.keys(existing.gapAnswers||{}).some(k=>existing.gapAnswers[k]?.trim())
         ||(existing.fieldValues&&Object.entries(existing.fieldValues).some(([k,v])=>k!=='__sec'&&String(v||'').trim()));
       if(hasProgress){
-        if(confirm('You have an exam in progress for this goal.\n\nOK — Resume where you left off\nCancel — Start a new exam (current progress will be discarded)')){
+        const resumeName=existing.examData?.topic||existing.examData?.title||goalLabel(goal);
+        if(confirm(`You have an exam in progress: ${resumeName}.\n\nOK — Resume where you left off\nCancel — Keep it saved and stay here (nothing is discarded)`)){
           resumeExamSession();
           return;
         }
-        if(typeof clearResumableExamForGoal==='function')clearResumableExamForGoal(goal.id);
+        if(typeof lcToast==='function')lcToast('Exam kept. Use “Start new” on the resume card only if you want to discard it.','warn',5000);
+        return;
       }
     }
     if(m==='official')abortOfficialInProgress();

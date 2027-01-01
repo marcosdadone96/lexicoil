@@ -17,9 +17,9 @@ const Auth = (() => {
   }
 
   const OWNER_KEY='lc_state_owner';
-  const USER_STATE_KEYS=['lc_fc','lc_fc_del','lc_hist','lc_saved','lc_saved_del','lc_saved_quizzes','lc_saved_quizzes_del','lc_saved_phrases','lc_saved_listening','lc_saved_flashcard_sets','lc_activity','lc_time','lc_mastery','lc_burned','lc_goals','lc_active_goal','lc_goal','lc_notes','lc_quota','lc_active_sessions','lc_exam_progress_active','lc_profiles','lc_active_profile','lc_show_beta'];
+  const USER_STATE_KEYS=['lc_fc','lc_fc_del','lc_hist','lc_saved','lc_saved_del','lc_saved_quizzes','lc_saved_quizzes_del','lc_saved_phrases','lc_saved_phrases_del','lc_saved_listening','lc_saved_listening_del','lc_saved_flashcard_sets','lc_saved_flashcard_sets_del','lc_goals_del','lc_activity','lc_time','lc_mastery','lc_burned','lc_goals','lc_active_goal','lc_goal','lc_notes','lc_quota','lc_active_sessions','lc_exam_progress_active','lc_profiles','lc_active_profile','lc_show_beta'];
   function ownerId(user){return String(user?.id||user?.email||'').trim().toLowerCase();}
-  function resetUserMemory(){if(typeof S==='undefined')return;S.flashcards=[];S.deletedFlashcards=[];S.history=[];S.savedExams=[];S.deletedSavedExams=[];S.savedQuizzes=[];S.deletedSavedQuizzes=[];S.savedPhrases=[];S.savedListening=[];S.savedFlashcardSets=[];S.activityLog=[];S.studyTime={};S.goals=[];S.activeGoalId=null;S.notebook={tabs:[]};S.activeSessionsByGoal={};S.activeSession=null;S.examData=null;S.quotaUsed=0;}
+  function resetUserMemory(){if(typeof S==='undefined')return;S.flashcards=[];S.deletedFlashcards=[];S.history=[];S.savedExams=[];S.deletedSavedExams=[];S.savedQuizzes=[];S.deletedSavedQuizzes=[];S.savedPhrases=[];S.deletedSavedPhrases=[];S.savedListening=[];S.deletedSavedListening=[];S.savedFlashcardSets=[];S.deletedSavedFlashcardSets=[];S.deletedGoals=[];S.activityLog=[];S.studyTime={};S.goals=[];S.activeGoalId=null;S.notebook={tabs:[]};S.activeSessionsByGoal={};S.activeSession=null;S.examData=null;S.quotaUsed=0;}
   function clearUserStateKeys(){USER_STATE_KEYS.forEach(k=>{try{localStorage.removeItem(k);}catch(_){}});resetUserMemory();}
   function guardStateOwner(user){
     const next=ownerId(user);if(!next)return;
@@ -29,6 +29,16 @@ const Auth = (() => {
     if(prev!==next)clearUserStateKeys();
     try{localStorage.setItem(OWNER_KEY,next);}catch(_){}
   }
+  const ARCHIVE_PREFIX='lc_state_archive:';
+  function archiveLocalState(){
+    const owner=localStorage.getItem(OWNER_KEY)||ownerId(typeof S!=='undefined'?S.user:null);
+    if(!owner||owner==='guest@lexicoil.com')return false;
+    try{localStorage.setItem(ARCHIVE_PREFIX+owner,JSON.stringify({savedAt:Date.now(),data:localSyncSnapshot()}));return true;}catch(_){return false;}
+  }
+  function archivedLocalState(owner){
+    try{const raw=localStorage.getItem(ARCHIVE_PREFIX+owner);const parsed=raw?JSON.parse(raw):null;return parsed?.data&&typeof parsed.data==='object'?parsed.data:null;}catch(_){return null;}
+  }
+  function clearArchivedLocalState(owner){try{localStorage.removeItem(ARCHIVE_PREFIX+owner);}catch(_){}}
   function continueAsGuest() {
     clearGuest();
     localStorage.setItem(GUEST_KEY, '1');
@@ -91,6 +101,8 @@ const Auth = (() => {
   }
 
   function handleTokenRevoked() {
+    archiveLocalState();
+    _syncGeneration++;
     clearLegacyToken();
     clearGuest();
     clearLocalUserData();
@@ -104,16 +116,33 @@ const Auth = (() => {
     }
   }
 
+  function isLocalDevHost() {
+    try {
+      const h = String(location.hostname || '').toLowerCase();
+      return location.protocol === 'file:' || h === 'localhost' || h === '127.0.0.1' || h === '::1' || h.endsWith('.local');
+    } catch {
+      return false;
+    }
+  }
+
   async function loadAuthConfig() {
     if (authConfig) return authConfig;
+    let configOk = false;
     try {
       const { res, data } = await api('auth-config');
+      configOk = res.ok;
       authConfig = res.ok ? data : { enabled: false };
     } catch {
       authConfig = { enabled: false };
     }
     cloudEnabled = Boolean(authConfig.enabled);
-    localMode = !cloudEnabled;
+    // Fail closed in production: a failed/disabled auth-config must never
+    // turn the public site into local accounts that bypass the invite gate.
+    // Local mode is a dev-only fallback on a local host.
+    localMode = !cloudEnabled && configOk && isLocalDevHost();
+    if (!isLocalDevHost()) {
+      try { localStorage.removeItem('lc_users'); } catch (_) {}
+    }
     supabaseEnabled = Boolean(authConfig.supabase);
     return authConfig;
   }
@@ -316,7 +345,14 @@ const Auth = (() => {
         typeof BurnedRegistry !== 'undefined'
           ? BurnedRegistry.toPayload()
           : read('lc_burned', { v: 1, keys: [], ids: [] }),
+      savedPhrases: Array.isArray(S.savedPhrases) ? S.savedPhrases : read('lc_saved_phrases', []),
+      deletedSavedPhrases: Array.isArray(S.deletedSavedPhrases) ? S.deletedSavedPhrases : read('lc_saved_phrases_del', []),
+      savedListening: Array.isArray(S.savedListening) ? S.savedListening : read('lc_saved_listening', []),
+      deletedSavedListening: Array.isArray(S.deletedSavedListening) ? S.deletedSavedListening : read('lc_saved_listening_del', []),
+      savedFlashcardSets: Array.isArray(S.savedFlashcardSets) ? S.savedFlashcardSets : read('lc_saved_flashcard_sets', []),
+      deletedSavedFlashcardSets: Array.isArray(S.deletedSavedFlashcardSets) ? S.deletedSavedFlashcardSets : read('lc_saved_flashcard_sets_del', []),
       goals: Array.isArray(S.goals) ? S.goals : read('lc_goals', []),
+      deletedGoals: Array.isArray(S.deletedGoals) ? S.deletedGoals : read('lc_goals_del', []),
       activeGoalId: S.activeGoalId || localStorage.getItem('lc_active_goal') || null,
       notebook: S.notebook && typeof S.notebook === 'object' ? S.notebook : read('lc_notes', { tabs: [] }),
       activeSessions:
@@ -326,12 +362,35 @@ const Auth = (() => {
     };
   }
 
+  let _syncChain = Promise.resolve();
+  let _syncGeneration = 0;
+  function queueSync(fn) {
+    const run = _syncChain.then(fn, fn);
+    _syncChain = run.catch(() => {});
+    return run;
+  }
+  function currentOwner() {
+    try { return localStorage.getItem(OWNER_KEY) || ownerId(typeof S !== 'undefined' ? S.user : null); } catch (_) { return ''; }
+  }
+
   async function pullSync() {
-    if (localMode || isGuest()) return;
+    if (localMode || isGuest()) return false;
+    return queueSync(() => pullSyncNow());
+  }
+
+  async function pullSyncNow() {
+    if (localMode || isGuest()) return false;
     if (typeof S!=='undefined'&&S.user)guardStateOwner(S.user);
-    const localBefore = localSyncSnapshot();
+    const owner = currentOwner();
+    const generation = _syncGeneration;
+    let localBefore = localSyncSnapshot();
+    const archived = owner ? archivedLocalState(owner) : null;
+    if (archived && typeof mergeSyncPayload === 'function') {
+      localBefore = mergeSyncPayload(localBefore, archived);
+    }
     const { res, data } = await api('user-sync');
-    if (!res.ok) return;
+    if (!res.ok) return false;
+    if (generation !== _syncGeneration || owner !== currentOwner()) return false;
     const server = data.data || {};
     const merged =
       typeof mergeSyncPayload === 'function'
@@ -356,6 +415,13 @@ const Auth = (() => {
     S.deletedSavedExams = merged.deletedSavedExams || [];
     S.savedQuizzes = merged.savedQuizzes || [];
     S.deletedSavedQuizzes = merged.deletedSavedQuizzes || [];
+    S.savedPhrases = merged.savedPhrases || [];
+    S.deletedSavedPhrases = merged.deletedSavedPhrases || [];
+    S.savedListening = merged.savedListening || [];
+    S.deletedSavedListening = merged.deletedSavedListening || [];
+    S.savedFlashcardSets = merged.savedFlashcardSets || [];
+    S.deletedSavedFlashcardSets = merged.deletedSavedFlashcardSets || [];
+    S.deletedGoals = merged.deletedGoals || [];
     S.activityLog = merged.activityLog || [];
     S.studyTime = merged.studyTime || (typeof ActivityTrack !== 'undefined' ? ActivityTrack.defaultStudyTime() : {});
     if (typeof AnalyticsStore !== 'undefined' && merged.mastery) {
@@ -370,6 +436,13 @@ const Auth = (() => {
     localStorage.setItem('lc_saved_del', JSON.stringify(S.deletedSavedExams));
     localStorage.setItem('lc_saved_quizzes', JSON.stringify(S.savedQuizzes));
     localStorage.setItem('lc_saved_quizzes_del', JSON.stringify(S.deletedSavedQuizzes));
+    localStorage.setItem('lc_saved_phrases', JSON.stringify(S.savedPhrases));
+    localStorage.setItem('lc_saved_phrases_del', JSON.stringify(S.deletedSavedPhrases));
+    localStorage.setItem('lc_saved_listening', JSON.stringify(S.savedListening));
+    localStorage.setItem('lc_saved_listening_del', JSON.stringify(S.deletedSavedListening));
+    localStorage.setItem('lc_saved_flashcard_sets', JSON.stringify(S.savedFlashcardSets));
+    localStorage.setItem('lc_saved_flashcard_sets_del', JSON.stringify(S.deletedSavedFlashcardSets));
+    localStorage.setItem('lc_goals_del', JSON.stringify(S.deletedGoals));
     localStorage.setItem('lc_activity', JSON.stringify(S.activityLog));
     localStorage.setItem('lc_time', JSON.stringify(S.studyTime));
     if (merged.burned) { localStorage.setItem('lc_burned', JSON.stringify(merged.burned)); if (typeof S !== 'undefined') S.burned = null; }
@@ -409,9 +482,12 @@ const Auth = (() => {
         });
       }
     }
+    if (typeof GoalStore !== 'undefined' && GoalStore.afterLoad) GoalStore.afterLoad();
     if (typeof updBadges === 'function') updBadges();
     if (typeof updQuotaUI === 'function') updQuotaUI();
-    await pushSyncNow();
+    const pushed = await pushSyncNowInternal();
+    if (pushed && owner) clearArchivedLocalState(owner);
+    return pushed;
   }
 
   const SAVED_EXAM_DATA_SYNC_MAX = 48_000;
@@ -431,10 +507,23 @@ const Auth = (() => {
     });
   }
 
+  function slimHistoryForSync(history) {
+    // Rich correction payloads made whole PUTs exceed the server cap and fail
+    // silently for weeks. Readiness/weak areas need scores + tagStats only;
+    // the server merge preserves rich fields it already has.
+    return (history || []).map((h, i) => {
+      if (!h || typeof h !== 'object') return h;
+      const { correction, writingEvals, speakingEvals, ...rest } = h;
+      if (i >= 10) delete rest.moduleResults;
+      return rest;
+    });
+  }
+
   function slimSyncPayloadForPut(data) {
     const src = data && typeof data === 'object' ? data : {};
     return {
       ...src,
+      history: slimHistoryForSync(src.history),
       savedExams: slimSavedExamsForSync(src.savedExams),
       activeSessions:
         typeof exportActiveSessionsForSync === 'function'
@@ -444,9 +533,32 @@ const Auth = (() => {
   }
 
   let _pushSyncTimer = null;
+  let _syncRetryTimer = null;
+  let _syncWarned = false;
+
+  function markSyncDirty(owner) {
+    try { localStorage.setItem('lc_sync_dirty', owner || currentOwner() || '1'); } catch (_) {}
+    if (!_syncWarned && typeof lcToast === 'function') {
+      _syncWarned = true;
+      lcToast('Progress could not sync yet. It is saved on this device and will retry.', 'warn', 6000);
+    }
+    if (_syncRetryTimer) clearTimeout(_syncRetryTimer);
+    _syncRetryTimer = setTimeout(() => { _syncRetryTimer = null; void pushSyncNow(); }, 15000);
+  }
+  function clearSyncDirty() {
+    _syncWarned = false;
+    try { localStorage.removeItem('lc_sync_dirty'); } catch (_) {}
+  }
 
   async function pushSyncNow() {
-    if (localMode || isGuest()) return;
+    if (localMode || isGuest()) return true;
+    return queueSync(() => pushSyncNowInternal());
+  }
+
+  async function pushSyncNowInternal() {
+    if (localMode || isGuest()) return true;
+    const owner = currentOwner();
+    const generation = _syncGeneration;
     const payload = slimSyncPayloadForPut({
       flashcards: S.flashcards,
       deletedFlashcards: S.deletedFlashcards || [],
@@ -455,6 +567,12 @@ const Auth = (() => {
       deletedSavedExams: S.deletedSavedExams || [],
       savedQuizzes: S.savedQuizzes || [],
       deletedSavedQuizzes: S.deletedSavedQuizzes || [],
+      savedPhrases: S.savedPhrases || [],
+      deletedSavedPhrases: S.deletedSavedPhrases || [],
+      savedListening: S.savedListening || [],
+      deletedSavedListening: S.deletedSavedListening || [],
+      savedFlashcardSets: S.savedFlashcardSets || [],
+      deletedSavedFlashcardSets: S.deletedSavedFlashcardSets || [],
       activityLog: S.activityLog || [],
       studyTime: S.studyTime || {},
       mastery:
@@ -466,6 +584,7 @@ const Auth = (() => {
           ? BurnedRegistry.toPayload()
           : (() => { try { return JSON.parse(localStorage.getItem('lc_burned') || '{"v":1,"keys":[],"ids":[]}'); } catch (_) { return { v: 1, keys: [], ids: [] }; } })(),
       goals: Array.isArray(S.goals) ? S.goals : [],
+      deletedGoals: Array.isArray(S.deletedGoals) ? S.deletedGoals : [],
       activeGoalId: S.activeGoalId || null,
       notebook: S.notebook && typeof S.notebook === 'object' ? S.notebook : { tabs: [] },
       preferences: {
@@ -477,32 +596,44 @@ const Auth = (() => {
     });
     try {
       let body = JSON.stringify({ data: payload });
-      if (body.length > 850_000) {
+      if (body.length > 800_000) {
         payload.savedExams = (payload.savedExams || []).map((e) => {
           if (!e?.data) return e;
           const { data, ...rest } = e;
           return { ...rest, dataOmitted: true };
         });
+        payload.history = (payload.history || []).map((h) => {
+          if (!h || typeof h !== 'object') return h;
+          const { moduleResults, tagStats, ...rest } = h;
+          return rest;
+        });
         body = JSON.stringify({ data: payload });
       }
-      await api('user-sync', {
+      if (generation !== _syncGeneration || owner !== currentOwner()) return false;
+      const { res } = await api('user-sync', {
         method: 'PUT',
         headers: authHeaders(),
         body,
       });
+      if (!res.ok) throw new Error(`sync_${res.status}`);
+      clearSyncDirty();
+      if (owner) clearArchivedLocalState(owner);
+      return true;
     } catch (err) {
       if (typeof lcDebug !== 'undefined') lcDebug.warn('[sync] push failed:', err?.message || err);
+      markSyncDirty(owner);
+      return false;
     }
   }
 
   function pushSync() {
-    if (localMode || isGuest()) return Promise.resolve();
+    if (localMode || isGuest()) return Promise.resolve(true);
     if (_pushSyncTimer) clearTimeout(_pushSyncTimer);
     _pushSyncTimer = setTimeout(() => {
       _pushSyncTimer = null;
       void pushSyncNow();
     }, 2000);
-    return Promise.resolve();
+    return Promise.resolve(true);
   }
 
   async function pushSyncImmediate() {
@@ -510,7 +641,18 @@ const Auth = (() => {
       clearTimeout(_pushSyncTimer);
       _pushSyncTimer = null;
     }
-    await pushSyncNow();
+    return pushSyncNow();
+  }
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('online', () => {
+      try { if (localStorage.getItem('lc_sync_dirty')) void pushSyncNow(); } catch (_) {}
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        try { if (localStorage.getItem('lc_sync_dirty')) void pushSyncNow(); } catch (_) {}
+      }
+    });
   }
 
   function isOAuthCallbackUrl() {
@@ -679,6 +821,7 @@ const Auth = (() => {
     }
 
     if (localMode) return localRegister(name, email, password);
+    if (!cloudEnabled && !supabaseEnabled) throw new Error('Sign-in service is temporarily unavailable. Try again in a few minutes.');
 
     const { res, data } = await api('auth-register', {
       method: 'POST',
@@ -713,6 +856,7 @@ const Auth = (() => {
     const em = String(email || '').trim().toLowerCase();
 
     if (localMode) return localLogin(email, password);
+    if (!cloudEnabled && !supabaseEnabled) throw new Error('Sign-in service is temporarily unavailable. Try again in a few minutes.');
 
     // Server-side auth-login handles Netlify Blobs + Supabase (no browser → Supabase fetch).
     const { res, data } = await api('auth-login', {
@@ -875,9 +1019,12 @@ const Auth = (() => {
   function clearLocalUserData() {
     const keys = [
       'lc_user', 'lc_token', 'lc_fc', 'lc_fc_del', 'lc_hist', 'lc_saved', 'lc_saved_del',
-      'lc_saved_quizzes', 'lc_saved_quizzes_del', 'lc_activity', 'lc_time', 'lc_mastery',
-      'lc_burned', 'lc_goals', 'lc_active_goal', 'lc_notes', 'lc_quota', 'lc_guest', 'lc_demo',
+      'lc_saved_quizzes', 'lc_saved_quizzes_del', 'lc_saved_phrases', 'lc_saved_phrases_del',
+      'lc_saved_listening', 'lc_saved_listening_del', 'lc_saved_flashcard_sets', 'lc_saved_flashcard_sets_del', 'lc_goals_del',
+      'lc_activity', 'lc_time', 'lc_mastery',
+      'lc_burned', 'lc_goals', 'lc_active_goal', 'lc_goal', 'lc_notes', 'lc_quota', 'lc_guest', 'lc_demo',
       'lc_pref_xlat', 'lc_ui_lang', 'lc_active_sessions', 'lc_exam_progress_active',
+      'lc_profiles', 'lc_active_profile', 'lc_show_beta',
     ];
     keys.forEach((k) => {try{localStorage.removeItem(k);}catch(_){}});
     clearUserStateKeys();
@@ -917,6 +1064,19 @@ const Auth = (() => {
   }
 
   async function logout() {
+    // Flush first: logout wipes local state, so anything still in the
+    // debounce (or failing to sync) would otherwise be destroyed.
+    let synced = true;
+    if (!localMode && !isGuest()) {
+      try {
+        synced = await Promise.race([
+          pushSyncImmediate(),
+          new Promise((resolve) => setTimeout(() => resolve(false), 6000)),
+        ]);
+      } catch (_) { synced = false; }
+      if (!synced) archiveLocalState();
+    }
+    _syncGeneration++;
     if (supabaseEnabled && SupabaseAuth.isReady()) {
       try {
         await SupabaseAuth.getClient().auth.signOut({ scope: 'local' });
@@ -934,6 +1094,7 @@ const Auth = (() => {
     clearLocalUserData();
     S.user = null;
     S.plan = 'guest';
+    return { synced };
   }
 
   function hasSession() {
@@ -973,25 +1134,47 @@ const Auth = (() => {
     return msg || 'Authentication failed.';
   }
 
-  function localRegister(name, email, password) {
+  async function localPasswordHash(email, password) {
+    const raw = `${String(email).trim().toLowerCase()}:${String(password)}`;
+    if (crypto?.subtle?.digest) {
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw));
+      return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
+    // No WebCrypto (non-secure dev context): refuse rather than store plaintext.
+    throw new Error('Local accounts need a secure context.');
+  }
+
+  async function localRegister(name, email, password) {
     const u = getUsers();
     const em = email.trim().toLowerCase();
     if (u[em]) throw new Error('Email already registered.');
-    u[em] = { nm: name, pw: password, plan: 'free' };
+    u[em] = { nm: name, pwHash: await localPasswordHash(em, password), plan: 'free' };
     localStorage.setItem('lc_users', JSON.stringify(u));
     applyUser({ name, email: em, plan: 'free', pro: false, isAdmin: false, freeCombo: readRegisterComboFromForm?.() });
     if (typeof LcAnalytics !== 'undefined') LcAnalytics.trackSignupCompleted({ lang: readRegisterComboFromForm?.()?.lang, level: readRegisterComboFromForm?.()?.level, surface: 'app' });
   }
 
-  function localLogin(email, password) {
+  async function localLogin(email, password) {
     const em = email.trim().toLowerCase();
     const u = getUsers();
-    if (!u[em] || u[em].pw !== password) throw new Error('Invalid email or password.');
+    const rec = u[em];
+    if (!rec) throw new Error('Invalid email or password.');
+    const hash = await localPasswordHash(em, password);
+    if (rec.pwHash) {
+      if (rec.pwHash !== hash) throw new Error('Invalid email or password.');
+    } else if (rec.pw === password) {
+      // Legacy dev record: upgrade to a hash and drop the plaintext.
+      rec.pwHash = hash;
+      delete rec.pw;
+      localStorage.setItem('lc_users', JSON.stringify(u));
+    } else {
+      throw new Error('Invalid email or password.');
+    }
     applyUser({
-      name: u[em].nm,
+      name: rec.nm,
       email: em,
-      plan: u[em].plan || 'free',
-      pro: u[em].plan === 'pro' || u[em].plan === 'pro_max',
+      plan: rec.plan || 'free',
+      pro: rec.plan === 'pro' || rec.plan === 'pro_max',
       isAdmin: false,
     });
   }
@@ -1010,6 +1193,7 @@ const Auth = (() => {
     deleteAccount,
     handleTokenRevoked,
     pushSync,
+    pushSyncImmediate,
     continueAsGuest,
     clearGuest,
     isGuest,

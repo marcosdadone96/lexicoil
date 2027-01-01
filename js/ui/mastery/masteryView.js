@@ -286,8 +286,9 @@ const MasteryView = (() => {
             .map((a) => '<div class="mastery-weak-row">' + renderBarRow(formatTagLabel(a), 45, 'weak') + '</div>')
             .join('');
         } else {
-          body =
-            '<p style="font-size:12px;font-weight:600;color:var(--text-muted);margin:0">Complete a practice exam to identify weak areas.</p>';
+          body = summary?.examsTaken
+            ? '<p style="font-size:12px;font-weight:600;color:var(--text-muted);margin:0">No weak area below 70% yet. A topic is listed after several tagged answers.</p>'
+            : '<p style="font-size:12px;font-weight:600;color:var(--text-muted);margin:0">Complete a practice exam to identify weak areas.</p>';
         }
       }
     }

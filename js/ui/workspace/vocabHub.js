@@ -72,7 +72,8 @@ function getDeckViewCards(){
     :raw;
 }
 function readinessQualLabel(pct,examCount){
-  if(examCount<2||pct<25)return 'Getting started';
+  if(!examCount)return 'Getting started';
+  if(examCount<2)return 'early estimate';
   if(pct<25)return 'early days';
   if(pct<50)return 'building momentum';
   if(pct<70)return 'on track';
@@ -83,11 +84,11 @@ function readinessEstLabelHtml(pct,hasData,examCount){
   if(!hasData)return 'est. <b>—</b>';
   examCount=Number(examCount)||0;
   const qual=readinessQualLabel(pct,examCount||0);
-  if(examCount<2||pct<25)return qual;
+  if(!examCount)return qual;
   return 'est. <b>'+pct+'% ready</b> · '+qual;
 }
 function readinessIsEarlyDays(pct,examCount){
-  return !examCount||examCount<2||pct<25;
+  return !examCount;
 }
 function readinessRingColor(pct,hasData,examCount){
   if(!hasData||readinessIsEarlyDays(pct,examCount))return'var(--brand)';

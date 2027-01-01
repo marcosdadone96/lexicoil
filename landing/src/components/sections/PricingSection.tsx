@@ -66,7 +66,7 @@ const BETA_PLANS: Plan[] = [
   {
     ...PLANS[0],
     name: 'Free beta',
-    desc: 'Everything open while we test. No credit card required.',
+    desc: 'Invite-only for the first 50 users while we test. No credit card required.',
     features: [
       'Goethe B1 and Cambridge B1: 10 mock exams per month',
       'Automatic corrections for writing and speaking (rule-based, a guide only)',
@@ -86,7 +86,7 @@ const BETA_PLANS: Plan[] = [
       'Full-text translation in context',
       'Complete exams written around your own vocabulary',
     ],
-    cta: 'Join the beta meanwhile',
+    cta: 'Join with invite code',
     popular: true,
     guest: false,
   },
@@ -123,7 +123,7 @@ export function PricingSection() {
           <p className="mt-4 text-lg font-semibold text-[var(--text-secondary)]">
             {AI_LIVE
               ? `Free includes ${PLAN_PRICING.free.aiCreditsPerMonth} AI credits every month. Upgrade for personalized exams and higher monthly limits.`
-              : 'Practise now with automatic corrections. The AI tutor arrives in the next version.'}
+              : 'Free beta for the first 50 invited users, with automatic corrections. The AI tutor arrives in the next version.'}
           </p>
         </div>
 

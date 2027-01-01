@@ -1,6 +1,6 @@
 'use client';
 
-import { APP_URL, DEMO_URL } from '@/lib/constants';
+import { AI_LIVE, APP_URL, DEMO_URL } from '@/lib/constants';
 import { useAuthUi } from '@/context/AuthUiContext';
 import { useAuth } from '@/hooks/useAuth';
 import { Container } from '@/components/ui/Container';
@@ -59,12 +59,12 @@ export function HeroSection() {
                 onClick={() => (isLoggedIn ? window.location.assign(APP_URL) : openAuth('register'))}
                 className="btn-secondary px-8 py-4 text-base"
               >
-                {isLoggedIn ? 'Go to my dashboard' : 'Create free account'}
+                {isLoggedIn ? 'Go to my dashboard' : AI_LIVE ? 'Create free account' : 'Join with invite code'}
               </button>
             </div>
 
             <p className="mt-4 text-sm font-semibold text-[var(--text-muted)]">
-              Sample exam runs in your browser — no account or AI quota required.
+              {AI_LIVE ? 'Sample exam runs in your browser — no account needed, and it does not use your monthly quota.' : 'Sample exam runs in your browser — no account needed, and it does not use your monthly quota. The free beta is invite-only for the first 50 users.'}
             </p>
           </div>
 

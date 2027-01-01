@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Exam display score — answered-only denominator, partial modules, A2/B1. */
+/** Exam display score — blanks count against the presented total, partial modules, A2/B1. */
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -24,8 +24,9 @@ assert('6/10 answered correct = 60%', MG.scorableModuleResult(6, 10, passPct).sc
 assert('6/10 passes at 60% threshold', MG.scorableModuleResult(6, 10, passPct).passed === true);
 
 const partialLesen = MG.buildObjectiveModuleResult(6, 10, 40, passPct);
-assert('partial lesen: 6/10 answered, 40 presented → 60%', partialLesen.scorePct === 60);
+assert('partial lesen: 6 correct, 10 answered, 40 presented → 15% (blanks count)', partialLesen.scorePct === 15);
 assert('partial lesen evaluated when answered > 0', partialLesen.evaluated === true);
+assert('partial lesen does not pass on answered-only maths', partialLesen.passed === false);
 
 const emptyHoren = MG.buildObjectiveModuleResult(0, 0, 30, passPct);
 assert('unattempted horen not evaluated', emptyHoren.evaluated === false);
@@ -33,19 +34,19 @@ assert('unattempted horen has no score', emptyHoren.scorePct == null);
 
 // B1 modular: lesen+horen answered, schreiben/sprechen not attempted
 const b1Partial = {
-  lesen: MG.buildObjectiveModuleResult(6, 10, 30, passPct),
-  horen: MG.buildObjectiveModuleResult(8, 10, 30, passPct),
+  lesen: MG.buildObjectiveModuleResult(18, 20, 30, passPct),
+  horen: MG.buildObjectiveModuleResult(24, 25, 30, passPct),
   schreiben: MG.unevaluatedOrientativeResult(null, false),
   sprechen: MG.unevaluatedOrientativeResult(null, false),
 };
 const b1Summary = MG.summarizeExam(b1Partial, { modular: true, passPercent: passPct });
-assert('B1 partial avg of answered modules = 70%', b1Summary.informativeScorePct === 70);
+assert('B1 partial avg of evaluated modules = 70%', b1Summary.informativeScorePct === 70);
 assert('B1 partial display score = 70%', MG.computeDisplayScore(b1Summary, b1Partial) === 70);
 assert('B1 partial not below 10%', MG.computeDisplayScore(b1Summary, b1Partial) >= 10);
 
-// Simulated bug: old logic counted all presented items (6/40 lesen)
+// Blanks count: 6 correct out of 40 presented is 15%, however few were answered.
 const oldStyleLesen = MG.scorableModuleResult(6, 40, passPct);
-assert('old-style 6/40 would wrongly show 15%', oldStyleLesen.scorePct === 15);
+assert('6/40 presented shows 15%', oldStyleLesen.scorePct === 15);
 const oldStyleSummary = MG.summarizeExam(
   {
     lesen: oldStyleLesen,
@@ -55,7 +56,7 @@ const oldStyleSummary = MG.summarizeExam(
   },
   { modular: true, passPercent: passPct },
 );
-assert('old-style single module would show 15% (the bug)', oldStyleSummary.informativeScorePct === 15);
+assert('single mostly-blank module shows 15%', oldStyleSummary.informativeScorePct === 15);
 
 // Full B1 with productive unevaluated
 const b1Full = {
@@ -91,7 +92,7 @@ assert('A2 partial display score ≥ 10%', MG.computeDisplayScore(a2PartialSumma
 
 // Single-module partial label
 const singleOnly = {
-  lesen: MG.buildObjectiveModuleResult(6, 10, 40, passPct),
+  lesen: MG.buildObjectiveModuleResult(24, 30, 40, passPct),
   horen: MG.buildObjectiveModuleResult(0, 0, 30, passPct),
   schreiben: MG.unevaluatedOrientativeResult(null, false),
   sprechen: MG.unevaluatedOrientativeResult(null, false),
@@ -103,11 +104,11 @@ assert('single evaluated module shows module label', singleInfo.heroScore.includ
 // Reasonable attempt never below 10% when half correct on answered items
 const reasonable = MG.summarizeExam(
   {
-    lesen: MG.buildObjectiveModuleResult(5, 10, 50, passPct),
+    lesen: MG.buildObjectiveModuleResult(25, 40, 50, passPct),
     horen: MG.buildObjectiveModuleResult(0, 0, 50, passPct),
   },
   { modular: true, passPercent: passPct },
 );
-assert('reasonable partial attempt shows 50% not 5%', MG.computeDisplayScore(reasonable, {}) === 50);
+assert('reasonable partial attempt shows 50% of presented', MG.computeDisplayScore(reasonable, {}) === 50);
 
 console.log('\nExam score calculation tests passed.');

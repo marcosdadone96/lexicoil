@@ -33,7 +33,7 @@ function scan(p) {
 for (const root of roots) scan(root);
 assert.deepEqual(hits, [], `stale Saved Practice AI/credits copy:\n${hits.join('\n')}`);
 const app = fs.readFileSync('dist/app.html', 'utf8');
-for (const asset of ['vocabModuleLocale.js?v=6','savedVocabQuizzes.js?v=3','savedVocabPhrases.js?v=2','savedListeningGames.js?v=2','savedVocabPractice.js?v=3','betaNoAi.js?v=7']) {
+for (const asset of ['vocabModuleLocale.js?v=6','savedVocabQuizzes.js?v=3','savedVocabPhrases.js?v=2','savedListeningGames.js?v=3','savedVocabPractice.js?v=3','betaNoAi.js?v=7']) {
   assert.ok(app.includes(asset), `dist/app.html missing cache-bust ${asset}`);
 }
 console.log('OK saved practice copy clean in source and dist');

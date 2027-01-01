@@ -106,6 +106,8 @@
         lcToast('Could not save listening session — storage full.', 'error', 6500);
       }
     }
+    try { localStorage.setItem(LS_DEL_KEY, JSON.stringify(S.deletedSavedListening || [])); } catch (_) {}
+    if (typeof Auth !== 'undefined' && Auth.pushSync) Auth.pushSync();
   }
 
   function persistAfterGeneration(opts) {
@@ -159,6 +161,8 @@
     if (!hasState() || !id) return;
     if (!confirm('Remove this saved listening session?')) return;
     S.savedListening = (S.savedListening || []).filter((x) => String(x.id) !== String(id));
+    if (!Array.isArray(S.deletedSavedListening)) S.deletedSavedListening = [];
+    S.deletedSavedListening.push({ id: String(id), deletedAt: Date.now() });
     saveAll();
     const goal = typeof getActiveGoal === 'function' ? getActiveGoal() : null;
     if (typeof SavedVocabPractice !== 'undefined') SavedVocabPractice.refreshDom(goal);

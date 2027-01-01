@@ -2,7 +2,7 @@
 
 import { useAuthUi } from '@/context/AuthUiContext';
 import { useAuth } from '@/hooks/useAuth';
-import { APP_URL, DEMO_URL } from '@/lib/constants';
+import { AI_LIVE, APP_URL, DEMO_URL } from '@/lib/constants';
 import { Container } from '@/components/ui/Container';
 
 export function CTASection() {
@@ -38,7 +38,7 @@ export function CTASection() {
               onClick={() => (isLoggedIn ? window.location.assign(APP_URL) : openAuth('register'))}
               className="inline-flex items-center justify-center rounded-xl border border-white/30 bg-white/10 px-8 py-4 text-base font-bold text-white hover:bg-white/15"
             >
-              {isLoggedIn ? 'Go to my dashboard' : 'Create free account'}
+              {isLoggedIn ? 'Go to my dashboard' : AI_LIVE ? 'Create free account' : 'Join with invite code'}
             </button>
           </div>
         </div>

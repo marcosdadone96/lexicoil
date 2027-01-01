@@ -166,11 +166,13 @@
     const msg = document.getElementById('quotaExceededMsg');
     if (msg) {
       const upgradeHint =
-        S.plan === 'pro_max'
-          ? 'You are on the highest plan for pool assembly.'
-          : S.plan === 'pro'
-            ? 'Upgrade to Pro Max for 60+60 personalized exams per month.'
-            : 'Upgrade to Pro (30+30) or Pro Max (60+60) for more personalized pool exams.';
+        typeof LcAiMode !== 'undefined' && !LcAiMode.aiLive()
+          ? 'Pro is not on sale during the beta. Your allowance renews next month; saved exams can be retaken meanwhile.'
+          : S.plan === 'pro_max'
+            ? 'You are on the highest plan for pool assembly.'
+            : S.plan === 'pro'
+              ? 'Upgrade to Pro Max for 60+60 personalized exams per month.'
+              : 'Upgrade to Pro (30+30) or Pro Max (60+60) for more personalized pool exams.';
       msg.innerHTML = `You've used <b>${used}/${max}</b> personalized ${label} exams this month.<br>${upgradeHint}`;
     }
     document.getElementById('quotaExceededModal')?.classList.add('show');
@@ -811,7 +813,12 @@
       rows.push({ label: 'Member since', value: since, hint: '' });
     }
     if (!pro && plan === 'free' && typeof freeComboLabel === 'function' && typeof getFreeCombo === 'function' && getFreeCombo()) {
-      rows.push({ label: 'Certification', value: freeComboLabel(getFreeCombo()), hint: '' });
+      const betaBoth = typeof LcAiMode !== 'undefined' && !LcAiMode.aiLive();
+      rows.push({
+        label: betaBoth ? 'Certifications' : 'Certification',
+        value: betaBoth ? 'Goethe B1 + Cambridge B1' : freeComboLabel(getFreeCombo()),
+        hint: '',
+      });
     }
     return rows
       .map(
@@ -877,12 +884,18 @@
     return getQuotaUsed() < getQuotaMax();
   };
 
-  /** Paid plans: charge new standard exams only; recycled/saved retakes are free. */
+  /**
+   * Charge new standard exams only; recycled/saved retakes are free.
+   * Beta (no AI): the 10/month allowance covers curated exams across both
+   * certifications, so a new curated exam counts too — otherwise the quota
+   * shown to beta users would never move and never block.
+   */
   window.shouldChargeStandardExamQuota = function (hit) {
     if (!hit || S.isDemo) return false;
     if (hit.recycled) return false;
     const curated =
       hit.source === 'library' || hit.source === 'pool' || hit.source === 'question-library';
+    if (typeof LcAiMode !== 'undefined' && !LcAiMode.aiLive()) return true;
     if (typeof isPaidPlan === 'function' && isPaidPlan()) return true;
     return !curated;
   };

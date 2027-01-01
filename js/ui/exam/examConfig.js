@@ -643,8 +643,11 @@ function showProfileSetup(){
     document.querySelectorAll('#profileSetupScreen .u-section-label')[1]?.style.setProperty('display','none');
     const h2=document.querySelector('#profileSetupScreen .screen-h1');
     const sub=document.querySelector('#profileSetupScreen .screen-sub');
-    if(h2)h2.textContent='Your Free plan exam';
-    if(sub)sub.innerHTML=`Free includes one certification: <b>${esc(label)}</b>. You get <b>${FREE_QUOTA} official mock exams</b> per month on this level, plus flashcards and free retakes. Upgrade to Pro for both Goethe B1 and Cambridge B1 plus personalized practice.`;
+    const betaBoth=typeof LcAiMode!=='undefined'&&!LcAiMode.aiLive();
+    if(h2)h2.textContent=betaBoth?'Your free beta exams':'Your Free plan exam';
+    if(sub)sub.innerHTML=betaBoth
+      ?`The free beta includes <b>both Goethe B1 and Cambridge B1</b> in the same account. You get <b>${FREE_QUOTA} mock exams</b> per month across both certifications, plus flashcards and free retakes. Pro is not on sale yet.`
+      :`Free includes one certification: <b>${esc(label)}</b>. You get <b>${FREE_QUOTA} official mock exams</b> per month on this level, plus flashcards and free retakes. Upgrade to Pro for both Goethe B1 and Cambridge B1 plus personalized practice.`;
     const btn=document.getElementById('btnProfileSave');
     if(btn){btn.disabled=false;btn.textContent='Continue →';btn.onclick=function(){goHome();};}
     const sw=document.getElementById('profileSwitcher');if(sw){sw.style.display='none';sw.innerHTML='';}
