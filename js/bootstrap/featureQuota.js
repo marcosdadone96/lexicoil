@@ -961,7 +961,7 @@
           ? `${rem} guest exam${rem === 1 ? '' : 's'} left. Register free for ${FREE_QUOTA} official mocks/month and ${Number(window.AI_CREDITS_FREE || 6)} AI credits.`
           : outsideCombo
             ? `Your Free plan includes ${comboName || 'one certification'} only. Upgrade to Pro to practise this certification.${aiLine}`
-            : `Free plan${comboName ? ` (${comboName})` : ''}: prepared exams do not use your allowance. ${rem} / ${max} AI-generated exams left this month.${aiLine} Personalized exams and grammar coaching require Pro.`;
+            : (typeof LcAiMode !== 'undefined' && !LcAiMode.aiLive() ? `Free beta: ${rem} of ${max} mock exams left this month across Goethe B1 and Cambridge B1. Retakes do not count.` : `Free plan${comboName ? ` (${comboName})` : ''}: prepared exams do not use your allowance. ${rem} / ${max} AI-generated exams left this month.${aiLine} Personalized exams and grammar coaching require Pro.`);
       }
     }
     const aiEl = document.getElementById('aiCreditsIndicator');

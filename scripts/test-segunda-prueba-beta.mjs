@@ -9,4 +9,8 @@ assert.ok(read('js/data/goalStore.js').includes('function dedupeGoals'));
 assert.ok(read('js/ui/exam/results.js').includes('no overall result'));
 assert.ok(read('js/services/authClient.js').includes('guardStateOwner'));
 assert.ok(read('index.html').includes("DEBUG_LEXICOIL='0'"));
+assert.ok(read('js/bootstrap/betaNoAi.js').includes("querySelectorAll('#quotaHomeHint')"));
+assert.ok(read('js/bootstrap/betaNoAi.js').includes('Personalized exams and grammar coaching require Pro'));
+assert.ok(read('js/bootstrap/featureQuota.js').includes('Free beta: ${rem} of ${max} mock exams left'));
+assert.ok(read('js/bootstrap/betaNoAi.js').includes('Start AI quiz'));
 console.log('OK segunda-prueba beta regressions');
