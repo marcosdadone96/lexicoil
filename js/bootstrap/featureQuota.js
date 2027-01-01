@@ -943,6 +943,13 @@
     }
     if (upgradeBtn) upgradeBtn.style.display = isPaidPlan() ? 'none' : 'inline-flex';
 
+    if (homeHint && typeof LcAiMode !== 'undefined' && !LcAiMode.aiLive()) {
+      // Beta render at origin: never flash Pro/credits copy while profile loads.
+      homeHint.textContent = `Free beta: ${Math.max(0, rem)} of ${max} mock exams left this month across Goethe B1 and Cambridge B1. Retakes do not count.`;
+      if (upgradeBtn) upgradeBtn.style.display = 'none';
+      const aiEl0 = document.getElementById('aiCreditsIndicator'); if (aiEl0) { aiEl0.textContent=''; aiEl0.style.display='none'; }
+      return;
+    }
     if (homeHint) {
       const quotaNote =
         'Official library exams use your monthly exam allowance. AI practice uses credits (speaking 2, quiz 2, writing 1).';
