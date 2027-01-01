@@ -231,4 +231,14 @@ const csPartial = MG.summarizeExam(
 );
 assert('cambridge-scale not passed until all 4 skills evaluated', csPartial.globalPassed === false);
 
+
+// Writing NaN% regression: legacy/non-finite scores are unscored, never rendered/averaged.
+const nanWriting = MG.aiEvaluatedModuleResult(NaN, passPct);
+assert('NaN writing is unevaluated orientative', nanWriting.scorePct === null && nanWriting.evaluated === false && nanWriting.orientative === true);
+const nanNorm = MG.normalizeModuleResults({moduleResults:{schreiben:{scorePct:NaN,evaluated:true,passed:true},lesen:{scorePct:80,evaluated:true}}}, passPct);
+assert('normalize drops NaN writing score', nanNorm.schreiben.scorePct === null && nanNorm.schreiben.evaluated === false);
+assert('module display never NaN%', MG.moduleDisplayValue({scorePct:NaN,evaluated:true}, {}, passPct) === '—');
+const nanSummary = MG.summarizeExam({lesen:csR(80),schreiben:{scorePct:NaN,evaluated:true,passed:false}}, {modular:true,passPercent:passPct});
+assert('summary average ignores NaN writing', nanSummary.informativeScorePct === 80);
+assert('legacy flat scores ignore NaN', !('schreiben' in MG.legacyFlatScores({schreiben:{scorePct:NaN,evaluated:true}})));
 console.log('\nModule grading tests passed.');

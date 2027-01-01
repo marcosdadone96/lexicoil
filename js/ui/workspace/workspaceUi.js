@@ -40,7 +40,7 @@ function getSkillPerformance(goal){
       const isDE=goal.subject==='de';
       const labels={lesen:isDE?'Lesen':'Reading',horen:isDE?'Hören':'Listening',schreiben:isDE?'Schreiben':'Writing',sprechen:isDE?'Sprechen':'Speaking',reading:'Reading',listening:'Listening',writing:'Writing',speaking:'Speaking'};
       const icons={lesen:'📖',horen:'🎧',schreiben:'✍',sprechen:'🎤',reading:'📖',listening:'🎧',writing:'✍',speaking:'🎤'};
-      return perf.map(m=>({key:m.module,label:labels[m.module]||m.module,icon:icons[m.module]||'📊',pct:m.accuracy,mastery:m.mastery}));
+      return perf.filter(m=>Number.isFinite(Number(m.accuracy))).map(m=>({key:m.module,label:labels[m.module]||m.module,icon:icons[m.module]||'📊',pct:Math.max(0,Math.min(100,Math.round(Number(m.accuracy)))),mastery:m.mastery}));
     }
   }
   const hist=examHistoryForGoal(goal);
@@ -50,14 +50,11 @@ function getSkillPerformance(goal){
     const passPct=h.passPercentPerModule??60;
     const mods=typeof ModuleGrading!=='undefined'?ModuleGrading.normalizeModuleResults(h,passPct):null;
     const m=mods||h.moduleScores||{};
-    if(mods?.horen?.scorePct!=null)sums.listening.push(mods.horen.scorePct);
-    else if(m.horen!=null)sums.listening.push(m.horen);
-    if(mods?.lesen?.scorePct!=null)sums.reading.push(mods.lesen.scorePct);
-    else if(m.lesen!=null)sums.reading.push(m.lesen);
-    if(mods?.schreiben?.scorePct!=null)sums.writing.push(mods.schreiben.scorePct);
-    else if(m.schreiben!=null)sums.writing.push(m.schreiben);
-    if(mods?.sprechen?.scorePct!=null)sums.speaking.push(mods.sprechen.scorePct);
-    else if(m.sprechen!=null)sums.speaking.push(m.sprechen);
+    const pushFinite=(arr,v)=>{const n=Number(v);if(v!=null&&v!==''&&Number.isFinite(n))arr.push(Math.max(0,Math.min(100,n)));};
+    pushFinite(sums.listening,mods?.horen?.scorePct??m.horen);
+    pushFinite(sums.reading,mods?.lesen?.scorePct??m.lesen);
+    pushFinite(sums.writing,mods?.schreiben?.scorePct??m.schreiben);
+    pushFinite(sums.speaking,mods?.sprechen?.scorePct??m.sprechen);
   });
   const avg=a=>a.length?Math.round(a.reduce((s,v)=>s+v,0)/a.length):null;
   const labels={listening:isDE?'Listening':'Listening',reading:isDE?'Reading':'Reading',writing:isDE?'Writing':'Writing',speaking:isDE?'Speaking':'Speaking'};
