@@ -18,8 +18,16 @@
     const ts = Number(value);
     return Number.isFinite(ts) && ts > 0 && ts <= Date.now() + 5 * 60 * 1000 ? ts : 0;
   }
+  // Saved-practice ids embed their creation time (vq_<base36 ms>_<rand>).
+  // Legacy entries without timestamps must not sort last and fall off the cap.
+  function idTs(e) {
+    const m = String(e?.id || '').match(/^[a-z]+_([0-9a-z]+)_/i);
+    if (!m) return 0;
+    const ts = parseInt(m[1], 36);
+    return Number.isFinite(ts) && ts > 1577836800000 ? safeTs(ts) : 0;
+  }
   function entryTs(e) {
-    return safeTs(e?.updatedAt) || safeTs(e?.createdAt) || safeTs(e?.savedAt);
+    return safeTs(e?.updatedAt) || safeTs(e?.createdAt) || safeTs(e?.savedAt) || idTs(e);
   }
 
   function mergeFlashcards(local, server, tombstones) {

@@ -24,7 +24,8 @@ function betaGateEnabled() {
 
 function betaMaxUsers() {
   const n = Number(process.env.BETA_MAX_USERS);
-  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 50;
+  // The beta is 50 places: a mistyped env value must never widen it.
+  return Number.isFinite(n) && n > 0 ? Math.min(50, Math.floor(n)) : 50;
 }
 
 function emailHash(email) {
@@ -97,9 +98,13 @@ async function checkBetaInvite(store, email, inviteCode) {
   }
 }
 
-/** Release a reservation when account creation then fails (e.g. email taken). */
+/**
+ * Release a reservation when account creation then fails (e.g. email taken)
+ * or the account is deleted. Runs even if the gate is currently off: the
+ * admitted hash must not outlive the account or keep its place taken.
+ */
 async function releaseBetaPlace(store, email) {
-  if (!betaGateEnabled() || !store) return;
+  if (!store) return;
   const hash = emailHash(email);
   try {
     await casWriteJson(store, COUNT_KEY, (current) => {

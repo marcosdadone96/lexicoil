@@ -50,7 +50,8 @@ assert.equal(edited.goals.length, 2);
 
 // Client: flush before logout, honest push, archive on failure, slim history.
 const auth = read('js/services/authClient.js');
-assert.match(auth, /pushSyncImmediate\(\),\s*\n\s*new Promise/, 'logout flushes with timeout');
+assert.match(auth, /\(await pushSyncImmediate\(\)\) && verifySyncRoundTrip\(\)/, 'logout flushes and verifies round-trip');
+assert.match(auth, /Promise\.race\(\[[\s\S]*?setTimeout\(\(\) => resolve\(false\), 6000\)/, 'logout flush has a timeout');
 assert.match(auth, /if \(!synced\) archiveLocalState\(\)/, 'failed flush archives local state');
 assert.match(auth, /if \(!res\.ok\) throw new Error\(`sync_\$\{res\.status\}`\)/, 'push checks response');
 assert.match(auth, /lc_sync_dirty/, 'dirty flag + retry');

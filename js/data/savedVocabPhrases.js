@@ -22,7 +22,8 @@
   function matchesGoal(entry, goal) {
     if (!entry || !goal) return false;
     if (entry.goalId && goal.id && entry.goalId === goal.id) return true;
-    return entry.lang === goal.subject && normLevel(entry.level) === normLevel(goal.level);
+    const lang=(v)=>String(v||'').trim().toLowerCase().slice(0,2);
+    return !!lang(entry.lang) && lang(entry.lang) === lang(goal.subject) && normLevel(entry.level) === normLevel(goal.level);
   }
 
   function forGoal(goal) {

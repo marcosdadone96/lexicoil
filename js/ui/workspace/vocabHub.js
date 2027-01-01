@@ -744,8 +744,11 @@ function renderWsVocabularyHtml(goal){
   }else{
     bodyHtml=vocabHubAccordionHtml(goal);
   }
+  // Saved practice sits above the word list: below a full deck it read as
+  // "gone" after signing back in, even though the data had synced fine.
   return'<div class="vv-panel">'+header+
     '<div class="ws-panel vv-actions-panel vv-actions-panel--top">'+actionsBlock+'</div>'+
+    (typeof SavedVocabPractice!=='undefined'&&SavedVocabPractice.renderSavedPracticeHtml?SavedVocabPractice.renderSavedPracticeHtml(goal):'')+
     vocabHubPickBarHtml(goal)+
     renderWsVocabFilterChipsHtml(goal)+
     '<div class="ws-panel vv-list-panel">'+
@@ -753,6 +756,5 @@ function renderWsVocabularyHtml(goal){
     (deck.length?vocabHubLegendHtml(goal)+vocabHubListToolbarHtml(goal):'')+
     bodyHtml+
     '</div>'+
-    (typeof SavedVocabPractice!=='undefined'&&SavedVocabPractice.renderSavedPracticeHtml?SavedVocabPractice.renderSavedPracticeHtml(goal):'')+
     '</div>';
 }

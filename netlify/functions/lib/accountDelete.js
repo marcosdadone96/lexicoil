@@ -135,6 +135,10 @@ async function deleteAccountFully(opts) {
 
   const blobResult = await deleteUserBlobs(store, norm, userId);
   const supabaseResult = await deleteSupabaseUserData(userId, norm);
+  // Free the beta place and drop the admitted email hash with the account.
+  try {
+    await require('./betaInvite.js').releaseBetaPlace(store, norm);
+  } catch (_) { /* non-fatal: deletion already done */ }
 
   const auditKey = `account_delete_audit:${crypto.createHash('sha256').update(norm).digest('hex').slice(0, 16)}`;
   try {

@@ -176,6 +176,7 @@ function mapAuthError(code?: string) {
     beta_invite_required: 'This beta is invite-only. Check your invite code and try again.',
     beta_full: 'The beta is full (50 places). Thanks for your interest.',
     beta_not_configured: 'Beta registration is not open yet. Try again later.',
+    auth_service_unavailable: 'Sign-in service is temporarily unavailable. Try again in a few minutes.',
   };
   return (code && map[code]) || 'Authentication failed.';
 }

@@ -34,14 +34,14 @@
     </div>
     <a class="back" href="/">&larr; Back to LexiCoil</a>
     <h1>Privacy Policy</h1>
-    <p class="meta">Last updated: December 2026. Contact: <a href="mailto:contact@lexicoil.com">contact@lexicoil.com</a></p>
+    <p class="meta">Last updated: January 2027. Contact: <a href="mailto:contact@lexicoil.com">contact@lexicoil.com</a></p>
 
     <p>LexiCoil helps you practise English and German official-style exams. This policy explains what data we collect and why.</p>
 
     <h2>1. Data we collect</h2>
     <ul>
-      <li><strong>Account data</strong> - name, email address, authentication identifiers (via Supabase) and the invite code you registered with.</li>
-      <li><strong>Learning data</strong> - flashcards, exam history, saved exams, answers you submit (synced to our servers when you are signed in).</li>
+      <li><strong>Account data</strong> - name, email address, authentication identifiers (via Supabase) and the invite code you registered with. If you sign in with Google, Google also gives us your name, email address and profile picture.</li>
+      <li><strong>Learning data</strong> - goals, flashcards, exam history, saved exams, saved practice (quizzes, phrase and listening sessions, flashcard sets), notebook notes, study time and answers you submit (synced to our servers when you are signed in).</li>
       <li><strong>Usage and quota</strong> - exam generation counts, plan (guest / free / Pro), and a scrambled (hashed) copy of your email to count the 50 beta places. If you bought something before the beta, also its payment status.</li>
       <li><strong>Technical data</strong> - IP address (for guest quota and rate limiting), browser type, cookies/local storage on your device.</li>
       <li><strong>Feedback</strong> - the messages and exam ratings you send us, with your email if you give it or are signed in, the screen you were on and your browser type. We store them and receive a copy by email.</li>
@@ -69,17 +69,17 @@
     </ul>
 
     <h2>3. Third parties</h2>
-    <p>We use Supabase (sign-in and database), Netlify (hosting and storage), Resend (email delivery) and Google Analytics (usage statistics, only if you accept analytics cookies). Pages also load fonts from Google Fonts and a code library from esm.sh, which receive your IP address when your browser requests those files. When you use the microphone, your browser — not LexiCoil — may send audio to Google (Chrome and most Chromium browsers) or Apple (Safari) for speech-to-text. We do not choose that provider; your browser does. Each has its own privacy policy.</p>
+    <p>We use Supabase (sign-in and database), Netlify (hosting and storage), Resend (email delivery), Google (sign-in, only if you choose "Continue with Google") and Google Analytics (usage statistics, only if you accept analytics cookies). Pages also load fonts from Google Fonts and a code library from esm.sh, which receive your IP address when your browser requests those files. When you use the microphone, your browser — not LexiCoil — may send audio to Google (Chrome and most Chromium browsers) or Apple (Safari) for speech-to-text. We do not choose that provider; your browser does. Each has its own privacy policy.</p>
     <p><strong>Payments:</strong> no payments are taken during the beta. If you bought something before it, Stripe processed that payment and keeps its record.</p>
 
     <h2>4. Your rights</h2>
-    <p>You may request access, correction, or deletion of your account data by emailing <a href="mailto:contact@lexicoil.com">contact@lexicoil.com</a>.</p>
+    <p>You can delete your account yourself from the account menu in the app; that deletes your learning data and frees your beta place, including the hashed email used to count it. You may also request access, correction, or deletion of your account data by emailing <a href="mailto:contact@lexicoil.com">contact@lexicoil.com</a>.</p>
 
     <h2 id="cookies">5. Cookies and local storage</h2>
     <p>LexiCoil does not use advertising or third-party marketing cookies today. We store the following in your browser for <strong>essential (functional)</strong> operation. Optional analytics (Google Analytics 4) loads only if you accept it in the cookie banner.</p>
     <ul>
       <li><strong>Session / authentication</strong> — HTTP-only cookies and JWT tokens keep you signed in securely (Supabase auth). Duration: until you sign out or the session expires.</li>
-      <li><strong>Exam and flashcard state</strong> — <code>localStorage</code> saves your in-progress exams, saved exams, flashcards, goals, and mastery data so you can continue where you left off. Duration: until you clear site data or delete your account.</li>
+      <li><strong>Exam and flashcard state</strong> — <code>localStorage</code> saves your in-progress exams, saved exams, saved practice, flashcards, goals, and mastery data so you can continue where you left off. Signing out removes it from the device; if it could not sync to our servers first, a copy stays in this browser so the same account can recover it on the next sign-in, and clearing site data removes that copy. Duration: until you sign out, clear site data or delete your account.</li>
       <li><strong>Preferences</strong> — theme (<code>theme</code> / <code>lc_theme</code>) and similar UI settings. Duration: persistent until cleared.</li>
       <li><strong>Cookie consent</strong> — <code>lc_cookie_consent</code> remembers your choice (Accept / Reject / Preferences). Duration: until you clear site data or change preferences.</li>
       <li><strong>Guest quota</strong> — a functional identifier may be stored to enforce fair usage limits for unsigned visitors.</li>
